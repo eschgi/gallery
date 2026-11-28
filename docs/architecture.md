@@ -126,16 +126,29 @@ Indices serve the timeline (`taken_day` and `taken_local`, descending), each oth
 
 ## The UI and the core
 
-- **Commands** the UI calls (JSON in and out): `timeline_months` (the items per day, for the layout and the scrubber),
-  `timeline_items` (a span of days, with the filter and the sort), `item_details`, `albums` (one's own and those from
-  folders), `search_albums`, `create_album`, `add_to_album`, `remove_from_album`, `hide_folder_album`,
-  `reveal_in_explorer`, `open_in_default_app`, `copy_to`, `move_to_recycle_bin`, `library_folders`,
-  `add_library_folder`, `remove_library_folder`, `rescan_library_folder`, `settings`, `set_setting`.
-- **Events** the core sends: the indexing's progress; items added, changed and removed, which the timeline takes in place;
-  folders found and gone, which the albums take in place; thumbnails made.
-- **Protocols.** `thumb://` serves thumbnails out of `thumbnails.sqlite`, cacheable. Originals come through Tauri's asset
-  protocol, scoped to the library folders alone, with range requests so that videos seek.
-- **Capabilities.** The WebView gets these commands and nothing else: no file system or shell of its own.
+- **Commands** the UI calls (JSON in and out; `ui/src/api/backend.ts` lists them, `app/src/commands.rs` answers them,
+  each on a thread of the blocking pool): `timeline` (every item of the timeline or of an album, sorted, filtered and
+  grouped by day, each as a compact tuple of id, aspect ratio, kind, length, minute and stamp, so that 100,000 items
+  are a few megabytes and the layout and the scrubber are right from the start), `item_details`, `albums` (one's own
+  and those from folders), `create_album`, `add_to_album`, `remove_from_album`, `rename_album`, `delete_album`,
+  `hide_folder_album`, `copy_to`, `move_to_recycle_bin`, `reveal_in_explorer`, `open_in_default_app`,
+  `library_folders`, `pick_folder`, `add_library_folders`, `remove_library_folder`, `rescan_library_folder`,
+  `count_folder`, `index_status`, `pause_indexing`, `settings`, `set_settings`, `thumbnail_cache`, `clear_thumbnails`,
+  `open_data_folder`, `open_licenses` and `system_info`. Album search runs in the UI over `albums`.
+- **Events** the core sends and the app passes on: `index-status`, the indexing's progress, a few times a second at
+  most; `library-changed`, which says whether items, albums or library folders changed, so that the UI fetches them
+  again and keeps its place.
+- **Protocols.** `thumb` (`http://thumb.localhost/<id>?size=grid|preview&v=<stamp>` on Windows) serves thumbnails out of
+  `thumbnails.sqlite`, made then and there when one is missing, cached by the WebView for good as the stamp changes
+  with the file. A few threads of the app's own answer it, the newest request first: what the timeline asked for last
+  is what is on screen. Originals come through Tauri's asset protocol, scoped to the library folders alone, with range
+  requests so that videos seek.
+- **Dialogs.** The folder pickers are `rfd`'s, over the window, in Windows' own language.
+- **Capabilities.** The WebView gets these commands, the events and two calls on its window (`show`, `setTheme`), and
+  nothing else: no file system, dialog or shell of its own (`app/capabilities/main.json`).
+- **The window** has Windows' own title bar and buttons, dark or light with the theme. It starts hidden and is shown
+  once the UI has drawn, so that no white page flashes; should the UI never get there, it shows itself after five
+  seconds.
 
 ### The timeline
 
@@ -156,8 +169,11 @@ card decode it. A video the WebView cannot play opens in the default app with on
 
 ### Where the data lives
 
-`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite` and `logs\`. With an empty file named `portable`
-beside `Gallery.exe`, everything is kept in `data\` beside it instead, for a USB stick.
+`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite`, `logs\` and `webview\`, WebView2's own cache
+and storage, which the app points there so that nothing of Gallery's lies elsewhere. With an empty file named
+`portable` beside `Gallery.exe`, everything is kept in `data\` beside it instead, for a USB stick. A development build
+keeps its data in `%LOCALAPPDATA%\Gallery Development\`, and `GALLERY_DATA_DIR` names any other folder
+(`app/src/data_dir.rs`).
 
 ### Privacy
 
@@ -191,8 +207,14 @@ Gallery speaks English, German and Italian.
 
 ## Builds and releases
 
-- **CI** on GitHub Actions: `windows-latest` builds and tests everything and puts the ZIP together (`tauri build
-  --no-bundle`, then `packaging/package.ps1`); `ubuntu-latest` runs the core's tests and the UI's checks.
+- **CI** on GitHub Actions (`.github/workflows/build.yml`, for pull requests, `main` and by hand): Ubuntu runs every
+  check (the UI's lint, types, tests and build, `cargo fmt`, `cargo clippy` and `cargo test` of the workspace, the Git
+  hook's tests); `windows-latest` tests the Rust code, builds the program and its ZIP (`tauri build --no-bundle`, then
+  `packaging/package.ps1`), installs it with Windows PowerShell 5.1, starts it, uninstalls it with PowerShell 7 and
+  keeps the ZIP as the run's artifact.
+- **Licenses.** `LICENSES.txt` lists what the program ships: the Rust crates through `cargo-about`, the UI's npm
+  packages from `package-lock.json`, and Inter (`packaging/licenses/`). A component under a license not accepted there
+  fails the ZIP.
 - **One version** for the app, in the workspace's `Cargo.toml`, `app/tauri.conf.json` and `ui/package.json`. A release is
   a tag `v<version>` with its ZIP attached.
 - **Unsigned** at first: `install.ps1` unblocks the files it copies, so that SmartScreen does not stop a program it

@@ -1,0 +1,22 @@
+---
+paths:
+  - "packaging/**"
+  - ".github/workflows/**"
+---
+
+# Packaging and CI
+
+- The scripts run in Windows PowerShell 5.1 and PowerShell 7: no `??`, `?.`, `? :`, `&&` or `||` between commands, and
+  `Join-Path` with two parts. They run under `Set-StrictMode -Version 3.0`: an optional property is read through
+  `PSObject.Properties['Name']`.
+- Every sentence they show lives in `en\install.psd1`, whose keys `de\install.psd1` and `it\install.psd1` keep (*Sie*
+  in German, *tu* in Italian, Windows' own names for its parts, as `docs/ui.md` has them); the scripts themselves stay
+  ASCII. A `.psd1` beyond ASCII is UTF-8 with a BOM, and in a single-quoted string a curly apostrophe ends the string
+  as a straight one does: write `''`.
+- `uninstall.ps1` removes only the files `install.ps1` copies: a new file in the ZIP goes into both scripts' lists
+  (`$ProgramFiles`, `$LanguageFolders`) and into `package.ps1`.
+- A Rust crate under a license `licenses/about.toml` does not accept fails the ZIP, as does an npm package
+  `licenses/licenses.mjs` does not accept: taking one in is a decision, not a fix.
+- CI (`.github/workflows/build.yml`) parses the scripts in both PowerShells, builds the ZIP, installs it with 5.1,
+  starts `Gallery.exe` with `GALLERY_DATA_DIR` and uninstalls it with 7: a change to what is installed changes those
+  checks with it.

@@ -1,0 +1,28 @@
+---
+paths:
+  - "app/**"
+---
+
+# The app
+
+- `app/` is the Tauri shell around gallery-core: it opens the library (`setup` in `src/lib.rs`), answers the UI's
+  commands (`src/commands.rs`, each on the blocking pool through `with_library`), forwards the core's events
+  (`index-status`, `library-changed`) and serves thumbnails over `thumb` (`src/thumbnail_protocol.rs`). What Gallery
+  does belongs in the core; a command only passes it on.
+- A new command: its method in `ui/src/api/backend.ts` and `tauriBackend.ts`, its answer in `ui/src/api/mock.ts`, the
+  command in `src/commands.rs` and in `generate_handler!`. The UI passes camelCase arguments (`itemIds`), the command
+  takes them snake_case (`item_ids`); a failure leaves as `CommandError { code, message }`.
+- The window is made in `setup` from `tauri.conf.json`'s `main` (`"create": false`), so that the WebView keeps its data
+  in the library's folder: settings the config can hold go there, the rest into the builder in `setup`.
+- The WebView gets the app's commands and `core:default`, `core:window:allow-set-theme` and `core:window:allow-show`
+  (`capabilities/main.json`), no plugin's permissions: the opener's functions are called from Rust, and the plugin is
+  not registered.
+- The asset protocol serves originals only below library folders (`allow_originals`), allowed at start and as a folder
+  is added.
+- Windows' own calls live in `src/platform/windows.rs` behind `#[cfg(windows)]`, with the other platforms' stand-ins in
+  `src/platform/mod.rs`. Lint them for Windows before pushing:
+  `cargo clippy -p gallery --target x86_64-pc-windows-gnu --all-targets -- -D warnings` (MinGW); CI builds with MSVC.
+- The only words the app shows itself are `src/startup.rs`'s, when Gallery cannot start, in English, German and
+  Italian; everything else the UI words.
+- A development build keeps its data in `%LOCALAPPDATA%\Gallery Development` and allows a second instance; the variable
+  `GALLERY_DATA_DIR` names another data folder (`src/data_dir.rs`).

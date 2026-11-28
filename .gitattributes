@@ -8,6 +8,10 @@
 # expect.
 *.ps1 text eol=crlf
 *.psm1 text eol=crlf
+*.psd1 text eol=crlf
+
+# The texts the release ZIP carries beside the program, read in Notepad: CRLF too.
+packaging/*.txt text eol=crlf
 
 # Binary files are never diffed or converted.
 *.png binary

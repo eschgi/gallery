@@ -1,0 +1,184 @@
+name: Build
+
+# Checks everything on Linux, and builds the Windows program into its release ZIP on Windows, where it is installed,
+# started and uninstalled once (docs/architecture.md, *Builds and releases*). Runs for pull requests, for main, and by
+# hand.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    name: Checks on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install Tauri's Linux libraries
+        # The list of .claude/hooks/session-start.sh: the app crate links against WebKitGTK.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential file libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install the npm workspace
+        run: npm ci
+
+      - name: Lint the UI
+        run: npm run lint --workspace ui
+
+      - name: Type-check the UI
+        run: npm run typecheck --workspace ui
+
+      - name: Test the UI
+        run: npm test --workspace ui
+
+      - name: Build the UI
+        run: npm run build --workspace ui
+
+      - name: Check the Rust formatting
+        run: cargo fmt --all --check
+
+      - name: Lint the Rust code
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test the Rust code
+        run: cargo test --workspace --locked
+
+      - name: Test the Git hook
+        run: node --test .claude/hooks/confirm-risky-git-commands.test.mjs
+
+  windows:
+    name: Windows build and ZIP
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-about
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install the npm workspace
+        run: npm ci
+
+      - name: Test the Rust code
+        run: cargo test --workspace --locked
+
+      - name: Parse the PowerShell scripts in Windows PowerShell 5.1 and PowerShell 7
+        shell: pwsh
+        run: |
+          $check = {
+            $failed = $false
+            foreach ($script in Get-ChildItem packaging -Recurse -Include *.ps1, *.psd1) {
+              $tokens = $null; $errors = $null
+              [void] [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref] $tokens, [ref] $errors)
+              foreach ($problem in $errors) {
+                Write-Host "$($script.Name):$($problem.Extent.StartLineNumber): $($problem.Message)"
+                $failed = $true
+              }
+            }
+            if ($failed) { exit 1 }
+            Write-Host "Parsed in PowerShell $($PSVersionTable.PSVersion)"
+          }
+          & $check
+          # The same check in Windows PowerShell, handed over encoded so that no quote is lost on the way.
+          $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($check.ToString()))
+          powershell -NoProfile -EncodedCommand $encoded
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 cannot parse the scripts' }
+
+      - name: Build the program and its ZIP
+        shell: pwsh
+        run: ./packaging/package.ps1
+
+      - name: Install, start and uninstall it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-ChildItem out -Filter 'Gallery-*-windows-x64.zip' | Select-Object -First 1
+          $unzipped = Join-Path $env:RUNNER_TEMP 'unzipped'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unzipped
+          $directory = Join-Path $env:RUNNER_TEMP 'Programs\Gallery'
+
+          # Windows PowerShell 5.1 installs, as most users' PCs run it.
+          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $unzipped 'install.ps1') -Quiet -InstallDirectory $directory -DesktopShortcut
+          if ($LASTEXITCODE -ne 0) { throw "install.ps1 ended with exit code $LASTEXITCODE" }
+          foreach ($file in 'Gallery.exe', 'uninstall.ps1', 'README.txt', 'LICENSES.txt', 'en\install.psd1', 'de\install.psd1', 'it\install.psd1') {
+            if (-not (Test-Path (Join-Path $directory $file))) { throw "$file was not installed" }
+          }
+          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Gallery'
+          Write-Host "Settings > Apps lists Gallery $($entry.DisplayVersion) in $($entry.InstallLocation)"
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Gallery.lnk'))) { throw 'No Start menu shortcut' }
+
+          # The program starts, opens its library in a data folder of its own and keeps running.
+          $data = Join-Path $env:RUNNER_TEMP 'gallery-data'
+          $env:GALLERY_DATA_DIR = $data
+          $gallery = Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -PassThru
+          Start-Sleep -Seconds 15
+          $log = Join-Path $data 'logs\gallery.log'
+          if (Test-Path $log) { Get-Content $log }
+          if ($gallery.HasExited) { throw "Gallery.exe ended with exit code $($gallery.ExitCode)" }
+          if (-not (Test-Path (Join-Path $data 'library.sqlite'))) { throw 'Gallery.exe made no library.sqlite' }
+          Stop-Process -Id $gallery.Id -Force
+          Remove-Item Env:\GALLERY_DATA_DIR
+
+          # PowerShell 7 uninstalls.
+          pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $directory 'uninstall.ps1') -Quiet
+          if ($LASTEXITCODE -ne 0) { throw "uninstall.ps1 ended with exit code $LASTEXITCODE" }
+          if (Test-Path $directory) { throw "$directory is still there: $(Get-ChildItem -Recurse $directory)" }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Gallery') { throw 'Settings > Apps still lists Gallery' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Gallery.lnk')) { throw 'The Start menu shortcut is still there' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Gallery.lnk')) { throw 'The desktop shortcut is still there' }
+          Write-Host 'Installed, started and uninstalled.'
+
+      - name: Upload the ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-windows-x64-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            out/Gallery-*-windows-x64.zip
+            out/Gallery-*-windows-x64.zip.sha256
+          retention-days: 14
+          if-no-files-found: error
