@@ -50,10 +50,12 @@ sessions).
 
 ## The library
 
-- **Library folders** are the folders the user chose; their subfolders are included.
-- **Scanning** walks each folder at start and on request, takes the files with a photo or video extension and compares
-  each one's path, size and modified time with the database: a new file is read, a changed one read again, a missing
-  one removed (with its album entries).
+- **Library folders** are the folders the user chose, with all their subfolders at any depth.
+- **Scanning** walks each library folder and every folder below it, at start and on request, takes the files with a
+  photo or video extension and compares each one's path, size and modified time with the database: a new file is read,
+  a changed one read again, a missing one removed (with its album entries). Windows' own folders (`$RECYCLE.BIN`,
+  `System Volume Information`) and those whose name starts with a dot are skipped, and links and junctions are not
+  followed, so that no folder is read twice and no loop is walked.
 - **Watching** (`notify`, `ReadDirectoryChangesW` on Windows) runs the same comparison on what changed, after a short
   pause so that a folder being copied is read once.
 - **OneDrive**: a file kept only online (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) is listed by its name and dates but not
@@ -76,6 +78,19 @@ Each item keeps `taken_local` (the wall-clock time where it was taken), `taken_o
 `taken_source` and `taken_day`. **A day is the calendar day of the wall clock where the item was taken**, as the camera
 showed it: an evening photo taken in New York stays on its day when the library is viewed in Zurich.
 
+### Albums
+
+- **Albums of one's own** (`album`) list the items the user put there; the files stay where they are.
+- **Albums from folders** are found by the scan: every folder below a library folder, at any depth, that holds at least
+  one photo or video directly in it is an album, named after the folder (`2026-11 Alps weekend`) and shown under its
+  parent folder (`D:\Photos\2026`); a folder that holds only other folders is none. Such an album follows its folder:
+  files added there or removed join or leave it, and a renamed or moved folder is an album under its new name. Items get
+  into it only by being copied into the folder (*Copy to…*), so *Add to album* offers the albums of one's own alone.
+  Settings switches them off as a whole, and each one can be hidden.
+- **Search** finds albums by their name, their folder's path and their months and years: a substring, whatever its
+  case, those matched by name first. SQLite's `LIKE` answers at once over some thousand albums; FTS5 is there should the
+  file names of items become searchable too.
+
 ### The database
 
 `library.sqlite`, in WAL mode. The first tables:
@@ -83,7 +98,8 @@ showed it: an evening photo taken in New York stays on its day when the library 
 | Table | Holds |
 | --- | --- |
 | `library_folder` | `id`, `path`, `added_at`, `watching` |
-| `item` | `id`, `library_folder_id`, `relative_path`, `file_name`, `kind`, `mime_type`, `size_bytes`, `modified_at`, `added_at`, `width`, `height`, `orientation`, `duration_ms`, `taken_local`, `taken_offset_minutes`, `taken_utc`, `taken_day`, `taken_source`, `camera_make`, `camera_model`, `lens`, `f_number`, `exposure_time`, `iso`, `focal_length_mm`, `latitude`, `longitude`, `altitude_m`, `thumbnail_state`, `read_error` |
+| `folder` | `id`, `library_folder_id`, `relative_path`, `name`, `hidden_as_album`: every folder the scan found below a library folder |
+| `item` | `id`, `library_folder_id`, `folder_id`, `relative_path`, `file_name`, `kind`, `mime_type`, `size_bytes`, `modified_at`, `added_at`, `width`, `height`, `orientation`, `duration_ms`, `taken_local`, `taken_offset_minutes`, `taken_utc`, `taken_day`, `taken_source`, `camera_make`, `camera_model`, `lens`, `f_number`, `exposure_time`, `iso`, `focal_length_mm`, `latitude`, `longitude`, `altitude_m`, `thumbnail_state`, `read_error` |
 | `album`, `album_item` | an album's `id`, `name`, `cover_item_id`, `created_at`, `changed_at`; its items with `added_at` |
 | `setting` | `key`, `value` |
 
@@ -110,11 +126,12 @@ Indices serve the timeline (`taken_day` and `taken_local`, descending), each oth
 ## The UI and the core
 
 - **Commands** the UI calls (JSON in and out): `timeline_months` (the items per day, for the layout and the scrubber),
-  `timeline_items` (a span of days, with the filter and the sort), `item_details`, `albums`, `create_album`,
-  `add_to_album`, `remove_from_album`, `reveal_in_explorer`, `open_in_default_app`, `copy_to`, `move_to_recycle_bin`,
-  `library_folders`, `add_library_folder`, `remove_library_folder`, `rescan_library_folder`, `settings`, `set_setting`.
+  `timeline_items` (a span of days, with the filter and the sort), `item_details`, `albums` (one's own and those from
+  folders), `search_albums`, `create_album`, `add_to_album`, `remove_from_album`, `hide_folder_album`,
+  `reveal_in_explorer`, `open_in_default_app`, `copy_to`, `move_to_recycle_bin`, `library_folders`,
+  `add_library_folder`, `remove_library_folder`, `rescan_library_folder`, `settings`, `set_setting`.
 - **Events** the core sends: the indexing's progress; items added, changed and removed, which the timeline takes in place;
-  thumbnails made.
+  folders found and gone, which the albums take in place; thumbnails made.
 - **Protocols.** `thumb://` serves thumbnails out of `thumbnails.sqlite`, cacheable. Originals come through Tauri's asset
   protocol, scoped to the library folders alone, with range requests so that videos seek.
 - **Capabilities.** The WebView gets these commands and nothing else: no file system or shell of its own.

@@ -10,26 +10,33 @@ the repository; what was decided is written down here.
 - **Timeline**, the home page. Months with their days, newest first; each day a heading (*Saturday, 28 November · 9
   items*) and its items in justified rows. The top bar has the title and the count, *Show* (All | Photos | Videos), the
   sort and the thumbnail size; a year scrubber runs down the right edge. A video shows its length on its thumbnail.
-- **Sidebar**: Timeline, Albums, the recent albums, the library's state (*Indexing · 12,480 of 18,207 items*, the folder
-  being read and a pause button, or *Up to date*), Settings.
+- **Sidebar**: *Search albums* (Ctrl K), Timeline, Albums, the recent albums, the library's state (*Indexing · 12,480 of
+  18,207 items*, the folder being read and a pause button, or *Up to date*), Settings.
+- **Searching albums**: typing in *Search albums* lists the albums whose name, folder or dates match, those matched by
+  name first, the match marked, with *Show all* to the Albums page; on the Albums page it filters the page itself.
 - **A selection** turns the top bar into the selection's: ✕, *9 selected · from Saturday, 28 November*, then *Add to
-  album*, *Copy to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a popover: *New album*,
-  named after the day when one day is selected, then the albums, the most recently changed first. Adding confirms in a
-  toast with *Open album*.
+  album*, *Copy to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a popover: *Find or name an
+  album*, then *New album* (named after the day when one day is selected, or after what was typed), then the user's own
+  albums, the most recently changed first. Albums from folders are not offered: they follow their folder, and *Copy to…*
+  puts items into one. Adding confirms in a toast with *Open album*.
 - **Sort and show**: Date taken (from the item's own data), Date modified, Date added, Name, File size; Newest first or
   Oldest first. The dates group the timeline into days; name and size show one grid.
 - **Viewer**, always on black. The top bar has the way back, the file name, the date and the item's place in its day
   (*4 of 9*), *Add to album*, *Show in Explorer*, *Open in the default app*, *Move to the Recycle Bin* and *Details*.
   Arrows to either side; the day's items in a strip below. *Details*: Taken (with where the date comes from), Camera,
-  File (with *Show in Explorer* and *Copy path*), Location (with *Open in a map*), Albums, Modified and Added. A video
-  has the player's controls in place of the strip.
-- **Albums**: a card per album (cover, name, items and span) and *New album*. An album only lists items: the files stay
-  where they are, and deleting an album keeps every file.
-- **First start**: *Welcome to Gallery*; the folders to show (Pictures, Videos, OneDrive's Pictures and any other), *Watch
-  these folders* on, *Start*. Browsing starts at once while indexing runs.
-- **Settings**: *Library* (each folder with its items and state, *Read again*, *Remove*, *Add a folder*; *Watch the
-  folders*; *Pause on battery*), *Thumbnails* (their size and place, *Open the folder*, *Make them again*), *Appearance*
-  (theme and accent), *About* (the version, *Open source licenses*).
+  File (with *Show in Explorer* and *Copy path*), Location (with *Open in a map*), Albums (the album of its folder and
+  the user's own it is in), Modified and Added. A video has the player's controls in place of the strip.
+- **Albums**: *All*, *My albums* and *From folders*, newest first, with *New album*. *My albums* are those made in
+  Gallery; *All* shows their first row and *Show all*. *From folders* are found by themselves (`architecture.md`, *Albums*),
+  grouped under their parent folder (*D:\Photos\2026 · 10 albums*), each cover marked *Folder*. A card has the cover,
+  the name, the items and the span. An album only lists items: the files stay where they are, and deleting an album of
+  one's own keeps every file. A search that finds nothing says so and offers *Clear the search*.
+- **First start**: *Welcome to Gallery*; the folders to show (Pictures, Videos, OneDrive's Pictures and any other), each
+  with its files and folders counted through all its subfolders; *Make an album of each folder* and *Watch these
+  folders*, both on; *Start*. Browsing starts at once while indexing runs.
+- **Settings**: *Library* (each folder with its items, its folders and its state, *Read again*, *Remove*, *Add a folder*;
+  *Albums from folders*; *Watch the folders*; *Pause on battery*), *Thumbnails* (their size and place, *Open the folder*,
+  *Make them again*), *Appearance* (theme and accent), *About* (the version, *Open source licenses*).
 
 ## Selecting and keys
 
@@ -40,6 +47,7 @@ the repository; what was decided is written down here.
 | Click an item | opens it in the viewer; while something is selected, selects or deselects it instead |
 | Shift-click | selects every item between the last one clicked and this one |
 | Ctrl+A, Esc | selects everything; clears the selection (in the viewer: back to the timeline) |
+| Ctrl+K | goes to *Search albums*; in its list ↑ ↓ choose, Enter opens, Esc closes |
 | ← →, Home, End | the previous, next, first and last item in the viewer |
 | I | shows or hides the details |
 | Delete | moves the selection, or the item shown, to the Recycle Bin, after asking |
@@ -91,6 +99,8 @@ Charcoal's mid grey is the neutral ground photo editors use to judge colour.
 | date modified, date added | the file's last change; when Gallery first found it |
 | library folder, *Add a folder* | a folder Gallery shows, with its subfolders |
 | album, *New album*, *Add to album* | a list of items; the files stay where they are |
+| *My albums* | the albums made in Gallery |
+| *From folders*, *Folder* | the albums found by themselves: each a folder with photos or videos, named after it |
 | *Move to the Recycle Bin* | delete: the file can be put back from the Recycle Bin |
 | *Show in Explorer* | opens the folder with the file selected (*Show in Finder* on a Mac) |
 | *Open in the default app* | opens the file in the program Windows opens it with |

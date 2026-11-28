@@ -14,8 +14,9 @@ the installation in `docs/installation.md`. There is no code yet; the layout bel
 - The **date taken** (`taken_*`) comes from the item's own metadata by the rules in `docs/architecture.md`; the **date
   modified** is the file's, the **date added** when Gallery first found it.
 - A **day** is the calendar day of the wall clock where the item was taken (`taken_day`), not the viewer's zone.
-- A **library folder** (`LibraryFolder`) is a folder the user chose, with its subfolders; an **album** lists items without
-  moving them.
+- A **library folder** (`LibraryFolder`) is a folder the user chose, with all its subfolders. An **album** lists items
+  without moving them: one of the user's own (`Album`), or one **from a folder** (`FolderAlbum`), which the scan finds
+  for every folder holding photos or videos and which follows that folder.
 - Names are spelled out: `thumbnail`, not `thumb` (the `thumb://` scheme aside); `library_folder`, not `root`.
 
 ## Repository layout

@@ -12,11 +12,12 @@ are and never changes a file.
   EXIF or QuickTime data), or by date modified, date added, name or size. A scrubber jumps through the years.
 - **Select a day with one click**, or single items, a range, or everything; then add them to an album, copy them to a
   folder, show them in Explorer or move them to the Recycle Bin.
-- **Albums** that list items without moving any file.
+- **Albums**: your own, and one for each folder with photos or videos, found by themselves. A search finds them by
+  name, folder or date when there are many. No album moves a file.
 - **Viewer** for photos and videos, with the details: when it was taken and where that date came from, the camera, the
   file, the location.
-- **Background indexing** with thumbnails made on the fly and kept in one file, the newest and what is on screen first;
-  new files show up by themselves.
+- **Background indexing** of the chosen folders and all their subfolders, with thumbnails made on the fly and kept in
+  one file, the newest and what is on screen first; new files and folders show up by themselves.
 - **Themes**: Graphite, Onyx, Charcoal, Midnight and Paper, or the same as Windows, each in six accent colours.
 - **Private**: no account, no cloud, no network requests at all.
 
