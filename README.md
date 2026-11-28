@@ -4,7 +4,7 @@ A simple viewer for the photos and videos on your PC: everything in one timeline
 click on a day selects all of it, to put it into an album or copy it somewhere. Gallery reads your folders where they
 are and never changes a file.
 
-**Status: design.** The mockups and the decisions are done; the code comes next.
+![The timeline](docs/screenshots/timeline.jpg)
 
 ## What it does
 
@@ -23,13 +23,38 @@ are and never changes a file.
   region writes them.
 - **Private**: no account, no cloud, no network requests at all.
 
+| A day selected, in German | The viewer and its details | Albums, your own and from folders |
+| --- | --- | --- |
+| ![A day selected](docs/screenshots/selected-day-de.jpg) | ![The viewer](docs/screenshots/viewer.jpg) | ![Albums](docs/screenshots/albums.jpg) |
+
+## Installing
+
+Gallery runs on 64-bit Windows 10 and 11. Unzip `Gallery-<version>-windows-x64.zip`, right-click `install.ps1` and choose
+*Run with PowerShell*: it installs Gallery for you alone, without admin rights, with a Start menu shortcut and an entry
+under *Settings → Apps* to remove it. Or keep it portable on a USB stick. [docs/installation.md](docs/installation.md)
+has the details.
+
 ## How it is built
 
 A [Tauri 2](https://v2.tauri.app) app: a Rust core (scanning, metadata, SQLite, thumbnails) and a React UI on the
-WebView2 that Windows 10 and 11 normally have, so the whole program is some 10 to 20 MB. Installed from a ZIP with a
-PowerShell script, for the current user, without admin rights.
+WebView2 that Windows 10 and 11 normally have, so the whole program is some 10 to 20 MB.
+
+```
+core/        gallery-core: the library, its database, the date taken, albums, the timeline and thumbnails
+app/         the Tauri app: the window, the commands and events the UI uses, the thumbnail protocol
+ui/          the React UI (TypeScript, Vite), with a mock backend to run it in a browser
+packaging/   install.ps1, uninstall.ps1 and package.ps1, which builds the release ZIP
+```
+
+```sh
+npm ci                          # once, at the root
+cargo test --workspace          # the core and the app
+npm test --workspace ui         # the UI
+npm run dev:mock --workspace ui # the UI in a browser on a made-up library: http://localhost:27320
+npx tauri dev                   # in app/: the app itself
+```
 
 - [docs/architecture.md](docs/architecture.md): the stack, what else was weighed, and how the library, dates,
   thumbnails and the timeline work.
-- [docs/ui.md](docs/ui.md): the screens, the keys, the themes and the words, with a link to the mockups.
-- [docs/installation.md](docs/installation.md): the ZIP and what `install.ps1` does.
+- [docs/ui.md](docs/ui.md): the screens, the keys, the themes and the words.
+- [docs/installation.md](docs/installation.md): the ZIP, what `install.ps1` does, and building the ZIP.

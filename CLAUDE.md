@@ -61,25 +61,28 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
 - Definition of done: what was touched builds, its tests pass, and no unrelated file is modified.
 
 ## Build and test
-The commands, once `core/`, `app/` and `ui/` exist:
-
 ```sh
-cargo test -p gallery-core                     # anywhere, no WebView needed
-cargo clippy --workspace --all-targets
+cargo test --workspace                         # the core and the app; the core alone builds and tests without a WebView
+cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings   # the Windows code, with MinGW
 cargo fmt --all --check
 npm ci                                         # once, at the root
-npm test; npm run lint; npm run typecheck      # in ui/
+npm test; npm run lint; npm run typecheck; npm run build   # in ui/
+npm run dev:mock                               # in ui/: the UI in a browser on the mock backend, port 27320
+node scripts/screenshots.mjs <folder>          # in ui/: the key screens in three languages, on the mock
 npx tauri dev                                  # in app/: the app on its UI's dev server
-npx tauri build --no-bundle                    # in app/: Gallery.exe, which packaging/package.ps1 zips
+./packaging/package.ps1                        # on Windows: Gallery.exe built and zipped (docs/installation.md)
 ```
 
-The Windows build and the ZIP come from CI on `windows-latest`. In a cloud session the session-start hook
-(`.claude/hooks/session-start.sh`) installs Tauri's Linux libraries, so the app crate compiles there too.
+CI (`.github/workflows/build.yml`) runs all of it for every pull request: the checks on Ubuntu, and on Windows the ZIP,
+installed, started and uninstalled. In a cloud session the session-start hook (`.claude/hooks/session-start.sh`)
+installs Tauri's Linux libraries, so the app crate compiles there too; under Xvfb the app itself runs, with
+`GALLERY_DATA_DIR` naming a data folder of its own.
 
 ## Where things are written down
 - What a change built, and why, goes into the code, the area's doc in `docs/` and the pull request. This file and
-  `.claude/rules/` take only the rules future work would otherwise get wrong; an area's rules file is added with the
-  area's first code.
+  `.claude/rules/` take only the rules future work would otherwise get wrong: `.claude/rules/` holds each area's
+  (`core.md`, `app.md`, `ui.md`, `packaging.md`), loaded when Claude reads or edits the area's files.
 - Mockups are drafts and are never committed: they live on the Design canvas `docs/ui.md` links, and what was decided
   goes into `docs/ui.md`.
 - The skill `pr-description` writes a pull request's description from the branch's net diff.
