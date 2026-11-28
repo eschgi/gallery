@@ -6,8 +6,19 @@ import type { Accent, CacheInfo, LibraryFolderInfo, ThemeChoice } from "../api/t
 import { ConfirmDialog } from "../components/Dialog";
 import { LANGUAGES, resolveLanguage, type Language } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
-import { errorText, useBackend, useIndexStatus, useLibrary, useSettings, useSystem, useToast } from "../state/app";
-import { ACCENTS, asAccent, asThemeChoice, isDarkTheme, THEME_CHOICES } from "../theme/theme";
+import { errorText, useBackend, useLibrary, useSettings, useSystem, useToast } from "../state/app";
+import { ACCENTS, asAccent, asThemeChoice, isDarkTheme, paintedTheme, THEME_CHOICES, usePrefersDark } from "../theme/theme";
+import "./settings.css";
+
+/** A language's name in itself: English, Deutsch, Italiano. */
+function nativeName(language: Language): string {
+  try {
+    const name = new Intl.DisplayNames([language], { type: "language" }).of(language) ?? language;
+    return name.charAt(0).toLocaleUpperCase(language) + name.slice(1);
+  } catch {
+    return language;
+  }
+}
 
 function Card({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
@@ -113,7 +124,6 @@ export function SettingsPage() {
   const system = useSystem();
   const { settings, update } = useSettings();
   const { folders, reloadFolders, reloadAlbums, itemsChanged } = useLibrary();
-  const { status } = useIndexStatus();
   const toast = useToast();
   const [cache, setCache] = useState<CacheInfo | null>(null);
   const [removing, setRemoving] = useState<LibraryFolderInfo | null>(null);
@@ -122,7 +132,6 @@ export function SettingsPage() {
     [toast, t],
   );
 
-  const thumbnailsDone = status.thumbnailsDone;
   useEffect(() => {
     let current = true;
     backend.thumbnailCache().then(
@@ -136,7 +145,7 @@ export function SettingsPage() {
     return () => {
       current = false;
     };
-  }, [backend, thumbnailsDone]);
+  }, [backend]);
 
   const addFolder = () => {
     backend
@@ -153,16 +162,9 @@ export function SettingsPage() {
   const accent = asAccent(settings.accent);
   const theme = asThemeChoice(settings.theme);
   const nightTheme = isDarkTheme(settings.nightTheme) ? settings.nightTheme : "graphite";
+  const painted = paintedTheme(settings.theme, settings.nightTheme, usePrefersDark());
   const windowsLanguage = resolveLanguage("system", system.uiLanguages);
   const languageChoice = settings.language === "en" || settings.language === "de" || settings.language === "it" ? settings.language : "system";
-  const nativeName = (language: Language) => {
-    try {
-      const name = new Intl.DisplayNames([language], { type: "language" }).of(language) ?? language;
-      return name.charAt(0).toLocaleUpperCase(language) + name.slice(1);
-    } catch {
-      return language;
-    }
-  };
   const platformName = system.platform === "macos" ? "macOS" : system.platform === "linux" ? "Linux" : "Windows";
 
   return (
@@ -273,6 +275,7 @@ export function SettingsPage() {
                   aria-label={t.accents[value]}
                   title={t.accents[value]}
                   className="accent-swatch"
+                  data-theme={painted}
                   data-accent={value}
                   onClick={() => update({ accent: value })}
                 >

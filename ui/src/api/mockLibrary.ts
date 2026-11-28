@@ -389,7 +389,7 @@ function cameraRollDays(random: () => number): DaySpec[] {
     result.push({ day: new Date(time).toISOString().slice(0, 10), count, videos: random() < 0.3 ? 1 : 0 });
     time += (3 + Math.floor(random() * 7)) * 86_400_000;
   }
-  return result.reverse();
+  return result.toReversed();
 }
 
 function scatteredDays(random: () => number, from: string, to: string, total: number): DaySpec[] {
@@ -446,6 +446,13 @@ export function generateLibrary(language: MockLanguage): MockLibrary {
   const items: MockItem[] = [];
   const folders: MockFolder[] = [];
   const fileNumbers: Record<string, number> = { sony: 1204, fuji: 3310, phone: 4102 };
+  // Each set's photos in turn, now and then one skipped, so that neighbours rarely repeat.
+  const turn: Record<Theme, number> = { alps: 0, city: 2, forest: 4, sea: 1, trip: 3 };
+  const nextPhoto = (theme: Theme): readonly [string, number] => {
+    const list = PHOTOS[theme];
+    turn[theme] = (turn[theme] + 1 + (random() < 0.3 ? 1 : 0)) % list.length;
+    return list[turn[theme]]!;
+  };
 
   const specs: FolderSpec[] = [
     ...FOLDERS,
@@ -531,7 +538,7 @@ export function generateLibrary(language: MockLanguage): MockLibrary {
           const wide = PHOTOS[theme].filter(([, ratio]) => ratio > 1.7);
           [photo, aspect] = pick(wide.length > 0 ? wide : PHOTOS.city);
         } else {
-          [photo, aspect] = pick(PHOTOS[theme]);
+          [photo, aspect] = nextPhoto(theme);
         }
         const isHero = daySpec.day === "2026-11-28" && time === "16:42:07";
         if (isHero) {

@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Backend } from "../api/backend";
-import type { ItemKind, Timeline, TimelineEntry, TimelineQuery } from "../api/types";
+import type { AlbumRef, ItemKind, Timeline, TimelineEntry, TimelineQuery } from "../api/types";
 
 export interface TimelineModel {
   timeline: Timeline;
@@ -101,27 +101,32 @@ export function useTimelineModel(
   query: TimelineQuery,
   version: number,
 ): { model: TimelineModel | null; failed: unknown } {
-  const [state, setState] = useState<{ model: TimelineModel | null; failed: unknown }>({ model: null, failed: null });
+  const [state, setState] = useState<{ model: TimelineModel | null; failed: unknown; version: number }>({
+    model: null,
+    failed: null,
+    version: -1,
+  });
   const request = useRef(0);
-  const key = `${query.sort}|${query.order}|${query.show}|${query.album ? `${query.album.kind}:${query.album.id}` : ""}`;
-  const queryRef = useRef(query);
-  queryRef.current = query;
+  const { sort, order, show, album } = query;
+  const albumKind = album?.kind ?? null;
+  const albumId = album?.id ?? null;
 
   useEffect(() => {
     const current = ++request.current;
-    backend.timeline(queryRef.current).then(
+    const albumRef: AlbumRef | null = albumKind === null || albumId === null ? null : { kind: albumKind, id: albumId };
+    backend.timeline({ sort, order, show, album: albumRef }).then(
       (timeline) => {
         if (current === request.current) {
-          setState({ model: buildModel(timeline), failed: null });
+          setState({ model: buildModel(timeline), failed: null, version });
         }
       },
       (error: unknown) => {
         if (current === request.current) {
-          setState((previous) => ({ model: previous.model, failed: error }));
+          setState((previous) => ({ model: previous.model, failed: error, version }));
         }
       },
     );
-  }, [backend, key, version]);
+  }, [backend, sort, order, show, albumKind, albumId, version]);
 
   return state;
 }

@@ -5,6 +5,10 @@
 import type { ErrorCode, ItemKind, TakenSource } from "../api/types";
 import type { Formatter } from "./format";
 
+function thing(kind: ItemKind): string {
+  return kind === "video" ? "video" : "photo";
+}
+
 export function makeEn(f: Formatter) {
   const n = f.number;
   const one = (count: number) => f.plural(count) === "one";
@@ -12,7 +16,6 @@ export function makeEn(f: Formatter) {
   const folders = (count: number) => (one(count) ? `${n(count)} folder` : `${n(count)} folders`);
   const files = (count: number) => (one(count) ? `${n(count)} file` : `${n(count)} files`);
   const albums = (count: number) => (one(count) ? `${n(count)} album` : `${n(count)} albums`);
-  const thing = (kind: ItemKind) => (kind === "video" ? "video" : "photo");
 
   return {
     loadFailed: "Gallery could not open its library.",
@@ -127,7 +130,7 @@ export function makeEn(f: Formatter) {
     albumDeleted: (name: string) => `Deleted the album “${name}”`,
     recycleQuestion: (count: number) =>
       one(count) ? "Move this item to the Recycle Bin?" : `Move ${n(count)} items to the Recycle Bin?`,
-    recycleDetail: (count: number) =>
+    recycleDetail: (count: number): string =>
       one(count) ? "You can put it back from the Recycle Bin." : "You can put them back from the Recycle Bin.",
     cancel: "Cancel",
 
@@ -196,7 +199,7 @@ export function makeEn(f: Formatter) {
     myAlbums: "My albums",
     fromFolders: "From folders",
     albumSort: { newest: "Newest first", oldest: "Oldest first", name: "Name" },
-    showAll: (count: number) => `Show all ${n(count)}`,
+    showAllAlbums: (count: number) => `Show all ${n(count)}`,
     fromFoldersNote:
       "Found by themselves: one for each folder with photos or videos, named after it. Each changes with its folder.",
     moreFor: (name: string) => `More for ${name}`,

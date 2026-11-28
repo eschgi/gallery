@@ -1,0 +1,215 @@
+/* Albums: one's own and those from folders, as cards. */
+
+.albums-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.albums-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.albums-content {
+  padding: 22px 28px 56px;
+}
+
+.albums-section + .albums-section {
+  margin-top: 40px;
+}
+
+.albums-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  margin-bottom: 12px;
+}
+
+.albums-section-head h2 {
+  font-size: 17px;
+}
+
+.albums-show-all {
+  color: var(--accent-text);
+}
+
+.albums-show-all:hover:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.albums-note {
+  max-width: 680px;
+  margin: -6px 0 20px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.albums-group {
+  margin-bottom: 30px;
+}
+
+.albums-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.albums-group-head svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.albums-group-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.albums-group-count {
+  flex: none;
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.albums-group-count::before {
+  content: "·";
+  margin-right: 8px;
+}
+
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 24px 18px;
+}
+
+.album-card {
+  position: relative;
+  min-width: 0;
+}
+
+.album-card-open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+}
+
+.album-card-open:focus-visible {
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.album-card-cover {
+  position: relative;
+  display: block;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--surface-2);
+  aspect-ratio: 4 / 3;
+}
+
+.album-card-cover .album-cover {
+  position: absolute;
+  inset: 0;
+}
+
+.album-card-cover img {
+  transition: transform 0.25s ease-out;
+}
+
+.album-card-open:hover .album-card-cover img {
+  transform: scale(1.03);
+}
+
+.album-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.album-card-name,
+.album-card-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.album-card-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.album-card-meta {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.album-card-more {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.album-card:hover .album-card-more,
+.album-card-more:focus-within,
+.album-card-more[data-open] {
+  opacity: 1;
+}
+
+.album-card-more .icon-btn {
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+}
+
+.album-card-more .icon-btn:hover,
+.album-card-more .icon-btn[aria-expanded="true"] {
+  background: rgb(0 0 0 / 0.68);
+  color: #fff;
+}
+
+.album-card[data-hidden] .album-card-cover {
+  opacity: 0.45;
+}
+
+.albums-none {
+  max-width: 560px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.albums-none h3 {
+  font-size: 14px;
+}
+
+.albums-none p {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.albums-hidden {
+  margin-top: 4px;
+  margin-left: -14px;
+}

@@ -18,6 +18,7 @@ import {
   type AlbumsTab,
 } from "../state/app";
 import { AlbumCover } from "../timeline/AlbumPicker";
+import "./albums.css";
 
 type AlbumOrder = "newest" | "oldest" | "name";
 
@@ -326,7 +327,7 @@ export function AlbumsPage({ tab, query, onQuery }: { tab: AlbumsTab; query: str
                         className="btn btn-ghost albums-show-all"
                         onClick={() => navigate({ page: "albums", tab: "own" })}
                       >
-                        {t.showAll(ownAll)}
+                        {t.showAllAlbums(ownAll)}
                       </button>
                     )}
                   </div>

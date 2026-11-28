@@ -4,6 +4,10 @@ import type { Dictionary } from "./en";
 import type { Formatter } from "./format";
 import type { ItemKind } from "../api/types";
 
+function thing(kind: ItemKind): string {
+  return kind === "video" ? "Video" : "Foto";
+}
+
 export function makeDe(f: Formatter): Dictionary {
   const n = f.number;
   const one = (count: number) => f.plural(count) === "one";
@@ -13,7 +17,6 @@ export function makeDe(f: Formatter): Dictionary {
   const foldersDative = (count: number) => (one(count) ? `${n(count)} Ordner` : `${n(count)} Ordnern`);
   const files = (count: number) => (one(count) ? `${n(count)} Datei` : `${n(count)} Dateien`);
   const albums = (count: number) => (one(count) ? `${n(count)} Album` : `${n(count)} Alben`);
-  const thing = (kind: ItemKind) => (kind === "video" ? "Video" : "Foto");
 
   return {
     loadFailed: "Gallery konnte seine Bibliothek nicht öffnen.",
@@ -191,7 +194,7 @@ export function makeDe(f: Formatter): Dictionary {
     myAlbums: "Meine Alben",
     fromFolders: "Aus Ordnern",
     albumSort: { newest: "Neueste zuerst", oldest: "Älteste zuerst", name: "Name" },
-    showAll: (count) => `Alle ${n(count)} zeigen`,
+    showAllAlbums: (count) => `Alle ${n(count)} zeigen`,
     fromFoldersNote:
       "Von selbst gefunden: eines für jeden Ordner mit Fotos oder Videos, nach ihm benannt. Jedes ändert sich mit seinem Ordner.",
     moreFor: (name) => `Mehr zu „${name}“`,

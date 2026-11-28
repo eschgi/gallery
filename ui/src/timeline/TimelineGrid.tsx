@@ -222,9 +222,11 @@ export function TimelineGrid({
   );
 
   const layoutRef = useRef(layout);
-  layoutRef.current = layout;
   const modelRef = useRef(model);
-  modelRef.current = model;
+  useLayoutEffect(() => {
+    layoutRef.current = layout;
+    modelRef.current = model;
+  });
 
   const recordAnchor = useCallback((top: number) => {
     const current = layoutRef.current;

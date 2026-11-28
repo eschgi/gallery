@@ -71,11 +71,10 @@ function AlbumSearch({ query, onQuery }: { query: string; onQuery(query: string)
     );
   }, [albums, query, settings.folderAlbums, f]);
 
-  useEffect(() => setActive(0), [query]);
-
   const open = focused && !onAlbumsPage && queryWords(query).length > 0;
   const shown = matches.slice(0, RESULTS);
   const rows = shown.length + 1;
+  const activeRow = Math.min(active, rows - 1);
 
   const openAlbum = (album: AlbumSummary) => {
     navigate({ page: "album", album: { kind: album.kind, id: album.id } });
@@ -102,13 +101,13 @@ function AlbumSearch({ query, onQuery }: { query: string; onQuery(query: string)
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActive((value) => (value + 1) % rows);
+      setActive((activeRow + 1) % rows);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActive((value) => (value - 1 + rows) % rows);
+      setActive((activeRow - 1 + rows) % rows);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const match = shown[active];
+      const match = shown[activeRow];
       if (match) {
         openAlbum(match.album);
       } else {
@@ -136,13 +135,16 @@ function AlbumSearch({ query, onQuery }: { query: string; onQuery(query: string)
           type="search"
           value={query}
           placeholder={t.searchAlbums}
-          onChange={(event) => onQuery(event.target.value)}
+          onChange={(event) => {
+            onQuery(event.target.value);
+            setActive(0);
+          }}
           onFocus={() => setFocused(true)}
           onKeyDown={onKeyDown}
           role="combobox"
           aria-expanded={open}
           aria-controls="album-search-results"
-          aria-activedescendant={open ? `album-search-${active}` : undefined}
+          aria-activedescendant={open ? `album-search-${activeRow}` : undefined}
           aria-autocomplete="list"
         />
         {query ? (
@@ -173,9 +175,9 @@ function AlbumSearch({ query, onQuery }: { query: string; onQuery(query: string)
                 id={`album-search-${index}`}
                 type="button"
                 role="option"
-                aria-selected={active === index}
+                aria-selected={activeRow === index}
                 className="search-row"
-                data-active={active === index || undefined}
+                data-active={activeRow === index || undefined}
                 onMouseEnter={() => setActive(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => openAlbum(match.album)}
@@ -207,9 +209,9 @@ function AlbumSearch({ query, onQuery }: { query: string; onQuery(query: string)
             type="button"
             id={`album-search-${shown.length}`}
             role="option"
-            aria-selected={active === shown.length}
+            aria-selected={activeRow === shown.length}
             className="search-all"
-            data-active={active === shown.length || undefined}
+            data-active={activeRow === shown.length || undefined}
             onMouseEnter={() => setActive(shown.length)}
             onMouseDown={(event) => event.preventDefault()}
             onClick={showAll}

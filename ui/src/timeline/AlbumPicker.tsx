@@ -87,10 +87,6 @@ function PickerContent({
   const rows = matches.length + 1;
   const activeRow = Math.min(active, rows - 1);
 
-  useEffect(() => {
-    setActive(typed && matches.length > 0 ? 1 : 0);
-  }, [typed, matches.length]);
-
   const finish = (album: AlbumSummary) => {
     toast.show({
       message: t.added(itemIds.length, album.name),
@@ -144,7 +140,11 @@ function PickerContent({
           type="text"
           value={query}
           placeholder={t.findOrName}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            // What is typed picks the first album it finds, else a new album of that name.
+            setActive(event.target.value.trim() ? 1 : 0);
+          }}
           onKeyDown={onKeyDown}
           role="combobox"
           aria-expanded

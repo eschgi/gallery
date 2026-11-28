@@ -1,0 +1,411 @@
+/* The timeline: months, days, the justified tiles, the scrubber and the pop-ups of its top bar. */
+
+.timeline {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.timeline-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.timeline-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px 16px 48px 28px;
+}
+
+.timeline-body[data-grouped] .timeline-scroll {
+  padding-right: 72px;
+  scrollbar-width: none;
+}
+
+.timeline-body[data-grouped] .timeline-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.timeline-canvas {
+  position: relative;
+}
+
+.month {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 8px;
+  font-size: 22px;
+  font-weight: 650;
+}
+
+.day {
+  position: absolute;
+  right: 0;
+  left: -6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+}
+
+.daycheck {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+
+.daycheck:hover {
+  color: var(--text);
+}
+
+.daycheck-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.daycheck[data-state="all"] .daycheck-ring,
+.daycheck[data-state="some"] .daycheck-ring {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+
+.day h3 {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.day-count {
+  margin-left: 4px;
+  color: var(--text-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Tiles */
+
+.tile {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--surface-2);
+  transition: background-color 0.14s;
+}
+
+.tile-open {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: default;
+}
+
+.tile-open img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition:
+    transform 0.14s ease-out,
+    border-radius 0.14s ease-out;
+}
+
+.tile-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, var(--shade), transparent 36%);
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+
+.tile:hover .tile-open::after,
+.timeline-body[data-selecting] .tile-open::after {
+  opacity: 1;
+}
+
+.tile-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.tile[data-selected] {
+  background: var(--accent-soft);
+}
+
+.tile[data-selected] .tile-open img {
+  border-radius: 10px;
+  transform: scale(0.86);
+}
+
+.tile[data-selected] .tile-open::after {
+  opacity: 0;
+}
+
+.tile-check {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.92);
+  color: transparent;
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    background-color 0.12s;
+}
+
+.tile:hover .tile-check,
+.timeline-body[data-selecting] .tile-check,
+.tile-check:focus-visible {
+  opacity: 1;
+}
+
+.tile-check:hover {
+  color: rgb(255 255 255 / 0.92);
+  background: rgb(0 0 0 / 0.2);
+}
+
+.tile[data-selected] .tile-check {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+  color: var(--on-accent);
+  opacity: 1;
+}
+
+.tile-video {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px 3px 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* The year scrubber */
+
+.scrubber {
+  position: absolute;
+  top: 10px;
+  right: 0;
+  bottom: 16px;
+  width: 60px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.scrubber-track {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  bottom: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--surface-3);
+}
+
+.scrubber-year {
+  position: absolute;
+  right: 22px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.scrubber-year[data-current] {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.scrubber-marker {
+  position: absolute;
+  right: 8px;
+  width: 14px;
+  height: 3px;
+  margin-top: -1px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.scrubber-hover {
+  position: absolute;
+  right: 30px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* The selection's actions name themselves; on a narrow window their icons stand alone. */
+
+.btn-collapsible svg {
+  display: none;
+}
+
+@media (max-width: 1240px) {
+  .btn-collapsible {
+    width: 36px;
+    padding: 0;
+  }
+
+  .btn-collapsible svg {
+    display: block;
+  }
+
+  .btn-collapsible .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* The top bar's controls */
+
+.size-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 8px;
+  color: var(--text-3);
+}
+
+.size-control input {
+  width: 84px;
+  accent-color: var(--accent);
+}
+
+.sort-menu {
+  width: 300px;
+}
+
+/* Add to album */
+
+.picker-popover {
+  width: 360px;
+  padding: 12px;
+}
+
+.picker-title {
+  padding: 2px 4px 10px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.picker-search {
+  margin-bottom: 8px;
+}
+
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.picker-row[data-active] {
+  background: var(--surface-2);
+}
+
+.picker-row .album-cover-row {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
+.picker-new-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.picker-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.picker-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-meta {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-albums {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.picker-empty {
+  padding: 12px 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.picker-hint {
+  margin-top: 8px;
+  padding: 10px 6px 2px;
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 12px;
+}

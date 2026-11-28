@@ -1,7 +1,17 @@
 // What the screens share: the backend, the system's facts, the settings, the library (albums and folders), the
 // indexing's state, where the user is and the toast that confirms an action.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Backend } from "../api/backend";
 import type {
   AlbumList,
@@ -107,7 +117,9 @@ const LibraryContext = createContext<LibraryValue | null>(null);
 /** Runs `run` at most once per `wait` ms, the last call kept for the end of the wait. */
 export function useThrottled(run: () => void, wait: number): () => void {
   const runRef = useRef(run);
-  runRef.current = run;
+  useLayoutEffect(() => {
+    runRef.current = run;
+  });
   const last = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -269,7 +281,7 @@ const NavigationContext = createContext<NavigationValue | null>(null);
 
 export function NavigationProvider({ initial, children }: { initial?: Route; children: ReactNode }) {
   const [route, setRoute] = useState<Route>(initial ?? { page: "timeline" });
-  const scrollMemory = useRef(new Map<string, { itemId: number; offset: number }>()).current;
+  const [scrollMemory] = useState(() => new Map<string, { itemId: number; offset: number }>());
   const value = useMemo(() => ({ route, navigate: setRoute, scrollMemory }), [route, scrollMemory]);
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>;
 }

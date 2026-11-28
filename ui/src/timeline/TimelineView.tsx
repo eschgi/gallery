@@ -1,7 +1,7 @@
 // A timeline with its top bar, its selection and its viewer: the home page, and an album's page with the album's items.
 
-import { ChevronDown, Trash, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BookMinus, ChevronDown, Copy, FolderOpen, Trash, X } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AlbumRef, AlbumSummary } from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
 import { useI18n } from "../i18n/i18n";
@@ -21,6 +21,7 @@ import { AlbumPicker } from "./AlbumPicker";
 import { ShowControl, SizeControl, SortControl } from "./HeaderControls";
 import { daysOf, inOrder, useTimelineModel } from "./model";
 import { TimelineGrid, type GridHandlers } from "./TimelineGrid";
+import "./timeline.css";
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA");
@@ -58,29 +59,25 @@ export function TimelineView({
   const [selection, setSelection] = useState<Selection>(NOTHING_SELECTED);
   const lastClicked = useRef<number | null>(null);
   const [viewerId, setViewerId] = useState<number | null>(null);
-  const viewerIndex = useRef(0);
   const [recycleIds, setRecycleIds] = useState<number[] | null>(null);
+  const [viewerIndex, setViewerIndex] = useState(0);
   const modelRef = useRef(model);
-  modelRef.current = model;
+  useLayoutEffect(() => {
+    modelRef.current = model;
+  });
 
-  useEffect(() => {
-    if (!model) {
-      return;
+  // A new timeline drops from the selection what it no longer shows; when the item in the viewer is gone, the next
+  // one takes its place.
+  const [shownModel, setShownModel] = useState(model);
+  if (model !== shownModel) {
+    setShownModel(model);
+    if (model) {
+      setSelection((current) => keepShown(current, model.position));
+      if (viewerId !== null && !model.position.has(viewerId)) {
+        setViewerId(model.order[Math.min(viewerIndex, model.order.length - 1)] ?? null);
+      }
     }
-    setSelection((current) => keepShown(current, model.position));
-    setViewerId((current) => {
-      if (current === null) {
-        return null;
-      }
-      const index = model.position.get(current);
-      if (index !== undefined) {
-        viewerIndex.current = index;
-        return current;
-      }
-      // What was shown is gone: the next item takes its place.
-      return model.order[Math.min(viewerIndex.current, model.order.length - 1)] ?? null;
-    });
-  }, [model]);
+  }
 
   const handlers = useMemo<GridHandlers>(
     () => ({
@@ -92,7 +89,7 @@ export function TimelineView({
         }
       },
       onOpen: (id) => {
-        viewerIndex.current = modelRef.current?.position.get(id) ?? 0;
+        setViewerIndex(modelRef.current?.position.get(id) ?? 0);
         setViewerId(id);
       },
       onSelect: (id, mode) => {
@@ -143,43 +140,41 @@ export function TimelineView({
   };
 
   // The keys of the timeline; the viewer has its own while it is open.
-  const sizeRef = useRef(settings.thumbnailSize);
-  sizeRef.current = settings.thumbnailSize;
+  const resize = useEffectEvent((step: number) => {
+    const next = Math.min(5, Math.max(1, settings.thumbnailSize + step));
+    if (next !== settings.thumbnailSize) {
+      update({ thumbnailSize: next });
+    }
+  });
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (isTyping(event.target) || document.querySelector(".dialog-backdrop")) {
+      return;
+    }
+    const ctrl = event.ctrlKey || event.metaKey;
+    if (ctrl && (event.key === "a" || event.key === "A")) {
+      if (model) {
+        setSelection(selectAll(model.order));
+      }
+    } else if (event.key === "Escape" && selection.size > 0) {
+      clear();
+    } else if (event.key === "Delete" && selection.size > 0 && model) {
+      setRecycleIds(inOrder(model, selection));
+    } else if (ctrl && (event.key === "+" || event.key === "=")) {
+      resize(1);
+    } else if (ctrl && event.key === "-") {
+      resize(-1);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  });
+  const viewerOpen = viewerId !== null;
   useEffect(() => {
-    if (viewerId !== null) {
+    if (viewerOpen) {
       return undefined;
     }
     let wheelSum = 0;
-    const resize = (step: number) => {
-      const next = Math.min(5, Math.max(1, sizeRef.current + step));
-      if (next !== sizeRef.current) {
-        sizeRef.current = next;
-        update({ thumbnailSize: next });
-      }
-    };
-    const key = (event: KeyboardEvent) => {
-      if (isTyping(event.target) || document.querySelector(".dialog-backdrop")) {
-        return;
-      }
-      const ctrl = event.ctrlKey || event.metaKey;
-      const current = modelRef.current;
-      if (ctrl && (event.key === "a" || event.key === "A")) {
-        if (current) {
-          setSelection(selectAll(current.order));
-        }
-      } else if (event.key === "Escape" && selection.size > 0) {
-        clear();
-      } else if (event.key === "Delete" && selection.size > 0 && current) {
-        setRecycleIds(inOrder(current, selection));
-      } else if (ctrl && (event.key === "+" || event.key === "=")) {
-        resize(1);
-      } else if (ctrl && event.key === "-") {
-        resize(-1);
-      } else {
-        return;
-      }
-      event.preventDefault();
-    };
+    const key = (event: KeyboardEvent) => onKey(event);
     const wheel = (event: WheelEvent) => {
       if (!event.ctrlKey) {
         return;
@@ -197,9 +192,9 @@ export function TimelineView({
       window.removeEventListener("keydown", key);
       window.removeEventListener("wheel", wheel);
     };
-  }, [viewerId, selection, clear, update]);
+  }, [viewerOpen]);
 
-  const currentYear = new Date().getFullYear();
+  const [currentYear] = useState(() => new Date().getFullYear());
   const suggestedName =
     days.length === 1 ? f.dateLong(days[0]!) : days.length > 1 ? f.dayRange(days[0]!, days[days.length - 1]!) : t.untitledAlbum;
   const selectionFrom =
@@ -230,7 +225,8 @@ export function TimelineView({
           {ownAlbum && (
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn btn-ghost btn-collapsible"
+              title={t.removeFromAlbum}
               onClick={() => {
                 const ids = selectedIds;
                 backend.removeFromAlbum(ownAlbum.id, ids).then(() => {
@@ -241,12 +237,14 @@ export function TimelineView({
                 }, fail);
               }}
             >
-              {t.removeFromAlbum}
+              <BookMinus size={18} strokeWidth={2} aria-hidden />
+              <span className="btn-label">{t.removeFromAlbum}</span>
             </button>
           )}
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-ghost btn-collapsible"
+            title={t.copyTo}
             onClick={() => {
               backend.copyTo(selectedIds).then((report) => {
                 if (report) {
@@ -259,11 +257,13 @@ export function TimelineView({
               }, fail);
             }}
           >
-            {t.copyTo}
+            <Copy size={18} strokeWidth={2} aria-hidden />
+            <span className="btn-label">{t.copyTo}</span>
           </button>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-ghost btn-collapsible"
+            title={t.showInExplorer}
             onClick={() => {
               const first = selectedIds[0];
               if (first !== undefined) {
@@ -271,7 +271,8 @@ export function TimelineView({
               }
             }}
           >
-            {t.showInExplorer}
+            <FolderOpen size={18} strokeWidth={2} aria-hidden />
+            <span className="btn-label">{t.showInExplorer}</span>
           </button>
           <button
             type="button"
@@ -335,7 +336,7 @@ export function TimelineView({
           itemId={viewerId}
           backLabel={backLabel}
           onNavigate={(id) => {
-            viewerIndex.current = model.position.get(id) ?? 0;
+            setViewerIndex(model.position.get(id) ?? 0);
             setViewerId(id);
           }}
           onClose={() => setViewerId(null)}

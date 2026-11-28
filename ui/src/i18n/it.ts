@@ -197,7 +197,7 @@ export function makeIt(f: Formatter): Dictionary {
     myAlbums: "I miei album",
     fromFolders: "Dalle cartelle",
     albumSort: { newest: "Più recenti prima", oldest: "Meno recenti prima", name: "Nome" },
-    showAll: (count) => `Mostra tutti (${n(count)})`,
+    showAllAlbums: (count) => `Mostra tutti (${n(count)})`,
     fromFoldersNote:
       "Trovati da soli: uno per ogni cartella con foto o video, con il suo nome. Ognuno cambia con la sua cartella.",
     moreFor: (name) => `Altro per “${name}”`,

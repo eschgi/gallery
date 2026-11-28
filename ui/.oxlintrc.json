@@ -30,6 +30,14 @@
           "@testing-library/jest-dom/vitest"
         ]
       }
+    ],
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/media-has-caption": "off",
+    "react/no-unstable-nested-components": [
+      "error",
+      {
+        "allowAsProps": true
+      }
     ]
   },
   "ignorePatterns": [

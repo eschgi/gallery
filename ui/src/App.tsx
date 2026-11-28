@@ -1,7 +1,9 @@
 // Gallery's UI: loads the system's facts and the settings, then shows the first start or the library. The window
 // starts hidden and is shown once the first screen has drawn.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+// The frame's styles before the screens' own.
+import "./styles/app.css";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import type { Backend } from "./api/backend";
 import type { Settings, SystemInfo } from "./api/types";
 import { Sidebar } from "./components/Sidebar";
@@ -30,7 +32,6 @@ import {
   type Route,
 } from "./state/app";
 import { useApplyTheme } from "./theme/theme";
-import "./styles/app.css";
 
 function useShowWindow(backend: Backend) {
   useEffect(() => {
@@ -91,11 +92,10 @@ function Shell() {
   const toast = useToast();
   useShowWindow(backend);
   // Only a new failure is worth a toast, in the words of the moment.
-  const say = useRef((error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }));
-  say.current = (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" });
+  const say = useEffectEvent((error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }));
   useEffect(() => {
     if (failure) {
-      say.current(failure);
+      say(failure);
     }
   }, [failure]);
   return (
@@ -132,24 +132,44 @@ function BootFailed({ backend, error, onRetry }: { backend: Backend; error: unkn
   );
 }
 
-type Boot = { system: SystemInfo; settings: Settings } | { error: unknown };
+type Boot = { system: SystemInfo; settings: Settings; attempt: number } | { error: unknown; attempt: number };
 
 export function App({ backend }: { backend: Backend }) {
   const [boot, setBoot] = useState<Boot | null>(null);
-  const load = useCallback(() => {
-    setBoot(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
     Promise.all([backend.systemInfo(), backend.settings()]).then(
-      ([system, settings]) => setBoot({ system, settings }),
-      (error: unknown) => setBoot({ error }),
+      ([system, settings]) => {
+        if (current) {
+          setBoot({ system, settings, attempt });
+        }
+      },
+      (error: unknown) => {
+        if (current) {
+          setBoot({ error, attempt });
+        }
+      },
     );
-  }, [backend]);
-  useEffect(load, [load]);
+    return () => {
+      current = false;
+    };
+  }, [backend, attempt]);
 
   if (!boot) {
     return null;
   }
   if ("error" in boot) {
-    return <BootFailed backend={backend} error={boot.error} onRetry={load} />;
+    return (
+      <BootFailed
+        backend={backend}
+        error={boot.error}
+        onRetry={() => {
+          setBoot(null);
+          setAttempt((value) => value + 1);
+        }}
+      />
+    );
   }
   return (
     <BackendProvider backend={backend}>

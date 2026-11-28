@@ -265,6 +265,10 @@ mark.hit {
   font-size: 13.5px;
 }
 
+.field input:focus-visible {
+  outline: none;
+}
+
 .field input::placeholder {
   color: var(--text-3);
 }

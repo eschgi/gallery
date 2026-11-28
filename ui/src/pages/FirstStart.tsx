@@ -7,6 +7,7 @@ import type { FolderCount, SuggestedFolderKind } from "../api/types";
 import { LANGUAGES, type Language } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useLibrary, useSettings, useSystem, useToast } from "../state/app";
+import "./first-start.css";
 
 interface FolderChoice {
   path: string;
@@ -184,16 +185,16 @@ export function FirstStart() {
         <div className="first-start-options">
           <label className="start-option">
             <input type="checkbox" checked={folderAlbums} onChange={(event) => setFolderAlbums(event.target.checked)} />
-            <span>
-              <span className="start-option-label">{t.makeFolderAlbums}</span>
-              <span className="start-option-detail">{t.makeFolderAlbumsDetail}</span>
+            <span className="start-option-label">
+              {t.makeFolderAlbums}
+              <small className="start-option-detail">{t.makeFolderAlbumsDetail}</small>
             </span>
           </label>
           <label className="start-option">
             <input type="checkbox" checked={watch} onChange={(event) => setWatch(event.target.checked)} />
-            <span>
-              <span className="start-option-label">{t.watchTheseFolders}</span>
-              <span className="start-option-detail">{t.watchTheseFoldersDetail}</span>
+            <span className="start-option-label">
+              {t.watchTheseFolders}
+              <small className="start-option-detail">{t.watchTheseFoldersDetail}</small>
             </span>
           </label>
         </div>

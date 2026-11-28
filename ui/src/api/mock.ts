@@ -103,13 +103,51 @@ function hash(text: string): number {
   return value >>> 0;
 }
 
+const pad = (value: number) => String(value).padStart(2, "0");
+
 function localDayAndMinute(iso: string): { day: string; minute: number } {
   const date = new Date(iso);
-  const pad = (value: number) => String(value).padStart(2, "0");
   return {
     day: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
     minute: date.getHours() * 60 + date.getMinutes(),
   };
+}
+
+function dayRange(list: readonly MockItem[]): { firstDay: string | null; lastDay: string | null } {
+  let firstDay: string | null = null;
+  let lastDay: string | null = null;
+  for (const item of list) {
+    const day = item.takenLocal.slice(0, 10);
+    if (firstDay === null || day < firstDay) {
+      firstDay = day;
+    }
+    if (lastDay === null || day > lastDay) {
+      lastDay = day;
+    }
+  }
+  return { firstDay, lastDay };
+}
+
+function newest(list: readonly MockItem[]): MockItem | null {
+  let best: MockItem | null = null;
+  for (const item of list) {
+    if (!best || item.takenLocal > best.takenLocal) {
+      best = item;
+    }
+  }
+  return best;
+}
+
+function urlOf(item: MockItem, original: boolean): string {
+  return original && item.clip ? `/videos/${item.clip}.webm` : `/photos/${item.photo}.jpg`;
+}
+
+function entry(item: MockItem, minute: number): TimelineEntry {
+  return [item.id, Math.round(item.aspect * 1000), item.kind === "video" ? 1 : 0, item.durationMs, minute, item.stamp];
+}
+
+function takenMinute(item: MockItem): number {
+  return Number(item.takenLocal.slice(11, 13)) * 60 + Number(item.takenLocal.slice(14, 16));
 }
 
 interface OwnAlbum {
@@ -340,31 +378,6 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     };
   }
 
-  function dayRange(list: readonly MockItem[]): { firstDay: string | null; lastDay: string | null } {
-    let firstDay: string | null = null;
-    let lastDay: string | null = null;
-    for (const item of list) {
-      const day = item.takenLocal.slice(0, 10);
-      if (firstDay === null || day < firstDay) {
-        firstDay = day;
-      }
-      if (lastDay === null || day > lastDay) {
-        lastDay = day;
-      }
-    }
-    return { firstDay, lastDay };
-  }
-
-  function newest(list: readonly MockItem[]): MockItem | null {
-    let best: MockItem | null = null;
-    for (const item of list) {
-      if (!best || item.takenLocal > best.takenLocal) {
-        best = item;
-      }
-    }
-    return best;
-  }
-
   function ownSummary(album: OwnAlbum): AlbumSummary {
     const members = album.itemIds.map((id) => items.get(id)!).filter((item) => item && isShown(item));
     const cover = newest(members);
@@ -472,16 +485,6 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     });
 
     const grouped = query.sort === "taken" || query.sort === "modified" || query.sort === "added";
-    const entry = (item: MockItem, minute: number): TimelineEntry => [
-      item.id,
-      Math.round(item.aspect * 1000),
-      item.kind === "video" ? 1 : 0,
-      item.durationMs,
-      minute,
-      item.stamp,
-    ];
-    const takenMinute = (item: MockItem) =>
-      Number(item.takenLocal.slice(11, 13)) * 60 + Number(item.takenLocal.slice(14, 16));
     if (!grouped) {
       return {
         total: list.length,
@@ -577,9 +580,6 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       { kind: "oneDrivePictures", path: ONE_DRIVE_PICTURES, displayName: `OneDrive · ${names.pictures}` },
     ];
   };
-
-  const urlOf = (item: MockItem, original: boolean) =>
-    original && item.clip ? `/videos/${item.clip}.webm` : `/photos/${item.photo}.jpg`;
 
   const backend: MockBackend = {
     get windowTheme() {

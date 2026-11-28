@@ -20,6 +20,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -32,8 +33,10 @@ import { errorText, useBackend, useToast } from "../state/app";
 import { AlbumPicker } from "../timeline/AlbumPicker";
 import { entryAt, entryOf, kindOf, type TimelineModel } from "../timeline/model";
 import { Details } from "./Details";
+import "./viewer.css";
 
 const STRIP_WINDOW = 60;
+const NO_VIDEO = { playing: false, time: 0, duration: 0, muted: false } as const;
 const MAX_ZOOM = 8;
 const DETAILS_KEY = "gallery.viewer.details";
 
@@ -84,14 +87,19 @@ interface VideoState {
 }
 
 function VideoControls({
-  video,
   state,
   fullScreen,
+  onTogglePlay,
+  onSeek,
+  onToggleMute,
   onFullScreen,
 }: {
-  video: RefObject<HTMLVideoElement | null>;
   state: VideoState;
   fullScreen: boolean;
+  onTogglePlay(): void;
+  /** To a place from 0 to 1. */
+  onSeek(fraction: number): void;
+  onToggleMute(): void;
   onFullScreen(): void;
 }) {
   const { t, f } = useI18n();
@@ -99,14 +107,11 @@ function VideoControls({
   const seeking = useRef(false);
   const fraction = state.duration > 0 ? Math.min(1, state.time / state.duration) : 0;
   const seek = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const element = video.current;
     const area = track.current;
-    if (!element || !area || !(state.duration > 0)) {
-      return;
+    if (area) {
+      const rect = area.getBoundingClientRect();
+      onSeek(Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)));
     }
-    const rect = area.getBoundingClientRect();
-    const at = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    element.currentTime = at * state.duration;
   };
   return (
     <div className="video-controls">
@@ -115,16 +120,7 @@ function VideoControls({
         className="viewer-icon"
         aria-label={state.playing ? t.pause : t.play}
         title={state.playing ? t.pause : t.play}
-        onClick={() => {
-          const element = video.current;
-          if (element) {
-            if (element.paused) {
-              void element.play().catch(() => undefined);
-            } else {
-              element.pause();
-            }
-          }
-        }}
+        onClick={onTogglePlay}
       >
         {state.playing ? <Pause size={20} strokeWidth={2} fill="currentColor" /> : <Play size={20} strokeWidth={2} fill="currentColor" />}
       </button>
@@ -164,12 +160,7 @@ function VideoControls({
         className="viewer-icon"
         aria-label={state.muted ? t.unmute : t.mute}
         title={state.muted ? t.unmute : t.mute}
-        onClick={() => {
-          const element = video.current;
-          if (element) {
-            element.muted = !element.muted;
-          }
-        }}
+        onClick={onToggleMute}
       >
         {state.muted ? <VolumeX size={20} strokeWidth={2} /> : <Volume2 size={20} strokeWidth={2} />}
       </button>
@@ -208,7 +199,7 @@ function Filmstrip({
 
   useEffect(() => {
     strip.current
-      ?.querySelector<HTMLElement>('[aria-current="true"]')
+      ?.querySelector<HTMLElement>(`[data-position="${index}"]`)
       ?.scrollIntoView?.({ inline: "center", block: "nearest", behavior: "smooth" });
   }, [index]);
 
@@ -227,6 +218,7 @@ function Filmstrip({
           type="button"
           className="filmstrip-item"
           aria-current={first + offset === index}
+          data-position={first + offset}
           aria-label={t.itemLabel(kindOf(entry), day ? f.day(day) : null, f.minuteOfDay(entry[4]))}
           onClick={() => onPick(entry[0])}
         >
@@ -268,55 +260,63 @@ export function Viewer({
   const countInDay = model.timeline.grouped ? groupIds.length : model.order.length;
 
   const [showDetails, setShowDetails] = useState(readDetailsOpen);
-  const cache = useRef(new Map<number, ItemDetails>());
-  const [details, setDetails] = useState<ItemDetails | null>(() => cache.current.get(itemId) ?? null);
-  const [failed, setFailed] = useState(false);
+  const [known, setKnown] = useState<ReadonlyMap<number, ItemDetails>>(() => new Map());
+  const knownRef = useRef(known);
+  useLayoutEffect(() => {
+    knownRef.current = known;
+  });
+  const [failedId, setFailedId] = useState<number | null>(null);
+  const details = known.get(itemId) ?? null;
+  const failed = failedId === itemId;
   const [originalLoaded, setOriginalLoaded] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [fullScreen, setFullScreen] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
-  const [videoState, setVideoState] = useState<VideoState>({ playing: false, time: 0, duration: 0, muted: false });
-  const stage = useRef<HTMLDivElement>(null);
+  const [videoState, setVideoState] = useState<VideoState>(NO_VIDEO);
+
+  // Another item starts unzoomed, and a video at its start.
+  const [shownId, setShownId] = useState(itemId);
+  if (shownId !== itemId) {
+    setShownId(itemId);
+    setOriginalLoaded(false);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setVideoState(NO_VIDEO);
+  }
+  const fit = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const size = useElementSize(stage);
+  const size = useElementSize(fit);
   const dragging = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
 
-  const load = useCallback(
-    (id: number): Promise<ItemDetails> => {
-      const cached = cache.current.get(id);
-      if (cached) {
-        return Promise.resolve(cached);
-      }
-      return backend.itemDetails(id).then((value) => {
-        cache.current.set(id, value);
+  const fetchDetails = useCallback(
+    (id: number): Promise<ItemDetails> =>
+      backend.itemDetails(id).then((value) => {
+        setKnown((previous) => new Map(previous).set(id, value));
         return value;
-      });
-    },
+      }),
     [backend],
   );
+  const load = useCallback(
+    (id: number): Promise<ItemDetails> => {
+      const cached = knownRef.current.get(id);
+      return cached ? Promise.resolve(cached) : fetchDetails(id);
+    },
+    [fetchDetails],
+  );
+  /** After the item joined an album, its details list it. */
+  const refreshDetails = useCallback(() => {
+    fetchDetails(itemId).catch(() => undefined);
+  }, [fetchDetails, itemId]);
 
   // The item's details, and the neighbours' originals fetched ahead.
   useEffect(() => {
     let current = true;
-    setFailed(false);
-    setOriginalLoaded(false);
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-    setVideoState({ playing: false, time: 0, duration: 0, muted: false });
-    setDetails(cache.current.get(itemId) ?? null);
-    load(itemId).then(
-      (value) => {
-        if (current) {
-          setDetails(value);
-        }
-      },
-      () => {
-        if (current) {
-          setFailed(true);
-        }
-      },
-    );
+    load(itemId).catch(() => {
+      if (current) {
+        setFailedId(itemId);
+      }
+    });
     for (const neighbour of [model.order[index + 1], model.order[index - 1]]) {
       if (neighbour !== undefined) {
         load(neighbour).then(
@@ -341,95 +341,98 @@ export function Viewer({
     return () => document.removeEventListener("fullscreenchange", changed);
   }, []);
 
-  const go = useCallback(
-    (to: number) => {
-      const id = model.order[Math.min(model.order.length - 1, Math.max(0, to))];
-      if (id !== undefined && id !== itemId) {
-        onNavigate(id);
+  const go = (to: number) => {
+    const id = model.order[Math.min(model.order.length - 1, Math.max(0, to))];
+    if (id !== undefined && id !== itemId) {
+      onNavigate(id);
+    }
+  };
+
+  const toggleDetails = () => {
+    writeDetailsOpen(!showDetails);
+    setShowDetails(!showDetails);
+  };
+
+  const zoomBy = (factor: number) => {
+    const next = Math.min(MAX_ZOOM, Math.max(1, zoom * factor));
+    setZoom(next);
+    if (next === 1) {
+      setPan({ x: 0, y: 0 });
+    }
+  };
+
+  const togglePlay = () => {
+    const element = video.current;
+    if (element) {
+      if (element.paused) {
+        void element.play().catch(() => undefined);
+      } else {
+        element.pause();
       }
-    },
-    [model, itemId, onNavigate],
-  );
+    }
+  };
 
-  const toggleDetails = useCallback(() => {
-    setShowDetails((open) => {
-      writeDetailsOpen(!open);
-      return !open;
-    });
-  }, []);
-
-  const zoomBy = useCallback((factor: number) => {
-    setZoom((value) => {
-      const next = Math.min(MAX_ZOOM, Math.max(1, value * factor));
-      if (next === 1) {
-        setPan({ x: 0, y: 0 });
-      }
-      return next;
-    });
-  }, []);
-
-  const toggleFullScreen = useCallback(() => {
+  const toggleFullScreen = () => {
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => undefined);
     } else {
       void root.current?.requestFullscreen?.().catch(() => undefined);
     }
-  }, []);
+  };
 
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (isTyping(event.target) || document.querySelector(".dialog-backdrop")) {
+  // The viewer's keys: ← → Home End, Esc, I, Delete, Space and the zoom.
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (isTyping(event.target) || document.querySelector(".dialog-backdrop")) {
+      return;
+    }
+    const ctrl = event.ctrlKey || event.metaKey;
+    if (event.key === "ArrowRight") {
+      go(index + 1);
+    } else if (event.key === "ArrowLeft") {
+      go(index - 1);
+    } else if (event.key === "Home") {
+      go(0);
+    } else if (event.key === "End") {
+      go(model.order.length - 1);
+    } else if (event.key === "Escape") {
+      if (document.fullscreenElement) {
         return;
       }
-      const ctrl = event.ctrlKey || event.metaKey;
-      if (event.key === "ArrowRight") {
-        go(index + 1);
-      } else if (event.key === "ArrowLeft") {
-        go(index - 1);
-      } else if (event.key === "Home") {
-        go(0);
-      } else if (event.key === "End") {
-        go(model.order.length - 1);
-      } else if (event.key === "Escape") {
-        if (document.fullscreenElement) {
-          return;
-        }
-        onClose();
-      } else if (!ctrl && (event.key === "i" || event.key === "I")) {
-        toggleDetails();
-      } else if (event.key === "Delete") {
-        onRecycle([itemId]);
-      } else if (event.key === " " && video.current) {
-        if (video.current.paused) {
-          void video.current.play().catch(() => undefined);
-        } else {
-          video.current.pause();
-        }
-      } else if (ctrl && (event.key === "+" || event.key === "=")) {
-        zoomBy(1.25);
-      } else if (ctrl && event.key === "-") {
-        zoomBy(0.8);
-      } else if (ctrl && event.key === "0") {
-        setZoom(1);
-        setPan({ x: 0, y: 0 });
-      } else {
-        return;
-      }
+      onClose();
+    } else if (!ctrl && (event.key === "i" || event.key === "I")) {
+      toggleDetails();
+    } else if (event.key === "Delete") {
+      onRecycle([itemId]);
+    } else if (event.key === " " && video.current) {
+      togglePlay();
+    } else if (ctrl && (event.key === "+" || event.key === "=")) {
+      zoomBy(1.25);
+    } else if (ctrl && event.key === "-") {
+      zoomBy(0.8);
+    } else if (ctrl && event.key === "0") {
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+    } else {
+      return;
+    }
+    event.preventDefault();
+  });
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    if (event.ctrlKey) {
       event.preventDefault();
-    };
-    const wheel = (event: WheelEvent) => {
-      if (event.ctrlKey) {
-        event.preventDefault();
-        zoomBy(event.deltaY < 0 ? 1.15 : 1 / 1.15);
-      }
-    };
+      zoomBy(event.deltaY < 0 ? 1.15 : 1 / 1.15);
+    }
+  });
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => onKey(event);
+    const wheel = (event: WheelEvent) => onWheel(event);
     window.addEventListener("keydown", key);
     window.addEventListener("wheel", wheel, { passive: false });
     return () => {
       window.removeEventListener("keydown", key);
       window.removeEventListener("wheel", wheel);
     };
-  }, [go, index, model, onClose, onRecycle, itemId, toggleDetails, zoomBy]);
+  }, []);
 
   // The item as large as the stage allows, in its own aspect.
   const fitWidth = size.width > 0 ? Math.min(size.width, size.height * aspect) : 0;
@@ -461,7 +464,10 @@ export function Viewer({
           <AlbumPicker
             itemIds={[itemId]}
             suggestedName={day ? f.dateLong(day) : t.untitledAlbum}
-            onAdded={onAdded}
+            onAdded={() => {
+              refreshDetails();
+              onAdded();
+            }}
             trigger={(open, toggle) => (
               <button type="button" className="viewer-button" aria-expanded={open} onClick={toggle}>
                 {t.addToAlbum}
@@ -513,7 +519,6 @@ export function Viewer({
         <div className="viewer-column">
           <div
             className="viewer-stage"
-            ref={stage}
             data-zoomed={zoom > 1 || undefined}
             onDoubleClick={() => {
               if (kind === "photo") {
@@ -541,6 +546,7 @@ export function Viewer({
               dragging.current = null;
             }}
           >
+            <div className="viewer-fit" ref={fit}>
             {fitWidth > 0 && (
               <div
                 className="viewer-media"
@@ -626,6 +632,7 @@ export function Viewer({
                 )}
               </div>
             )}
+            </div>
             {index > 0 && (
               <button type="button" className="viewer-arrow viewer-arrow-previous" aria-label={t.previous} title={t.previous} onClick={() => go(index - 1)}>
                 <ChevronLeft size={26} strokeWidth={2} aria-hidden />
@@ -639,13 +646,40 @@ export function Viewer({
           </div>
           <div className="viewer-bottom">
             {playable ? (
-              <VideoControls video={video} state={videoState} fullScreen={fullScreen} onFullScreen={toggleFullScreen} />
+              <VideoControls
+                state={videoState}
+                fullScreen={fullScreen}
+                onTogglePlay={togglePlay}
+                onSeek={(fraction) => {
+                  const element = video.current;
+                  if (element && videoState.duration > 0) {
+                    element.currentTime = fraction * videoState.duration;
+                  }
+                }}
+                onToggleMute={() => {
+                  const element = video.current;
+                  if (element) {
+                    element.muted = !element.muted;
+                  }
+                }}
+                onFullScreen={toggleFullScreen}
+              />
             ) : (
               <Filmstrip model={model} index={index} onPick={onNavigate} />
             )}
           </div>
         </div>
-        {showDetails && <Details details={details} failed={failed} onHide={toggleDetails} onAdded={onAdded} />}
+        {showDetails && (
+          <Details
+            details={details}
+            failed={failed}
+            onHide={toggleDetails}
+            onAdded={() => {
+              refreshDetails();
+              onAdded();
+            }}
+          />
+        )}
       </div>
     </div>
   );

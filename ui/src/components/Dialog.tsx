@@ -1,6 +1,6 @@
 // The app's own dialogs: a question before something that cannot be taken back lightly, and a name to type.
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n/i18n";
 
 function Dialog({
@@ -16,8 +16,7 @@ function Dialog({
 }) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef(onCancel);
-  cancelRef.current = onCancel;
+  const cancel = useEffectEvent(() => onCancel());
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -33,7 +32,7 @@ function Dialog({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        cancelRef.current();
+        cancel();
       }
     };
     document.addEventListener("keydown", key, true);
