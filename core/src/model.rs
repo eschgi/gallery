@@ -1,0 +1,404 @@
+//! The values the core hands to the app, and the app to the UI as JSON (camelCase).
+//!
+//! This is the contract between the three parts: `ui/src/api/types.ts` mirrors every type here, field for field. A
+//! change here is a change there in the same commit.
+
+use serde::{Deserialize, Serialize};
+
+/// What an item is: a photo or a video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ItemKind {
+    Photo,
+    Video,
+}
+
+/// Where an item's date taken came from, the most trusted first (`docs/architecture.md`, *The date taken*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TakenSource {
+    /// EXIF `DateTimeOriginal`.
+    ExifOriginal,
+    /// EXIF `DateTimeDigitized`.
+    ExifDigitized,
+    /// QuickTime's `com.apple.quicktime.creationdate`, which carries its zone.
+    QuickTimeCreationDate,
+    /// The `mvhd` box's creation time, UTC by the standard.
+    QuickTimeMovieHeader,
+    /// A date in the file's name.
+    FileName,
+    /// The file's modified time, when nothing else tells.
+    FileModified,
+}
+
+/// What the timeline is sorted by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum SortField {
+    #[default]
+    Taken,
+    Modified,
+    Added,
+    Name,
+    Size,
+}
+
+/// Newest (largest, Z) first, or oldest (smallest, A) first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum SortOrder {
+    #[default]
+    Desc,
+    Asc,
+}
+
+/// Which items the timeline shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ShowFilter {
+    #[default]
+    All,
+    Photos,
+    Videos,
+}
+
+/// An album: one of the user's own, or one the scan found for a folder. JSON: `{ "kind": "own", "id": 3 }`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AlbumRef {
+    Own { id: i64 },
+    Folder { id: i64 },
+}
+
+/// What the timeline (or an album's page) asks for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelineQuery {
+    pub sort: SortField,
+    pub order: SortOrder,
+    pub show: ShowFilter,
+    /// Only this album's items, when set.
+    pub album: Option<AlbumRef>,
+}
+
+/// One item of the timeline, as a tuple so that 100,000 of them stay small:
+/// `[id, aspect ratio × 1000 (as displayed, the orientation applied), 0 photo | 1 video, a video's length in ms (0 for
+/// a photo), the minute of the day of the sorted date (0–1439), stamp]`. The stamp changes when the file changes; the
+/// UI puts it into the thumbnail's address so that a changed file shows its new thumbnail.
+pub type TimelineEntry = (i64, u32, u8, u32, u16, i64);
+
+/// The items of one day, or all items in one group when the sort is by name or size.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelineGroup {
+    /// The day, `2026-11-28`: the date taken's wall-clock day, or the day of the date sorted by. `None` when the
+    /// sort is by name or size, which shows one grid.
+    pub day: Option<String>,
+    pub items: Vec<TimelineEntry>,
+}
+
+/// The whole timeline: every item, grouped, in order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timeline {
+    pub total: u32,
+    /// Whether the groups are days (date sorts) or one group (name and size).
+    pub grouped: bool,
+    pub groups: Vec<TimelineGroup>,
+}
+
+/// The camera's settings for a photo, as far as its metadata tells.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraInfo {
+    pub make: Option<String>,
+    pub model: Option<String>,
+    pub lens: Option<String>,
+    pub f_number: Option<f64>,
+    /// As photographers write it: `1/250`, `2.5`.
+    pub exposure_time: Option<String>,
+    pub iso: Option<u32>,
+    pub focal_length_mm: Option<f64>,
+}
+
+/// Where an item was taken.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Location {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub altitude_m: Option<f64>,
+}
+
+/// An album an item is in, for the viewer's details.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlbumLink {
+    #[serde(flatten)]
+    pub album: AlbumRef,
+    pub name: String,
+}
+
+/// Everything the viewer's details show about one item.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemDetails {
+    pub id: i64,
+    pub kind: ItemKind,
+    pub file_name: String,
+    /// The file's full path.
+    pub path: String,
+    /// The folder it is in.
+    pub folder_path: String,
+    pub size_bytes: u64,
+    /// As displayed, the orientation applied.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub duration_ms: Option<u32>,
+    /// `JPEG`, `HEIC`, `PNG`, `MP4`, `MOV`: the file's format, by its content where known, else its extension.
+    pub format: String,
+    /// The wall-clock time where it was taken, `2026-11-28T16:42:07`.
+    pub taken_local: String,
+    /// The zone's offset from UTC in minutes, where known.
+    pub taken_offset_minutes: Option<i32>,
+    pub taken_source: TakenSource,
+    /// The file's modified time, RFC 3339 in UTC.
+    pub modified_at: String,
+    /// When Gallery first found the file, RFC 3339 in UTC.
+    pub added_at: String,
+    pub camera: Option<CameraInfo>,
+    pub location: Option<Location>,
+    pub albums: Vec<AlbumLink>,
+    /// Whether the WebView shows the original itself (JPEG, PNG, GIF, WebP, AVIF, BMP; MP4, MOV, WebM, M4V). The others
+    /// are shown through their preview thumbnail, or opened in the default app.
+    pub viewable: bool,
+    /// Changes when the file changes, as in the timeline.
+    pub stamp: i64,
+}
+
+/// An album as its card and its page show it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlbumSummary {
+    #[serde(flatten)]
+    pub album: AlbumRef,
+    pub name: String,
+    pub item_count: u32,
+    /// The first and last day of its items, `2026-11-01`.
+    pub first_day: Option<String>,
+    pub last_day: Option<String>,
+    pub cover_item_id: Option<i64>,
+    pub cover_stamp: Option<i64>,
+    /// An album from a folder: the folder's full path.
+    pub path: Option<String>,
+    /// An album from a folder: the folder it is in, the group it is shown under.
+    pub parent_path: Option<String>,
+    /// An album of one's own: when its items or name last changed, RFC 3339 in UTC.
+    pub changed_at: Option<String>,
+    /// An album from a folder the user hid from Albums.
+    pub hidden: bool,
+}
+
+/// All albums: one's own, the most recently changed first, and those from folders, newest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AlbumList {
+    pub own: Vec<AlbumSummary>,
+    pub folders: Vec<AlbumSummary>,
+}
+
+/// The settings, kept in the library's database. The core keeps the UI's choices without reading them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    /// `system`, `graphite`, `onyx`, `charcoal`, `midnight` or `light`.
+    pub theme: String,
+    /// The dark theme `system` shows while Windows is dark.
+    pub night_theme: String,
+    /// `blue`, `violet`, `teal`, `lime`, `amber` or `rose`.
+    pub accent: String,
+    /// `system`, `en`, `de` or `it`.
+    pub language: String,
+    pub folder_albums: bool,
+    pub watch_folders: bool,
+    pub pause_on_battery: bool,
+    /// The timeline's row height, 1 (smallest) to 5.
+    pub thumbnail_size: u8,
+    pub sort: SortField,
+    pub order: SortOrder,
+    pub show: ShowFilter,
+    /// The first start is done once the user pressed *Start*.
+    pub first_run_done: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: "graphite".into(),
+            night_theme: "graphite".into(),
+            accent: "blue".into(),
+            language: "system".into(),
+            folder_albums: true,
+            watch_folders: true,
+            pause_on_battery: true,
+            thumbnail_size: 3,
+            sort: SortField::Taken,
+            order: SortOrder::Desc,
+            show: ShowFilter::All,
+            first_run_done: false,
+        }
+    }
+}
+
+/// A change to some settings; what is absent stays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsPatch {
+    pub theme: Option<String>,
+    pub night_theme: Option<String>,
+    pub accent: Option<String>,
+    pub language: Option<String>,
+    pub folder_albums: Option<bool>,
+    pub watch_folders: Option<bool>,
+    pub pause_on_battery: Option<bool>,
+    pub thumbnail_size: Option<u8>,
+    pub sort: Option<SortField>,
+    pub order: Option<SortOrder>,
+    pub show: Option<ShowFilter>,
+    pub first_run_done: Option<bool>,
+}
+
+/// What the indexer is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IndexState {
+    Idle,
+    Scanning,
+    Reading,
+    Thumbnails,
+    Paused,
+}
+
+/// Why the indexer waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PauseReason {
+    User,
+    Battery,
+}
+
+/// The library's state, for the sidebar's card and Settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexStatus {
+    pub state: IndexState,
+    /// The items known so far.
+    pub items_total: u32,
+    /// The items whose metadata is read.
+    pub items_read: u32,
+    pub thumbnails_total: u32,
+    pub thumbnails_done: u32,
+    /// The folder being read, while scanning or reading.
+    pub current_folder: Option<String>,
+    pub paused_reason: Option<PauseReason>,
+}
+
+/// A library folder's state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FolderState {
+    UpToDate,
+    Indexing,
+    /// The folder is not there (a disconnected drive): its items stay, shown as they were.
+    Missing,
+}
+
+/// A library folder as Settings shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryFolderInfo {
+    pub id: i64,
+    pub path: String,
+    pub item_count: u32,
+    /// The folders below it, itself included, that the scan found.
+    pub folder_count: u32,
+    pub state: FolderState,
+    /// 0 to 1 while indexing.
+    pub progress: Option<f64>,
+}
+
+/// The photo and video files in a folder and all its subfolders, and the folders, for the first start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderCount {
+    pub files: u32,
+    pub folders: u32,
+}
+
+/// What *Copy to…* did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyReport {
+    pub copied: u32,
+    /// Files that could not be copied (gone, or unreadable).
+    pub failed: u32,
+    pub destination: String,
+}
+
+/// The thumbnails' database.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheInfo {
+    pub bytes: u64,
+    pub thumbnails: u32,
+    pub path: String,
+}
+
+/// What changed in the library, so that the UI fetches it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryChange {
+    pub items: bool,
+    pub albums: bool,
+    pub folders: bool,
+}
+
+/// What the core tells the app, which passes it on to the UI as the events `index-status` and `library-changed`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LibraryEvent {
+    Status(IndexStatus),
+    Changed(LibraryChange),
+}
+
+/// A known folder the first start suggests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SuggestedFolderKind {
+    Pictures,
+    Videos,
+    OneDrivePictures,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestedFolder {
+    pub kind: SuggestedFolderKind,
+    pub path: String,
+    /// The name Windows shows for it in its language (*Bilder*, *Immagini*).
+    pub display_name: String,
+}
+
+/// The system the app runs on, for the first start, the language and the About section. The app fills it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemInfo {
+    pub version: String,
+    /// `windows`, `macos` or `linux`.
+    pub platform: String,
+    /// The display languages, preferred first: `["de-CH", "en-US"]`.
+    pub ui_languages: Vec<String>,
+    /// The regional format dates and numbers follow: `de-CH`.
+    pub region_locale: String,
+    pub data_dir: String,
+    pub suggested_folders: Vec<SuggestedFolder>,
+}

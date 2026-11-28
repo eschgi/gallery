@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What Gallery's window may do: the app's own commands, listening to its events, and giving the native title bar the theme's light or dark. No file system, dialog or shell access of its own: the app's commands do that in Rust.",
+  "windows": ["main"],
+  "permissions": ["core:default", "core:window:allow-set-theme", "core:window:allow-show"]
+}
