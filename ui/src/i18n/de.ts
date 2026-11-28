@@ -164,6 +164,12 @@ export function makeDe(f: Formatter): Dictionary {
     exitFullScreen: "Vollbild beenden",
     position: "Position",
     cannotPlay: "Dieses Video kann hier nicht abgespielt werden.",
+
+    // Die Diashow
+    slideshow: "Diashow",
+    endSlideshow: "Diashow beenden",
+    timePerPhoto: "Zeit pro Foto",
+    shuffle: "Zufällige Reihenfolge",
     taken: "Aufnahme",
     camera: "Kamera",
     file: "Datei",

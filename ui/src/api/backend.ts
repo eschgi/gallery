@@ -68,6 +68,8 @@ export interface Backend {
    * light or dark sets the WebView's `prefers-color-scheme` too, which would then no longer follow Windows.
    */
   setWindowTheme(theme: "light" | "dark" | null): Promise<void>;
+  /** Fills the screen with the window, without its title bar and the taskbar, or gives it its size back. */
+  setFullscreen(fullscreen: boolean): Promise<void>;
 
   thumbnailUrl(id: number, stamp: number, size: ThumbnailSize): string;
   /** The original file, for what the WebView shows itself (ItemDetails.viewable). */

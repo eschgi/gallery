@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Captures the key screens on the mock backend for review, in English and the timeline in German and Italian, where
-// longer words find a button too narrow:
+// Captures the key screens on the mock backend for review (the timeline, a day selected, the viewer, a slideshow,
+// Albums, Settings and the first start), in English and the timeline in German and Italian, where longer words find a
+// button too narrow:
 //
 //     node scripts/screenshots.mjs <folder>
 //
@@ -94,6 +95,15 @@ async function main() {
     await page.waitForSelector(".viewer .details-sections");
     await page.waitForSelector(".viewer-original[data-loaded]");
     await capture(page, "viewer");
+
+    // A slideshow from the item shown, with its controls up as the mouse moves; Esc gives the viewer back.
+    await page.locator('.viewer-actions button[aria-label="Slideshow"]').click();
+    await page.waitForSelector(".slideshow .slide[data-ready]");
+    await page.mouse.move(720, 450);
+    await page.mouse.move(730, 460);
+    await capture(page, "slideshow");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".viewer");
     await page.keyboard.press("Escape");
 
     await page.locator(".nav-row").nth(1).click();

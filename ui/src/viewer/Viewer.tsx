@@ -1,5 +1,6 @@
 // The viewer, always on black: the item as large as the window allows, the way back, its place in its day, the arrows,
-// the day's items in a strip (a video's controls in its place) and the details beside it.
+// the day's items in a strip (a video's controls in its place) and the details beside it. In full screen the bars float
+// over the item and fade away while the pointer rests; a slideshow starts from the item shown.
 
 import {
   ArrowLeft,
@@ -8,8 +9,10 @@ import {
   ChevronRight,
   ExternalLink,
   FolderOpen,
+  ImageOff,
   Maximize,
   Minimize,
+  MonitorPlay,
   PanelRight,
   Pause,
   Play,
@@ -30,6 +33,7 @@ import {
 import type { ItemDetails, TimelineEntry } from "../api/types";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useToast } from "../state/app";
+import { useFullscreen, useIdle } from "../state/fullscreen";
 import { AlbumPicker } from "../timeline/AlbumPicker";
 import { entryAt, entryOf, kindOf, type TimelineModel } from "../timeline/model";
 import { Details } from "./Details";
@@ -189,6 +193,8 @@ function Filmstrip({
   const backend = useBackend();
   const { t, f } = useI18n();
   const strip = useRef<HTMLDivElement>(null);
+  // A thumbnail that no decoder could make: a quiet mark in its place, never a broken image.
+  const [failed, setFailed] = useState<ReadonlySet<number>>(() => new Set());
   const group = model.groupOf[index] ?? 0;
   const grouped = model.timeline.grouped;
   const groupFirst = grouped ? model.groupStart[group]! : 0;
@@ -222,7 +228,17 @@ function Filmstrip({
           aria-label={t.itemLabel(kindOf(entry), day ? f.day(day) : null, f.minuteOfDay(entry[4]))}
           onClick={() => onPick(entry[0])}
         >
-          <img src={backend.thumbnailUrl(entry[0], entry[5], "grid")} alt="" decoding="async" draggable={false} />
+          {failed.has(entry[0]) ? (
+            <ImageOff className="filmstrip-missing" size={16} strokeWidth={1.75} aria-hidden />
+          ) : (
+            <img
+              src={backend.thumbnailUrl(entry[0], entry[5], "grid")}
+              alt=""
+              decoding="async"
+              draggable={false}
+              onError={() => setFailed((previous) => new Set(previous).add(entry[0]))}
+            />
+          )}
         </button>
       ))}
     </div>
@@ -237,6 +253,7 @@ export function Viewer({
   onClose,
   onRecycle,
   onAdded,
+  onSlideshow,
 }: {
   model: TimelineModel;
   itemId: number;
@@ -245,6 +262,8 @@ export function Viewer({
   onClose(): void;
   onRecycle(ids: number[]): void;
   onAdded(): void;
+  /** Plays the items as a slideshow from this one. */
+  onSlideshow(id: number): void;
 }) {
   const backend = useBackend();
   const { t, f } = useI18n();
@@ -271,7 +290,8 @@ export function Viewer({
   const [originalLoaded, setOriginalLoaded] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [fullScreen, setFullScreen] = useState(false);
+  const { fullscreen, setFullscreen } = useFullscreen();
+  const idle = useIdle(fullscreen);
   const video = useRef<HTMLVideoElement>(null);
   const [videoState, setVideoState] = useState<VideoState>(NO_VIDEO);
 
@@ -285,7 +305,6 @@ export function Viewer({
     setVideoState(NO_VIDEO);
   }
   const fit = useRef<HTMLDivElement>(null);
-  const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(fit);
   const dragging = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
 
@@ -335,12 +354,6 @@ export function Viewer({
     };
   }, [itemId, index, model, load, backend]);
 
-  useEffect(() => {
-    const changed = () => setFullScreen(document.fullscreenElement !== null);
-    document.addEventListener("fullscreenchange", changed);
-    return () => document.removeEventListener("fullscreenchange", changed);
-  }, []);
-
   const go = (to: number) => {
     const id = model.order[Math.min(model.order.length - 1, Math.max(0, to))];
     if (id !== undefined && id !== itemId) {
@@ -372,13 +385,7 @@ export function Viewer({
     }
   };
 
-  const toggleFullScreen = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => undefined);
-    } else {
-      void root.current?.requestFullscreen?.().catch(() => undefined);
-    }
-  };
+  const toggleFullScreen = () => setFullscreen(!fullscreen);
 
   // The viewer's keys: ← → Home End, Esc, I, Delete, Space and the zoom.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -395,9 +402,7 @@ export function Viewer({
     } else if (event.key === "End") {
       go(model.order.length - 1);
     } else if (event.key === "Escape") {
-      if (document.fullscreenElement) {
-        return;
-      }
+      // In full screen Esc leaves it first (state/fullscreen.tsx) and never gets here.
       onClose();
     } else if (!ctrl && (event.key === "i" || event.key === "I")) {
       toggleDetails();
@@ -451,7 +456,14 @@ export function Viewer({
   const failAction = (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" });
 
   return (
-    <div className="viewer" ref={root} role="dialog" aria-modal="true" aria-label={details?.fileName ?? t.details}>
+    <div
+      className="viewer"
+      role="dialog"
+      aria-modal="true"
+      aria-label={details?.fileName ?? t.details}
+      data-fullscreen={fullscreen || undefined}
+      data-idle={idle || undefined}
+    >
       <header className="viewer-bar">
         <button type="button" className="viewer-icon" aria-label={backLabel} title={backLabel} onClick={onClose}>
           <ArrowLeft size={20} strokeWidth={2} aria-hidden />
@@ -478,6 +490,15 @@ export function Viewer({
           <button
             type="button"
             className="viewer-icon"
+            aria-label={t.slideshow}
+            title={t.slideshow}
+            onClick={() => onSlideshow(itemId)}
+          >
+            <MonitorPlay size={20} strokeWidth={2} aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="viewer-icon"
             aria-label={t.showInExplorer}
             title={t.showInExplorer}
             onClick={() => void backend.revealInExplorer(itemId).catch(failAction)}
@@ -501,6 +522,16 @@ export function Viewer({
             onClick={() => onRecycle([itemId])}
           >
             <Trash size={20} strokeWidth={2} aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="viewer-icon"
+            aria-pressed={fullscreen}
+            aria-label={fullscreen ? t.exitFullScreen : t.fullScreen}
+            title={fullscreen ? t.exitFullScreen : t.fullScreen}
+            onClick={toggleFullScreen}
+          >
+            {fullscreen ? <Minimize size={20} strokeWidth={2} aria-hidden /> : <Maximize size={20} strokeWidth={2} aria-hidden />}
           </button>
           <button
             type="button"
@@ -648,7 +679,7 @@ export function Viewer({
             {playable ? (
               <VideoControls
                 state={videoState}
-                fullScreen={fullScreen}
+                fullScreen={fullscreen}
                 onTogglePlay={togglePlay}
                 onSeek={(fraction) => {
                   const element = video.current;

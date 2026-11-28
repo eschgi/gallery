@@ -31,6 +31,7 @@ import {
   useToast,
   type Route,
 } from "./state/app";
+import { FullscreenProvider } from "./state/fullscreen";
 import { useApplyTheme } from "./theme/theme";
 
 /**
@@ -180,7 +181,9 @@ export function App({ backend }: { backend: Backend }) {
             <ToastProvider>
               <LibraryProvider>
                 <IndexStatusProvider>
-                  <Shell />
+                  <FullscreenProvider>
+                    <Shell />
+                  </FullscreenProvider>
                 </IndexStatusProvider>
               </LibraryProvider>
             </ToastProvider>

@@ -46,6 +46,8 @@ export interface MockBackend extends Backend {
   dispose(): void;
   /** The last theme the native title bar was given. */
   readonly windowTheme: "light" | "dark" | null;
+  /** Whether the window was last told to fill the screen. */
+  readonly fullscreen: boolean;
 }
 
 export function mockOptionsFromSearch(search: string): MockOptions {
@@ -189,6 +191,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     order: "desc",
     show: "all",
     firstRunDone: !firstRun,
+    slideshowSeconds: 5,
+    slideshowShuffle: false,
     ...options.settings,
   };
 
@@ -213,6 +217,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   const statusListeners = new Set<(status: IndexStatus) => void>();
   const changeListeners = new Set<(change: LibraryChange) => void>();
   let windowTheme: "light" | "dark" | null = null;
+  // A browser's tab stays as it is: the mock only remembers, and the page looks as it would in full screen.
+  let fullscreen = false;
 
   const libraryFolderOfItem = (item: MockItem) => folders.get(item.folderId)!.libraryFolderId;
   let present = new Set<string>();
@@ -585,6 +591,9 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     get windowTheme() {
       return windowTheme;
     },
+    get fullscreen() {
+      return fullscreen;
+    },
     dispose() {
       if (timer !== null) {
         clearInterval(timer);
@@ -781,6 +790,10 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     setWindowTheme: (theme) =>
       answer(() => {
         windowTheme = theme;
+      }),
+    setFullscreen: (value) =>
+      answer(() => {
+        fullscreen = value;
       }),
 
     thumbnailUrl: (id: number, _stamp: number, _size: ThumbnailSize) => {

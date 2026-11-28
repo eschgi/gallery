@@ -92,11 +92,11 @@ showed it: an evening photo taken in New York stays on its day when the library 
 
 - **Albums of one's own** (`album`) list the items the user put there; the files stay where they are.
 - **Albums from folders** are found by the scan: every folder of a library folder at any depth, the library folder
-  itself included, that holds at least one photo or video directly in it is an album, named after the folder (`2026-11 Alps weekend`) and shown under its
-  parent folder (`D:\Photos\2026`); a folder that holds only other folders is none. Such an album follows its folder:
-  files added there or removed join or leave it, and a renamed or moved folder is an album under its new name. Items get
-  into it only by being copied into the folder (*Copy to…*), so *Add to album* offers the albums of one's own alone.
-  Settings switches them off as a whole, and each one can be hidden.
+  itself included, that holds at least one photo or video directly in it is an album, named after the folder (`2026-11
+  Alps weekend`) and shown under its parent folder (`D:\Photos\2026`); a folder that holds only other folders is none.
+  Such an album follows its folder: files added there or removed join or leave it, and a renamed or moved folder is an
+  album under its new name. Items get into it only by being copied into the folder (*Copy to…*), so *Add to album*
+  offers the albums of one's own alone. Settings switches them off as a whole, and each one can be hidden.
 - **Search** finds albums by their name, their folder's path and their months and years as the language shown writes
   them: a substring, whatever its case and accents (*uber* finds *Über*), those matched by name first. The UI searches
   the list `albums` gives, at once over some thousand albums; SQLite's FTS5 is there should the file names of items
@@ -161,13 +161,14 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   is what is on screen. Originals come through Tauri's asset protocol, scoped to the library folders alone, with range
   requests so that videos seek.
 - **Dialogs.** The folder pickers are `rfd`'s, over the window, in Windows' own language.
-- **Capabilities.** The WebView gets these commands, the events and two calls on its window (`show`, `setTheme`), and
-  nothing else: no file system, dialog or shell of its own (`app/capabilities/main.json`).
+- **Capabilities.** The WebView gets these commands, the events and three calls on its window (`show`, `setTheme`,
+  `setFullscreen`), and nothing else: no file system, dialog or shell of its own (`app/capabilities/main.json`).
 - **The window** has Windows' own title bar and buttons, dark or light with the theme, or following Windows while the
   theme does (a forced light or dark would set the WebView's `prefers-color-scheme` too). It starts hidden and is shown
   once the UI has put its first screen in the page, so that no white page flashes: from the effect that follows the
   first render, not from an animation frame, which a hidden window never draws. Should the UI never get there, the
-  window shows itself after five seconds.
+  window shows itself after five seconds. Full screen is the window's (`setFullscreen`): F11, the viewer's button and a
+  slideshow fill the screen with it, never the DOM's `requestFullscreen`, which would fill only the WebView.
 - **Navigation.** The window shows Gallery's own pages alone; a location's OpenStreetMap page opens in the system's
   browser, and any other navigation or new window is refused (`app/src/navigation.rs`).
 

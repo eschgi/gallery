@@ -1,11 +1,13 @@
-// A timeline with its top bar, its selection and its viewer: the home page, and an album's page with the album's items.
+// A timeline with its top bar, its selection, its viewer and its slideshow: the home page, and an album's page with the
+// album's items.
 
-import { BookMinus, ChevronDown, Copy, FolderOpen, Trash, X } from "lucide-react";
+import { BookMinus, ChevronDown, Copy, FolderOpen, MonitorPlay, Trash, X } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AlbumRef, AlbumSummary } from "../api/types";
+import type { AlbumRef, AlbumSummary, TimelineEntry } from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
 import { useI18n } from "../i18n/i18n";
 import { rowHeightFor } from "../layout/justified";
+import { Slideshow } from "../slideshow/Slideshow";
 import { errorText, useBackend, useLibrary, useSettings, useToast } from "../state/app";
 import {
   keepShown,
@@ -19,12 +21,28 @@ import {
 import { Viewer } from "../viewer/Viewer";
 import { AlbumPicker } from "./AlbumPicker";
 import { ShowControl, SizeControl, SortControl } from "./HeaderControls";
-import { daysOf, inOrder, useTimelineModel } from "./model";
+import { daysOf, entryOf, inOrder, useTimelineModel, type TimelineModel } from "./model";
 import { TimelineGrid, type GridHandlers } from "./TimelineGrid";
 import "./timeline.css";
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+}
+
+/** A slideshow playing: its items as they were when it started, where it started, and whether the viewer gave way to it. */
+interface Playing {
+  entries: TimelineEntry[];
+  start: number;
+  fromViewer: boolean;
+}
+
+function playing(model: TimelineModel, ids: readonly number[], startId: number | null, fromViewer: boolean): Playing | null {
+  const entries = ids.map((id) => entryOf(model, id)).filter((entry): entry is TimelineEntry => entry !== undefined);
+  if (entries.length === 0) {
+    return null;
+  }
+  const start = startId === null ? 0 : Math.max(0, entries.findIndex((entry) => entry[0] === startId));
+  return { entries, start, fromViewer };
 }
 
 export function TimelineView({
@@ -61,6 +79,7 @@ export function TimelineView({
   const [viewerId, setViewerId] = useState<number | null>(null);
   const [recycleIds, setRecycleIds] = useState<number[] | null>(null);
   const [viewerIndex, setViewerIndex] = useState(0);
+  const [slideshow, setSlideshow] = useState<Playing | null>(null);
   const modelRef = useRef(model);
   useLayoutEffect(() => {
     modelRef.current = model;
@@ -122,6 +141,25 @@ export function TimelineView({
     [toast, t],
   );
 
+  /** Plays items as a slideshow; from the viewer it takes the viewer's place, which comes back when it ends. */
+  const startSlideshow = (ids: readonly number[], startId: number | null, fromViewer: boolean) => {
+    const show = model ? playing(model, ids, startId, fromViewer) : null;
+    if (show) {
+      if (fromViewer) {
+        setViewerId(null);
+      }
+      setSlideshow(show);
+    }
+  };
+  const endSlideshow = (lastId: number) => {
+    const fromViewer = slideshow?.fromViewer ?? false;
+    setSlideshow(null);
+    if (fromViewer && model?.position.has(lastId)) {
+      setViewerIndex(model.position.get(lastId) ?? 0);
+      setViewerId(lastId);
+    }
+  };
+
   const recycle = (ids: number[]) => {
     setRecycleIds(null);
     backend.moveToRecycleBin(ids).then((moved) => {
@@ -168,9 +206,10 @@ export function TimelineView({
     }
     event.preventDefault();
   });
-  const viewerOpen = viewerId !== null;
+  // The viewer and the slideshow have keys of their own.
+  const keysElsewhere = viewerId !== null || slideshow !== null;
   useEffect(() => {
-    if (viewerOpen) {
+    if (keysElsewhere) {
       return undefined;
     }
     let wheelSum = 0;
@@ -192,7 +231,7 @@ export function TimelineView({
       window.removeEventListener("keydown", key);
       window.removeEventListener("wheel", wheel);
     };
-  }, [viewerOpen]);
+  }, [keysElsewhere]);
 
   const [currentYear] = useState(() => new Date().getFullYear());
   const suggestedName =
@@ -222,6 +261,15 @@ export function TimelineView({
               </button>
             )}
           />
+          <button
+            type="button"
+            className="btn btn-ghost btn-collapsible"
+            title={t.slideshow}
+            onClick={() => startSlideshow(selectedIds, null, false)}
+          >
+            <MonitorPlay size={18} strokeWidth={2} aria-hidden />
+            <span className="btn-label">{t.slideshow}</span>
+          </button>
           {ownAlbum && (
             <button
               type="button"
@@ -289,6 +337,17 @@ export function TimelineView({
       <header className="page-header">
         <div className="page-title">{title(model ? model.timeline.total : null)}</div>
         <div className="page-controls">
+          {model && model.order.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-collapsible"
+              title={t.slideshow}
+              onClick={() => startSlideshow(model.order, null, false)}
+            >
+              <MonitorPlay size={18} strokeWidth={2} aria-hidden />
+              <span className="btn-label">{t.slideshow}</span>
+            </button>
+          )}
           <ShowControl />
           <SortControl />
           <SizeControl />
@@ -342,8 +401,10 @@ export function TimelineView({
           onClose={() => setViewerId(null)}
           onRecycle={(ids) => setRecycleIds(ids)}
           onAdded={() => undefined}
+          onSlideshow={(id) => startSlideshow(model.order, id, true)}
         />
       )}
+      {slideshow && <Slideshow entries={slideshow.entries} start={slideshow.start} onClose={endSlideshow} />}
       {recycleIds && recycleIds.length > 0 && (
         <ConfirmDialog
           title={t.recycleQuestion(recycleIds.length)}

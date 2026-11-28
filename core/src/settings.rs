@@ -36,6 +36,11 @@ pub(crate) fn update(connection: &Connection, patch: &SettingsPatch) -> Result<S
     {
         return Err(Error::Invalid(format!("thumbnail size {size}: it is 1 to 5")));
     }
+    if let Some(seconds) = patch.slideshow_seconds
+        && !(1..=60).contains(&seconds)
+    {
+        return Err(Error::Invalid(format!("slideshow seconds {seconds}: they are 1 to 60")));
+    }
     let Value::Object(changes) = serde_json::to_value(patch).map_err(|error| Error::Other(error.to_string()))? else {
         return Err(Error::Other("a settings patch is an object".into()));
     };
@@ -116,5 +121,32 @@ mod tests {
             ..SettingsPatch::default()
         };
         assert!(matches!(update(&connection, &patch), Err(Error::Invalid(_))));
+    }
+
+    #[test]
+    fn keeps_the_slideshow_choices_and_refuses_seconds_out_of_range() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("library.sqlite"), Kind::Library).unwrap();
+        let connection = db.get().unwrap();
+        let settings = load(&connection).unwrap();
+        assert_eq!((settings.slideshow_seconds, settings.slideshow_shuffle), (5, false));
+
+        let patch = SettingsPatch {
+            slideshow_seconds: Some(10),
+            slideshow_shuffle: Some(true),
+            ..SettingsPatch::default()
+        };
+        let settings = update(&connection, &patch).unwrap();
+        assert_eq!((settings.slideshow_seconds, settings.slideshow_shuffle), (10, true));
+        let settings = load(&connection).unwrap();
+        assert_eq!((settings.slideshow_seconds, settings.slideshow_shuffle), (10, true));
+
+        for seconds in [0, 61] {
+            let patch = SettingsPatch {
+                slideshow_seconds: Some(seconds),
+                ..SettingsPatch::default()
+            };
+            assert!(matches!(update(&connection, &patch), Err(Error::Invalid(_))));
+        }
     }
 }

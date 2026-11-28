@@ -16,6 +16,8 @@ are and never changes a file.
   name, folder or date when there are many. No album moves a file.
 - **Viewer** for photos and videos, with the details: when it was taken and where that date came from, the camera, the
   file, the location.
+- **Slideshow and full screen**: play a day, an album, a selection or everything, full screen, with the seconds per
+  photo and shuffle; F11 fills the screen with Gallery anywhere.
 - **Background indexing** of the chosen folders and all their subfolders, with thumbnails made on the fly and kept in
   one file, the newest and what is on screen first; new files and folders show up by themselves.
 - **Themes**: Graphite, Onyx, Charcoal, Midnight and Paper, or the same as Windows, each in six accent colours.
@@ -23,9 +25,11 @@ are and never changes a file.
   region writes them.
 - **Private**: no account, no cloud, no network requests at all.
 
-| A day selected, in German | The viewer and its details | Albums, your own and from folders |
-| --- | --- | --- |
-| ![A day selected](docs/screenshots/selected-day-de.jpg) | ![The viewer](docs/screenshots/viewer.jpg) | ![Albums](docs/screenshots/albums.jpg) |
+| A day selected, in German | The viewer and its details |
+| --- | --- |
+| ![A day selected](docs/screenshots/selected-day-de.jpg) | ![The viewer](docs/screenshots/viewer.jpg) |
+| **Albums, your own and from folders** | **A slideshow** |
+| ![Albums](docs/screenshots/albums.jpg) | ![A slideshow](docs/screenshots/slideshow.jpg) |
 
 ## Installing
 

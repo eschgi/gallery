@@ -168,6 +168,12 @@ export function makeEn(f: Formatter) {
     exitFullScreen: "Exit full screen",
     position: "Position",
     cannotPlay: "This video cannot be played here.",
+
+    // The slideshow
+    slideshow: "Slideshow",
+    endSlideshow: "End the slideshow",
+    timePerPhoto: "Time per photo",
+    shuffle: "Shuffle",
     taken: "Taken",
     camera: "Camera",
     file: "File",

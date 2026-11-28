@@ -61,6 +61,7 @@ export const tauriBackend: Backend = {
 
   showWindow: () => getCurrentWindow().show(),
   setWindowTheme: (theme) => getCurrentWindow().setTheme(theme),
+  setFullscreen: (fullscreen) => getCurrentWindow().setFullscreen(fullscreen),
 
   thumbnailUrl: (id, stamp, size) => `${convertFileSrc(String(id), "thumb")}?size=${size}&v=${stamp}`,
   originalUrl: (path) => convertFileSrc(path),

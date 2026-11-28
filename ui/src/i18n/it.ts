@@ -167,6 +167,12 @@ export function makeIt(f: Formatter): Dictionary {
     exitFullScreen: "Esci da schermo intero",
     position: "Posizione",
     cannotPlay: "Questo video non può essere riprodotto qui.",
+
+    // La presentazione
+    slideshow: "Presentazione",
+    endSlideshow: "Termina la presentazione",
+    timePerPhoto: "Tempo per foto",
+    shuffle: "Ordine casuale",
     taken: "Acquisizione",
     camera: "Fotocamera",
     file: "File",

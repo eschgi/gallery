@@ -14,9 +14,9 @@ paths:
   takes them snake_case (`item_ids`); a failure leaves as `CommandError { code, message }`.
 - The window is made in `setup` from `tauri.conf.json`'s `main` (`"create": false`), so that the WebView keeps its data
   in the library's folder: settings the config can hold go there, the rest into the builder in `setup`.
-- The WebView gets the app's commands and `core:default`, `core:window:allow-set-theme` and `core:window:allow-show`
-  (`capabilities/main.json`), no plugin's permissions: the opener's functions are called from Rust, and the plugin is
-  not registered.
+- The WebView gets the app's commands and `core:default`, `core:window:allow-set-theme`, `core:window:allow-show` and
+  `core:window:allow-set-fullscreen` (`capabilities/main.json`), no plugin's permissions: the opener's functions are
+  called from Rust, and the plugin is not registered.
 - The asset protocol serves originals only below library folders (`allow_originals`), allowed at start and as a folder
   is added.
 - Windows' own calls live in `src/platform/windows.rs` behind `#[cfg(windows)]`, with the other platforms' stand-ins in

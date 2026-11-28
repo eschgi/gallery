@@ -8,29 +8,43 @@ stay out of the repository; what was decided is written down here.
 ## Screens
 
 - **Timeline**, the home page. Months with their days, newest first; each day a heading (*Saturday, 28 November · 9
-  items*) and its items in justified rows. The top bar has the title and the count, *Show* (All | Photos | Videos), the
-  sort and the thumbnail size; a year scrubber runs down the right edge. A video shows its length on its thumbnail.
+  items*) and its items in justified rows. The top bar has the title and the count, *Slideshow*, *Show* (All | Photos |
+  Videos), the sort and the thumbnail size; a year scrubber runs down the right edge. A video shows its length on its
+  thumbnail.
 - **Sidebar**: *Search albums* (Ctrl K), Timeline, Albums, the recent albums, the library's state (*Indexing · 12,480 of
   18,207 items*, the folder being read and a pause button, or *Up to date*), Settings.
 - **Searching albums**: typing in *Search albums* lists the albums whose name, folder or dates match, those matched by
   name first, the match marked, with *Show all* to the Albums page; on the Albums page it filters the page itself.
 - **A selection** turns the top bar into the selection's: ✕, *9 selected · from Saturday, 28 November*, then *Add to
-  album*, *Copy to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a popover: *Find or name an
-  album*, then *New album* (named after the day when one day is selected, or after what was typed), then the user's own
-  albums, the most recently changed first. Albums from folders are not offered: they follow their folder, and *Copy to…*
-  puts items into one. Adding confirms in a toast with *Open album*. Below 1240 px of width *Copy to…*, *Show in
-  Explorer* and *Remove from album* become icons with their names as tooltips of the app's own, so that German fits a
-  window of 960 px. *Show in Explorer* with several items selected shows the first.
+  album*, *Slideshow*, *Copy to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a popover:
+  *Find or name an album*, then *New album* (named after the day when one day is selected, or after what was typed),
+  then the user's own albums, the most recently changed first. Albums from folders are not offered: they follow their
+  folder, and *Copy to…* puts items into one. Adding confirms in a toast with *Open album*. Below 1240 px of width
+  *Slideshow*, *Copy to…*, *Show in Explorer* and *Remove from album* become icons named in their tooltips, so that
+  German fits a window of 960 px. *Show in Explorer* with several items selected shows the first.
 - **Sort and show**: Date taken (from the item's own data), Date modified, Date added, Name, File size, in the order the
   field suggests: *Newest first* or *Oldest first* for the dates, *A to Z* or *Z to A* for the name (which starts at A),
   *Largest first* or *Smallest first* for the size (which starts at the largest). The dates group the timeline into
   days; name and size show one grid.
 - **Viewer**, always on black. The top bar has the way back, the file name, the date and the item's place in its day
-  (*4 of 9*), *Add to album*, *Show in Explorer*, *Open in the default app*, *Move to the Recycle Bin* and *Details*.
-  Arrows to either side; the day's items in a strip below. *Details*: Taken (with where the date comes from), Camera,
+  (*4 of 9*), *Add to album*, *Slideshow* (from this item on), *Show in Explorer*, *Open in the default app*, *Move to
+  the Recycle Bin*, *Full screen* and *Details*. Arrows to either side; the day's items in a strip below, a thumbnail
+  that could not be made marked quietly in its place. *Details*: Taken (with where the date comes from), Camera,
   File (with *Show in Explorer* and *Copy path*), Location (with *Open in a map*, which opens OpenStreetMap in the
   system's browser), Albums (the album of its folder and the user's own it is in), Modified and Added. Where the date
-  comes from is marked in a neutral tone, not the accent. A video has the player's controls in place of the strip.
+  comes from is marked in a neutral tone, not the accent. A video has the player's controls in place of the strip. In
+  full screen the item fills the screen, and the bars float over it and fade away with the arrows while the mouse
+  rests.
+- **Full screen** is the window's, and the same everywhere: F11 or the viewer's button fill the screen with Gallery and
+  give it its size back, a slideshow plays in it, and Esc leaves it before it closes anything else.
+- **Slideshow**, from the top bar of the timeline or an album (all their items, as sorted and shown), from a selection
+  (the items selected) or from the viewer (from the item shown on). It plays full screen on black: each photo for the
+  seconds chosen from when it is there, each video to its end with its sound, the next fading in over the one before,
+  and from the end at the start again. While the mouse moves, a bar at the bottom shows the item's place and date,
+  back, pause, forward, the seconds per photo (3, 5, 10 or 20, 5 at first), *Shuffle* and *End the slideshow*; the
+  seconds and shuffle are kept for the next one. An item that cannot be shown at all is named a moment and passed,
+  never shown as a broken picture. The screen stays on while it plays; ending it gives the window its size back, and
+  the viewer, where it started there, comes back at the item on screen.
 - **Albums**: *All*, *My albums* and *From folders*, newest first, with *New album*. *My albums* are those made in
   Gallery; *All* shows their first row and *Show all*. *From folders* are found by themselves (`architecture.md`, *Albums*),
   grouped under their parent folder (*D:\Photos\2026 · 10 albums*), each cover marked *Folder*. A card has the cover,
@@ -61,6 +75,8 @@ stay out of the repository; what was decided is written down here.
 | Ctrl+K | goes to *Search albums* (the German UI writes *Strg K*, as German keyboards do); in its list ↑ ↓ choose, Enter opens, Esc closes |
 | ← →, Home, End | the previous, next, first and last item in the viewer |
 | I | shows or hides the details |
+| F11 | full screen, anywhere; Esc leaves it before it closes anything else |
+| Space, ← →, Esc | in a slideshow: pauses and plays on; the previous and next item; ends it |
 | Delete | moves the selection, or the item shown, to the Recycle Bin, after asking |
 | Ctrl + mouse wheel, Ctrl + plus or minus | the thumbnail size in the timeline; zooms in the viewer |
 

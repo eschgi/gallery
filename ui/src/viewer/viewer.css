@@ -245,6 +245,7 @@
   height: 52px;
   overflow: hidden;
   border-radius: 8px;
+  background: rgb(255 255 255 / 0.06);
   opacity: 0.55;
   transition: opacity 0.12s;
 }
@@ -487,4 +488,71 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+/* Full screen: the item takes the whole screen, the bars float over it, and they fade away with the arrows while the
+   pointer rests (useIdle). The details, when open, keep their place below the top bar. */
+.viewer[data-fullscreen] .viewer-bar,
+.viewer[data-fullscreen] .viewer-bottom {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  left: 0;
+  transition: opacity 0.3s;
+}
+
+.viewer[data-fullscreen] .viewer-bar {
+  top: 0;
+  background: linear-gradient(rgb(0 0 0 / 0.62), rgb(0 0 0 / 0));
+}
+
+.viewer[data-fullscreen] .viewer-bottom {
+  bottom: 0;
+  background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.62));
+}
+
+.viewer[data-fullscreen] .viewer-column {
+  position: relative;
+}
+
+.viewer[data-fullscreen] .viewer-fit {
+  inset: 0;
+}
+
+.viewer[data-fullscreen] .viewer-media {
+  box-shadow: none;
+}
+
+.viewer[data-fullscreen] .details {
+  margin-top: 64px;
+}
+
+.viewer[data-fullscreen] .viewer-arrow {
+  transition:
+    opacity 0.3s,
+    background-color 0.12s;
+}
+
+.viewer[data-idle] {
+  cursor: none;
+}
+
+.viewer[data-idle] .viewer-bar,
+.viewer[data-idle] .viewer-bottom,
+.viewer[data-idle] .viewer-arrow {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer[data-fullscreen] .viewer-bar,
+  .viewer[data-fullscreen] .viewer-bottom,
+  .viewer[data-fullscreen] .viewer-arrow {
+    transition: none;
+  }
+}
+
+.filmstrip-missing {
+  margin: auto;
+  color: #71717a;
 }

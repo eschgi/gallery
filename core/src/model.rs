@@ -229,6 +229,10 @@ pub struct Settings {
     pub show: ShowFilter,
     /// The first start is done once the user pressed *Start*.
     pub first_run_done: bool,
+    /// How long a slideshow shows a photo, in seconds (1 to 60; the UI offers 3, 5, 10 and 20).
+    pub slideshow_seconds: u8,
+    /// Whether a slideshow plays its items in a random order.
+    pub slideshow_shuffle: bool,
 }
 
 impl Default for Settings {
@@ -246,6 +250,8 @@ impl Default for Settings {
             order: SortOrder::Desc,
             show: ShowFilter::All,
             first_run_done: false,
+            slideshow_seconds: 5,
+            slideshow_shuffle: false,
         }
     }
 }
@@ -266,6 +272,8 @@ pub struct SettingsPatch {
     pub order: Option<SortOrder>,
     pub show: Option<ShowFilter>,
     pub first_run_done: Option<bool>,
+    pub slideshow_seconds: Option<u8>,
+    pub slideshow_shuffle: Option<bool>,
 }
 
 /// What the indexer is doing.

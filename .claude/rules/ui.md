@@ -16,8 +16,11 @@ paths:
   Italian *tu*, and both keep Windows' own names (`docs/ui.md`, *Words*).
 - Colours come from the tokens of `src/styles/tokens.css` (`docs/ui.md`, *Themes and accents*); the accent marks only
   the primary action, the selection, the active page and focus.
-- No pop-up the browser draws (`select`, date pickers, `title` tooltips): the UI's own menus and popovers
-  (`src/components/`).
+- No pop-up the browser draws (`select`, date pickers): the UI's own menus and popovers (`src/components/`). An icon
+  button names itself with `aria-label` and a `title`.
+- Full screen is the window's, through `useFullscreen` (`src/state/fullscreen.tsx`), never the DOM's
+  `requestFullscreen`, which fills only the WebView. Esc leaves it first, unless a dialog, a popover or the slideshow is
+  open: those close themselves.
 - Layout runs in WebView2 on Windows and in WebKitGTK on Linux: check what WebKit does differently (a block's margin
   carried over a column break, animation frames that stop in a hidden window) as well as Chromium.
 - The timeline is laid out by `src/layout/justified.ts` from the items' aspect ratios and only the rows near the

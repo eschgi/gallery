@@ -135,6 +135,9 @@ export interface Settings {
   order: SortOrder;
   show: ShowFilter;
   firstRunDone: boolean;
+  /** How long a slideshow shows a photo, in seconds: 3, 5, 10 or 20. */
+  slideshowSeconds: number;
+  slideshowShuffle: boolean;
 }
 
 export type SettingsPatch = Partial<Settings>;
