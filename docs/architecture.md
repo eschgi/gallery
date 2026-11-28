@@ -1,0 +1,156 @@
+# Architecture
+
+Gallery shows the photos and videos in the folders its user chooses: a timeline grouped by day, albums, and a viewer
+with each item's details. It reads the files where they are and changes none of them; only an operation the user asks
+for (copy to a folder, move to the Recycle Bin) touches the disk. It runs on Windows first; macOS and Linux follow from
+the same code.
+
+This page records the decisions made before the first line of code. The screens are in [`ui.md`](ui.md), installing in
+[`installation.md`](installation.md).
+
+## The stack
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| App | [Tauri 2](https://v2.tauri.app) | A program of some 10 to 20 MB on the WebView Windows 10 and 11 normally have (WebView2); one code base for Windows, macOS and Linux. |
+| Core | Rust | Scanning, metadata, the database and thumbnails, fast and in parallel, with no runtime to install. A crate of its own, tested without a WebView. |
+| UI | React 19, TypeScript, Vite | The shortest way to a modern, themeable timeline that scrolls smoothly through 100,000 items. |
+| Database | SQLite through `rusqlite` (bundled) | One file, no server, fast queries by day; WAL mode, so the UI reads while the indexer writes. |
+| Metadata | `nom-exif` | EXIF from JPEG, HEIC/HEIF, TIFF and TIFF-based RAW files, and the QuickTime/MP4 metadata of videos with their creation date and zone, in one pure-Rust crate. |
+| Thumbnails | `image` and `fast_image_resize`; the Windows Shell for the rest | Common formats decoded in Rust; HEIC, RAW and videos by the codecs Windows has, so none are shipped. |
+| Watching | `notify` | New, changed and deleted files show up by themselves. |
+| Deleting | `trash` | Delete means the Recycle Bin, never gone. |
+| Install | A ZIP with `Gallery.exe` and `install.ps1` | No admin rights and no installer framework; an update is the new ZIP's `install.ps1`. |
+
+### What else was weighed
+
+- **Electron**: the same web UI, but 150 to 250 MB and a Chromium of its own per app. Tauri gets the same result from
+  the system's WebView.
+- **.NET (WinUI 3, WPF or Avalonia)**: WinUI and WPF are Windows-only, Avalonia has no video player of its own (LibVLC
+  draws in a native window over the UI), and a virtualized, justified timeline is far more work than in a browser
+  engine.
+- **A local server and the browser** (Immich's way, on one PC): no window of its own, a port and a browser tab to view
+  pictures.
+- **Flutter**: workable, but video on Windows needs plugins.
+
+## Repository layout
+
+```
+Cargo.toml        the workspace
+core/             gallery-core: library folders, scanning, metadata and the date taken, the database, thumbnails; no UI
+app/              the Tauri app: its window, the commands and events the UI uses, the protocols serving thumbnails and files
+ui/               the React UI: timeline, viewer, albums, settings
+packaging/        install.ps1, uninstall.ps1 and package.ps1, which puts the release ZIP together
+docs/
+```
+
+`core/` builds and tests without a WebView: `cargo test -p gallery-core` runs anywhere, in a cloud session and on a Linux
+CI runner too. `app/` needs WebView2 on Windows and WebKitGTK on Linux (the session-start hook installs it in cloud
+sessions).
+
+## The library
+
+- **Library folders** are the folders the user chose; their subfolders are included.
+- **Scanning** walks each folder at start and on request, takes the files with a photo or video extension and compares
+  each one's path, size and modified time with the database: a new file is read, a changed one read again, a missing
+  one removed (with its album entries).
+- **Watching** (`notify`, `ReadDirectoryChangesW` on Windows) runs the same comparison on what changed, after a short
+  pause so that a folder being copied is read once.
+- **OneDrive**: a file kept only online (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) is listed by its name and dates but not
+  read, as reading it would download it. It is read once it is on the PC.
+- **Reading** takes the metadata first, a few kilobytes of the file; the thumbnail is made later, in a queue.
+
+### The date taken
+
+The first rule that gives a date wins, and its source is stored with it and shown in the details:
+
+1. EXIF `DateTimeOriginal`, with `OffsetTimeOriginal` and `SubSecTimeOriginal` where present.
+2. EXIF `DateTimeDigitized`.
+3. A video's QuickTime `com.apple.quicktime.creationdate`, which carries its zone; else the `mvhd` creation time, which
+   is UTC by the standard (some cameras write local time there).
+4. A date in the file name: `IMG_20240521_143012`, `PXL_20240521_143012345`, `VID_20240521_143012`,
+   `Screenshot_2024-05-21-14-30-12`, `IMG-20240521-WA0001` (WhatsApp, the day alone), `2024-05-21 14.30.12`.
+5. The file's modified time.
+
+Each item keeps `taken_local` (the wall-clock time where it was taken), `taken_offset_minutes` where known, `taken_utc`,
+`taken_source` and `taken_day`. **A day is the calendar day of the wall clock where the item was taken**, as the camera
+showed it: an evening photo taken in New York stays on its day when the library is viewed in Zurich.
+
+### The database
+
+`library.sqlite`, in WAL mode. The first tables:
+
+| Table | Holds |
+| --- | --- |
+| `library_folder` | `id`, `path`, `added_at`, `watching` |
+| `item` | `id`, `library_folder_id`, `relative_path`, `file_name`, `kind`, `mime_type`, `size_bytes`, `modified_at`, `added_at`, `width`, `height`, `orientation`, `duration_ms`, `taken_local`, `taken_offset_minutes`, `taken_utc`, `taken_day`, `taken_source`, `camera_make`, `camera_model`, `lens`, `f_number`, `exposure_time`, `iso`, `focal_length_mm`, `latitude`, `longitude`, `altitude_m`, `thumbnail_state`, `read_error` |
+| `album`, `album_item` | an album's `id`, `name`, `cover_item_id`, `created_at`, `changed_at`; its items with `added_at` |
+| `setting` | `key`, `value` |
+
+Indices serve the timeline (`taken_day` and `taken_local`, descending), each other sort (`modified_at`, `added_at`,
+`file_name`, `size_bytes`) and the scan (`library_folder_id` and `relative_path`, unique). The schema is SQL files in
+`core/`, applied in order at start and counted by `PRAGMA user_version`.
+
+## Thumbnails
+
+- **Kept in a database of their own**, `thumbnails.sqlite` (item, size, bytes): one file rather than hundreds of
+  thousands of small ones, which NTFS and Windows Defender's scanning make slow, and deleting it makes them again.
+- **Two sizes.** *Grid*: the short edge 360 px, JPEG or WebP at about 80 % quality, 20 to 40 KB each, sharp at twice
+  the timeline's size. *Preview*: the long edge 2560 px, only for formats the WebView cannot show itself (HEIC/HEIF,
+  TIFF, RAW); JPEG, PNG, GIF, WebP and AVIF originals are shown as they are.
+- **Decoding.** The `image` crate for JPEG, PNG, GIF, WebP, BMP and TIFF, with the EXIF orientation applied; a large
+  JPEG is decoded at a reduced scale where its decoder allows it. On Windows the Shell's `IShellItemImageFactory` for
+  everything else: HEIC and HEIF (with Windows' HEIF and HEVC extensions), RAW (with the Raw Image Extension) and a frame
+  of each video (Media Foundation). Later on macOS QuickLook (`QLThumbnailGenerator`), on Linux ffmpeg or the desktop's
+  thumbnailers: one `Thumbnailer` trait chooses per platform and format.
+- **Order.** What is on screen first (the UI reports the range it shows), then the newest first. Threads: one fewer than
+  the processor's cores, fewer while the user scrolls, paused on battery if the user chose so.
+- **Failures.** A file that cannot be decoded gets a placeholder naming its type and still opens in the default app.
+
+## The UI and the core
+
+- **Commands** the UI calls (JSON in and out): `timeline_months` (the items per day, for the layout and the scrubber),
+  `timeline_items` (a span of days, with the filter and the sort), `item_details`, `albums`, `create_album`,
+  `add_to_album`, `remove_from_album`, `reveal_in_explorer`, `open_in_default_app`, `copy_to`, `move_to_recycle_bin`,
+  `library_folders`, `add_library_folder`, `remove_library_folder`, `rescan_library_folder`, `settings`, `set_setting`.
+- **Events** the core sends: the indexing's progress; items added, changed and removed, which the timeline takes in place;
+  thumbnails made.
+- **Protocols.** `thumb://` serves thumbnails out of `thumbnails.sqlite`, cacheable. Originals come through Tauri's asset
+  protocol, scoped to the library folders alone, with range requests so that videos seek.
+- **Capabilities.** The WebView gets these commands and nothing else: no file system or shell of its own.
+
+### The timeline
+
+- The core returns the months with each day's count. The UI lays out every day's justified rows from the items' aspect
+  ratios (rows of one height, as Google Photos and Immich have them) without loading every item, so the scroll height and
+  the scrubber are right from the start.
+- Only the rows near the viewport are in the page (virtualized); their items are fetched a month at a time and cached.
+- **Selecting.** A day's circle selects or deselects the whole day, a half-selected day shows a dash; an item's circle
+  (on hover, and on every item while something is selected) selects it; Shift-click selects a range, Ctrl+A everything,
+  Esc clears. While something is selected, the top bar carries the selection's actions.
+- **Sorting.** Date taken (the default), date modified, date added, name and file size, newest or oldest first. The
+  dates group into days; name and size show one grid.
+
+### Videos
+
+The WebView's `<video>` plays H.264 and AAC in MP4 and MOV and VP9 and AV1 in WebM; HEVC where Windows and the graphics
+card decode it. A video the WebView cannot play opens in the default app with one click.
+
+### Where the data lives
+
+`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite` and `logs\`. With an empty file named `portable`
+beside `Gallery.exe`, everything is kept in `data\` beside it instead, for a USB stick.
+
+### Privacy
+
+Gallery makes no network requests: no telemetry, no update check unless one is added and switched on, no map tiles (a
+location opens in the browser when asked).
+
+## Builds and releases
+
+- **CI** on GitHub Actions: `windows-latest` builds and tests everything and puts the ZIP together (`tauri build
+  --no-bundle`, then `packaging/package.ps1`); `ubuntu-latest` runs the core's tests and the UI's checks.
+- **One version** for the app, in the workspace's `Cargo.toml`, `app/tauri.conf.json` and `ui/package.json`. A release is
+  a tag `v<version>` with its ZIP attached.
+- **Unsigned** at first: `install.ps1` unblocks the files it copies, so that SmartScreen does not stop a program it
+  installed itself.

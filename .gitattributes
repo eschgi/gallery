@@ -1,0 +1,21 @@
+# Text files are stored with LF and checked out as each platform expects; the exceptions are fixed below.
+* text=auto
+
+# Shell scripts run on Linux and macOS (the hooks of cloud sessions): always LF.
+*.sh text eol=lf
+
+# PowerShell scripts are run on Windows from the release ZIP: always CRLF, as Windows PowerShell 5.1 and editors there
+# expect.
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+
+# Binary files are never diffed or converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+*.sqlite binary

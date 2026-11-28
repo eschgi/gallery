@@ -1,0 +1,78 @@
+# CLAUDE.md
+
+Gallery is a simple viewer for the photos and videos in its user's own folders, for Windows first and macOS and Linux
+later: a timeline grouped by day where one click selects a whole day, albums, and a viewer with each item's details. It
+reads the files where they are and changes none of them. It is a Tauri 2 app: a Rust core (scanning, metadata, SQLite,
+thumbnails) under a React UI in the system's WebView, installed from a ZIP with a PowerShell script.
+
+**Status: design.** The stack and the architecture are decided in `docs/architecture.md`, the screens in `docs/ui.md`,
+the installation in `docs/installation.md`. There is no code yet; the layout below is where it goes.
+
+## Vocabulary
+- An **item** is a photo or a video (`Item`, `ItemKind::Photo`, `ItemKind::Video`): never *asset*, *media* or *picture*
+  for both, in code or on the screen.
+- The **date taken** (`taken_*`) comes from the item's own metadata by the rules in `docs/architecture.md`; the **date
+  modified** is the file's, the **date added** when Gallery first found it.
+- A **day** is the calendar day of the wall clock where the item was taken (`taken_day`), not the viewer's zone.
+- A **library folder** (`LibraryFolder`) is a folder the user chose, with its subfolders; an **album** lists items without
+  moving them.
+- Names are spelled out: `thumbnail`, not `thumb` (the `thumb://` scheme aside); `library_folder`, not `root`.
+
+## Repository layout
+- `Cargo.toml`: the workspace of `core/` and `app/`.
+- `core/`: `gallery-core`, the library without a UI: library folders, scanning and watching, metadata and the date
+  taken, the database, thumbnails. It builds and tests without a WebView.
+- `app/`: the Tauri app: its window, the commands and events the UI uses, the protocols that serve thumbnails and files.
+- `ui/`: the React UI (Vite, TypeScript): timeline, viewer, albums, settings.
+- `packaging/`: `install.ps1`, `uninstall.ps1` and `package.ps1`, which puts the release ZIP together.
+- `docs/`: the decisions, for those who work on the code.
+
+## Git branch conventions
+- `main` is the one long-lived branch and the default one: pull requests target it, and every release is a tag on it.
+- New features and bugfixes go on a `feature/XXX` branch off `main`, merged back by pull request. **Do not** use
+  `claude/XXX` branches unless a session's own setup requires one.
+- The PreToolUse hook `.claude/hooks/confirm-risky-git-commands.mjs` asks before anything reaches `main` (a push there, a
+  bare `git push` while on it, a merge or branch move through `gh api`) and before a force push, a remote deletion, a tag
+  push or a `git reset --hard`; `gh pr merge` asks too. Its tests:
+  `node --test .claude/hooks/confirm-risky-git-commands.test.mjs`.
+
+## Rules
+- **Files are read, never written.** Only an operation the user asked for touches the disk: copying to a folder, moving
+  to the Recycle Bin (never deleting outright). No metadata is written back into a file.
+- **The date taken has one home**: one module of `core/` holds its rules, tested with real sample files, and every view
+  reads `taken_day` and `taken_local` from the database rather than working a date out again.
+- **No network requests** from the app: no telemetry, no fetched fonts or map tiles.
+- **The WebView gets only what it needs**: the app's commands through Tauri's capabilities, originals through the asset
+  protocol scoped to the library folders. No file system or shell plugin for the UI.
+- **Themes** come from the tokens in `docs/ui.md`; the accent is chosen apart from the theme and marks only the primary
+  action, the selection, the active page and focus.
+- **The UI's words** follow the table in `docs/ui.md`; no pop-up the browser draws (select, date picker): the app's own.
+- **PowerShell** scripts run in Windows PowerShell 5.1 and PowerShell 7, are ASCII or UTF-8 with a BOM, and end lines
+  with CRLF (`.gitattributes`).
+- **Rust**: `cargo fmt` (`rustfmt.toml`: `max_width = 120`) and `cargo clippy` clean. **TypeScript**: strict, ESLint
+  clean. Tests sit beside the code they test.
+- Definition of done: what was touched builds, its tests pass, and no unrelated file is modified.
+
+## Build and test
+The commands, once `core/`, `app/` and `ui/` exist:
+
+```sh
+cargo test -p gallery-core                     # anywhere, no WebView needed
+cargo clippy --workspace --all-targets
+cargo fmt --all --check
+npm ci                                         # once, at the root
+npm test; npm run lint; npm run typecheck      # in ui/
+npx tauri dev                                  # in app/: the app on its UI's dev server
+npx tauri build --no-bundle                    # in app/: Gallery.exe, which packaging/package.ps1 zips
+```
+
+The Windows build and the ZIP come from CI on `windows-latest`. In a cloud session the session-start hook
+(`.claude/hooks/session-start.sh`) installs Tauri's Linux libraries, so the app crate compiles there too.
+
+## Where things are written down
+- What a change built, and why, goes into the code, the area's doc in `docs/` and the pull request. This file and
+  `.claude/rules/` take only the rules future work would otherwise get wrong; an area's rules file is added with the
+  area's first code.
+- Mockups are drafts and are never committed: they live on the Design canvas `docs/ui.md` links, and what was decided
+  goes into `docs/ui.md`.
+- The skill `pr-description` writes a pull request's description from the branch's net diff.
