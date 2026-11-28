@@ -54,7 +54,9 @@ function fileLine(details: ItemDetails, t: Dictionary, f: Formatter): string {
   if (details.width !== null && details.height !== null) {
     parts.push(`${f.number(details.width)} × ${f.number(details.height)}`);
     if (details.kind === "photo") {
-      parts.push(t.megapixels(f.decimal((details.width * details.height) / 1_000_000, 0)));
+      const megapixels = (details.width * details.height) / 1_000_000;
+      // 0.3 MP and 8.3 MP, but 24 MP: a whole number says too little of a small picture.
+      parts.push(t.megapixels(f.decimal(megapixels, megapixels < 10 ? 1 : 0)));
     }
   }
   if (details.kind === "video" && details.durationMs !== null) {

@@ -63,8 +63,11 @@ export interface Backend {
 
   /** The window starts hidden and is shown once the UI has drawn, so that no blank page flashes. */
   showWindow(): Promise<void>;
-  /** Gives the native title bar the theme's light or dark. */
-  setWindowTheme(theme: "light" | "dark"): Promise<void>;
+  /**
+   * Gives the native title bar the theme's light or dark, or with null Windows' own, for *Same as Windows*: a forced
+   * light or dark sets the WebView's `prefers-color-scheme` too, which would then no longer follow Windows.
+   */
+  setWindowTheme(theme: "light" | "dark" | null): Promise<void>;
 
   thumbnailUrl(id: number, stamp: number, size: ThumbnailSize): string;
   /** The original file, for what the WebView shows itself (ItemDetails.viewable). */

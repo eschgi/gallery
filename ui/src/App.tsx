@@ -33,12 +33,13 @@ import {
 } from "./state/app";
 import { useApplyTheme } from "./theme/theme";
 
+/**
+ * Shows the window once the first screen is in the page. Not from requestAnimationFrame: a hidden window draws no
+ * frames (WebView2 and WebKitGTK pause them), so the call would wait for the window that waits for it.
+ */
 function useShowWindow(backend: Backend) {
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      void backend.showWindow().catch(() => undefined);
-    });
-    return () => cancelAnimationFrame(frame);
+    void backend.showWindow().catch(() => undefined);
   }, [backend]);
 }
 

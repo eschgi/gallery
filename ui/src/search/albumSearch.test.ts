@@ -52,9 +52,9 @@ describe("fold", () => {
   });
 });
 
-describe("searchAlbums", () => {
-  const names = (query: string) => searchAlbums(albums, query, dateWords).map((match) => match.album.name);
+const names = (query: string) => searchAlbums(albums, query, dateWords).map((match) => match.album.name);
 
+describe("searchAlbums", () => {
   it("finds a substring whatever its case and accents", () => {
     expect(names("uber")).toEqual(["Über den Wolken"]);
     expect(names("GANGE")).toEqual(["Herbstspaziergänge"]);

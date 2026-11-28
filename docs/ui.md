@@ -1,9 +1,9 @@
 # The UI
 
-What Gallery shows and how it behaves, as decided from the mockups. The mockups are on a Design canvas,
-[Gallery app mockups](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh), private to its owner; the timeline plays as a
-prototype ([play it](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh#play-Main)). Mockups are drafts and stay out of
-the repository; what was decided is written down here.
+What Gallery shows and how it behaves, as decided from the mockups and built in `ui/`. The mockups are on a Design
+canvas, [Gallery app mockups](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh), private to its owner; the timeline
+plays as a prototype ([play it](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh#play-Main)). Mockups are drafts and
+stay out of the repository; what was decided is written down here.
 
 ## Screens
 
@@ -18,27 +18,36 @@ the repository; what was decided is written down here.
   album*, *Copy to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a popover: *Find or name an
   album*, then *New album* (named after the day when one day is selected, or after what was typed), then the user's own
   albums, the most recently changed first. Albums from folders are not offered: they follow their folder, and *Copy to…*
-  puts items into one. Adding confirms in a toast with *Open album*.
-- **Sort and show**: Date taken (from the item's own data), Date modified, Date added, Name, File size; Newest first or
-  Oldest first. The dates group the timeline into days; name and size show one grid.
+  puts items into one. Adding confirms in a toast with *Open album*. Below 1240 px of width *Copy to…*, *Show in
+  Explorer* and *Remove from album* become icons with their names as tooltips of the app's own, so that German fits a
+  window of 960 px. *Show in Explorer* with several items selected shows the first.
+- **Sort and show**: Date taken (from the item's own data), Date modified, Date added, Name, File size, in the order the
+  field suggests: *Newest first* or *Oldest first* for the dates, *A to Z* or *Z to A* for the name (which starts at A),
+  *Largest first* or *Smallest first* for the size (which starts at the largest). The dates group the timeline into
+  days; name and size show one grid.
 - **Viewer**, always on black. The top bar has the way back, the file name, the date and the item's place in its day
   (*4 of 9*), *Add to album*, *Show in Explorer*, *Open in the default app*, *Move to the Recycle Bin* and *Details*.
   Arrows to either side; the day's items in a strip below. *Details*: Taken (with where the date comes from), Camera,
-  File (with *Show in Explorer* and *Copy path*), Location (with *Open in a map*), Albums (the album of its folder and
-  the user's own it is in), Modified and Added. A video has the player's controls in place of the strip.
+  File (with *Show in Explorer* and *Copy path*), Location (with *Open in a map*, which opens OpenStreetMap in the
+  system's browser), Albums (the album of its folder and the user's own it is in), Modified and Added. Where the date
+  comes from is marked in a neutral tone, not the accent. A video has the player's controls in place of the strip.
 - **Albums**: *All*, *My albums* and *From folders*, newest first, with *New album*. *My albums* are those made in
   Gallery; *All* shows their first row and *Show all*. *From folders* are found by themselves (`architecture.md`, *Albums*),
   grouped under their parent folder (*D:\Photos\2026 · 10 albums*), each cover marked *Folder*. A card has the cover,
   the name, the items and the span. An album only lists items: the files stay where they are, and deleting an album of
-  one's own keeps every file. A search that finds nothing says so and offers *Clear the search*.
+  one's own keeps every file. A search that finds nothing says so and offers *Clear the search*. The sort menu offers
+  Newest first, Oldest first and Name. Hidden albums from folders come back through *Show 3 hidden albums* at the end
+  of *From folders*.
 - **First start**: *Welcome to Gallery*, in Windows' language, with *English | Deutsch | Italiano* to switch; the
   folders to show (Pictures, Videos, OneDrive's Pictures and any other, known folders by Windows' names for them), each
   with its files and folders counted through all its subfolders; *Make an album of each folder* and *Watch these
-  folders*, both on; *Start*. Browsing starts at once while indexing runs.
+  folders*, both on; *Start*. Browsing starts at once while indexing runs. Beside them, a mosaic of horizons drawn in
+  the theme's colours: the app has no photos of the user's yet, and ships none.
 - **Settings**: *Library* (each folder with its items, its folders and its state, *Read again*, *Remove*, *Add a folder*;
   *Albums from folders*; *Watch the folders*; *Pause on battery*), *Thumbnails* (their size and place, *Open the folder*,
   *Make them again*), *Appearance* (theme and accent), *Language* (*Same as Windows*, English, Deutsch, Italiano), *About*
-  (the version, *Open source licenses*).
+  (the version and the platform, *Open source licenses*). The cards stand in two columns where the window is wide
+  enough.
 
 ## Selecting and keys
 

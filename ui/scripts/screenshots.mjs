@@ -33,7 +33,8 @@ async function startServer() {
   if (await reachable(base)) {
     return null;
   }
-  const vite = require.resolve("vite/bin/vite.js", { paths: [uiDirectory] });
+  const vitePackage = require.resolve("vite/package.json", { paths: [uiDirectory] });
+  const vite = path.join(path.dirname(vitePackage), require(vitePackage).bin.vite);
   const server = spawn(process.execPath, [vite, "--mode", "mock"], { cwd: uiDirectory, stdio: "ignore" });
   for (let attempt = 0; attempt < 150; attempt += 1) {
     if (await reachable(base)) {

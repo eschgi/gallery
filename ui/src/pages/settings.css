@@ -22,7 +22,11 @@
 }
 
 .settings-card {
-  display: flex;
+  /* Inline, so that its bottom margin stays with it in its column: WebKit carries a block's margin over to the top of
+     the next column, and the two columns would start apart. */
+  display: inline-flex;
+  width: 100%;
+  vertical-align: top;
   flex-direction: column;
   gap: 12px;
   margin-bottom: 28px;

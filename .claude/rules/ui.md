@@ -1,0 +1,27 @@
+---
+paths:
+  - "ui/**"
+---
+
+# The UI
+
+- React 19 and TypeScript 7 (strict), built by Vite and linted by oxlint (`.oxlintrc.json`): `npm run lint`,
+  `npm run typecheck`, `npm test` and `npm run build` in `ui/` are clean before a change is done.
+- The UI reaches the app only through `src/api/backend.ts`: `tauriBackend.ts` in the window, `mock.ts` (over
+  `mockLibrary.ts`) in a browser and in the tests. A new method is answered in both, and in `app/src/commands.rs`;
+  `src/api/types.ts` mirrors `core/src/model.rs` field for field.
+- Every word comes from `src/i18n/`: `en.ts` is the source, `de.ts` and `it.ts` are typed by it, and a new string
+  lands in all three in the same change. A string with a number is a function that picks its plural; dates and numbers
+  go through `src/i18n/format.ts` (`Intl`, in the language and Windows' region), never by hand. German says *Sie*,
+  Italian *tu*, and both keep Windows' own names (`docs/ui.md`, *Words*).
+- Colours come from the tokens of `src/styles/tokens.css` (`docs/ui.md`, *Themes and accents*); the accent marks only
+  the primary action, the selection, the active page and focus.
+- No pop-up the browser draws (`select`, date pickers, `title` tooltips): the UI's own menus and popovers
+  (`src/components/`).
+- Layout runs in WebView2 on Windows and in WebKitGTK on Linux: check what WebKit does differently (a block's margin
+  carried over a column break, animation frames that stop in a hidden window) as well as Chromium.
+- The timeline is laid out by `src/layout/justified.ts` from the items' aspect ratios and only the rows near the
+  viewport are in the page: keep it so at 100,000 items.
+- Tests sit beside the code (`*.test.ts`, `*.test.tsx`); `App.test.tsx` drives whole screens on the mock. The mock takes
+  `?lang=de|it`, `?firstRun=1`, `?tick=0`, `?theme=` and `?accent=` for looking at a screen by hand, and
+  `scripts/screenshots.mjs` captures the key screens.

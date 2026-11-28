@@ -1,5 +1,6 @@
 // The theme painted: the one chosen, or with Same as Windows, Paper by day and the chosen dark theme at night. The native
-// title bar is told whether it is light or dark.
+// title bar is told whether it is light or dark, or with Same as Windows to follow Windows itself, so that the WebView's
+// `prefers-color-scheme` keeps following Windows too.
 
 import { useEffect, useState } from "react";
 import type { Backend } from "../api/backend";
@@ -55,12 +56,20 @@ export function usePrefersDark(): boolean {
   return dark;
 }
 
+/** The title bar's theme: the painted theme's light or dark, or null, Windows' own, while the theme follows Windows. */
+export function windowTheme(choice: string, painted: PaintedTheme): "light" | "dark" | null {
+  if (asThemeChoice(choice) === "system") {
+    return null;
+  }
+  return painted === "light" ? "light" : "dark";
+}
+
 /** Paints the theme and the accent on the page and gives the title bar its light or dark. */
 export function useApplyTheme(backend: Backend, choice: string, nightTheme: string, accent: string): PaintedTheme {
   const prefersDark = usePrefersDark();
   const painted = paintedTheme(choice, nightTheme, prefersDark);
   const accentValue = asAccent(accent);
-  const brightness = painted === "light" ? "light" : "dark";
+  const brightness = windowTheme(choice, painted);
 
   useEffect(() => {
     const root = document.documentElement;
