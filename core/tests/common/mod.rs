@@ -46,15 +46,30 @@ struct Entry {
 fn ascii(tag: u16, text: &str) -> Entry {
     let mut data = text.as_bytes().to_vec();
     data.push(0);
-    Entry { tag, kind: ASCII, count: data.len() as u32, data }
+    Entry {
+        tag,
+        kind: ASCII,
+        count: data.len() as u32,
+        data,
+    }
 }
 
 fn short(tag: u16, value: u16) -> Entry {
-    Entry { tag, kind: SHORT, count: 1, data: value.to_le_bytes().to_vec() }
+    Entry {
+        tag,
+        kind: SHORT,
+        count: 1,
+        data: value.to_le_bytes().to_vec(),
+    }
 }
 
 fn long(tag: u16, value: u32) -> Entry {
-    Entry { tag, kind: LONG, count: 1, data: value.to_le_bytes().to_vec() }
+    Entry {
+        tag,
+        kind: LONG,
+        count: 1,
+        data: value.to_le_bytes().to_vec(),
+    }
 }
 
 fn rationals(tag: u16, values: &[(u32, u32)]) -> Entry {
@@ -63,11 +78,22 @@ fn rationals(tag: u16, values: &[(u32, u32)]) -> Entry {
         data.extend_from_slice(&numerator.to_le_bytes());
         data.extend_from_slice(&denominator.to_le_bytes());
     }
-    Entry { tag, kind: RATIONAL, count: values.len() as u32, data }
+    Entry {
+        tag,
+        kind: RATIONAL,
+        count: values.len() as u32,
+        data,
+    }
 }
 
 fn ifd_size(entries: &[Entry]) -> usize {
-    2 + 12 * entries.len() + 4 + entries.iter().filter(|entry| entry.data.len() > 4).map(|entry| entry.data.len().div_ceil(2) * 2).sum::<usize>()
+    2 + 12 * entries.len()
+        + 4
+        + entries
+            .iter()
+            .filter(|entry| entry.data.len() > 4)
+            .map(|entry| entry.data.len().div_ceil(2) * 2)
+            .sum::<usize>()
 }
 
 /// An IFD at `offset` of the TIFF data, little-endian, its values after it.
@@ -104,7 +130,11 @@ fn degrees(value: f64) -> [(u32, u32); 3] {
     let whole = value.trunc();
     let minutes = (value - whole) * 60.0;
     let seconds = (minutes - minutes.trunc()) * 60.0;
-    [(whole as u32, 1), (minutes.trunc() as u32, 1), ((seconds * 10_000.0).round() as u32, 10_000)]
+    [
+        (whole as u32, 1),
+        (minutes.trunc() as u32, 1),
+        ((seconds * 10_000.0).round() as u32, 10_000),
+    ]
 }
 
 /// The TIFF data of an EXIF block: IFD0, the Exif IFD and the GPS IFD.
@@ -149,12 +179,22 @@ pub fn tiff(exif: &Exif<'_>) -> Vec<u8> {
     }
     let mut gps = Vec::new();
     if let Some((latitude, longitude, altitude)) = exif.gps {
-        gps.push(Entry { tag: 0x0000, kind: BYTE, count: 4, data: vec![2, 3, 0, 0] });
+        gps.push(Entry {
+            tag: 0x0000,
+            kind: BYTE,
+            count: 4,
+            data: vec![2, 3, 0, 0],
+        });
         gps.push(ascii(0x0001, if latitude >= 0.0 { "N" } else { "S" }));
         gps.push(rationals(0x0002, &degrees(latitude)));
         gps.push(ascii(0x0003, if longitude >= 0.0 { "E" } else { "W" }));
         gps.push(rationals(0x0004, &degrees(longitude)));
-        gps.push(Entry { tag: 0x0005, kind: BYTE, count: 1, data: vec![0] });
+        gps.push(Entry {
+            tag: 0x0005,
+            kind: BYTE,
+            count: 1,
+            data: vec![0],
+        });
         gps.push(rationals(0x0006, &[((altitude * 100.0).round() as u32, 100)]));
     }
     let has_sub = !sub.is_empty();
@@ -204,7 +244,9 @@ pub fn quarters(width: u32, height: u32) -> RgbImage {
 pub fn write_jpeg(path: &Path, width: u32, height: u32, exif: Option<&Exif<'_>>) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut encoded = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut encoded, 90).encode_image(&quarters(width, height)).unwrap();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut encoded, 90)
+        .encode_image(&quarters(width, height))
+        .unwrap();
     let mut out = encoded[..2].to_vec();
     if let Some(exif) = exif {
         let tiff = tiff(exif);
@@ -219,16 +261,25 @@ pub fn write_jpeg(path: &Path, width: u32, height: u32, exif: Option<&Exif<'_>>)
 
 pub fn write_png(path: &Path, width: u32, height: u32) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    quarters(width, height).save_with_format(path, image::ImageFormat::Png).unwrap();
+    quarters(width, height)
+        .save_with_format(path, image::ImageFormat::Png)
+        .unwrap();
 }
 
 pub fn write_tiff(path: &Path, width: u32, height: u32) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    quarters(width, height).save_with_format(path, image::ImageFormat::Tiff).unwrap();
+    quarters(width, height)
+        .save_with_format(path, image::ImageFormat::Tiff)
+        .unwrap();
 }
 
 pub fn set_modified(path: &Path, time: SystemTime) {
-    File::options().write(true).open(path).unwrap().set_modified(time).unwrap();
+    File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
 }
 
 /// A box: its size, its kind and its body.
@@ -280,7 +331,10 @@ pub fn write_video(path: &Path, video: &Video<'_>) {
     let mut hdlr = vec![0; 8];
     hdlr.extend_from_slice(b"vide");
     hdlr.extend_from_slice(&[0; 12]);
-    let trak = bx(b"trak", &[bx(b"tkhd", &tkhd), bx(b"mdia", &bx(b"hdlr", &hdlr))].concat());
+    let trak = bx(
+        b"trak",
+        &[bx(b"tkhd", &tkhd), bx(b"mdia", &bx(b"hdlr", &hdlr))].concat(),
+    );
 
     let mut moov = [bx(b"mvhd", &mvhd), trak].concat();
     if !video.keys.is_empty() {
@@ -298,7 +352,10 @@ pub fn write_video(path: &Path, video: &Video<'_>) {
         let mut meta_hdlr = vec![0; 8];
         meta_hdlr.extend_from_slice(b"mdta");
         meta_hdlr.extend_from_slice(&[0; 12]);
-        moov.extend_from_slice(&bx(b"meta", &[bx(b"hdlr", &meta_hdlr), bx(b"keys", &keys), bx(b"ilst", &ilst)].concat()));
+        moov.extend_from_slice(&bx(
+            b"meta",
+            &[bx(b"hdlr", &meta_hdlr), bx(b"keys", &keys), bx(b"ilst", &ilst)].concat(),
+        ));
     }
     let mut ftyp = video.brand.to_vec();
     ftyp.extend_from_slice(&[0, 0, 0, 0]);
@@ -323,7 +380,12 @@ pub fn write_heic(path: &Path, width: u32, height: u32, quarters_turned: u8) {
     let iprp = bx(b"iprp", &[ipco, bx(b"ipma", &ipma)].concat());
     let mut meta = vec![0; 4];
     meta.extend_from_slice(&[bx(b"pitm", &pitm), iprp].concat());
-    let file = [bx(b"ftyp", b"heic\0\0\0\0mif1heic"), bx(b"meta", &meta), bx(b"mdat", &[0; 64])].concat();
+    let file = [
+        bx(b"ftyp", b"heic\0\0\0\0mif1heic"),
+        bx(b"meta", &meta),
+        bx(b"mdat", &[0; 64]),
+    ]
+    .concat();
     fs::write(path, file).unwrap();
 }
 
@@ -364,7 +426,12 @@ impl TestLibrary {
     }
 
     pub fn changes(&self) -> usize {
-        self.events.lock().unwrap().iter().filter(|event| matches!(event, LibraryEvent::Changed(_))).count()
+        self.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| matches!(event, LibraryEvent::Changed(_)))
+            .count()
     }
 }
 
@@ -376,7 +443,11 @@ impl Drop for TestLibrary {
 
 fn open(dir: &Path, events: &Arc<Mutex<Vec<LibraryEvent>>>) -> Library {
     let sink_events = Arc::clone(events);
-    Library::open(&dir.join("data"), Arc::new(move |event| sink_events.lock().unwrap().push(event))).unwrap()
+    Library::open(
+        &dir.join("data"),
+        Arc::new(move |event| sink_events.lock().unwrap().push(event)),
+    )
+    .unwrap()
 }
 
 /// Waits until the indexer has nothing left to do: idle, everything read and every thumbnail made or failed.
@@ -384,7 +455,11 @@ pub fn wait_until_idle(library: &Library) {
     let deadline = Instant::now() + Duration::from_secs(60);
     let mut idle_for = 0;
     while idle_for < 4 {
-        assert!(Instant::now() < deadline, "the indexer did not finish: {:?}", library.status());
+        assert!(
+            Instant::now() < deadline,
+            "the indexer did not finish: {:?}",
+            library.status()
+        );
         let status = library.status();
         let done = status.state == IndexState::Idle
             && status.items_read == status.items_total
@@ -409,7 +484,11 @@ pub fn wait_for(seconds: u64, mut condition: impl FnMut() -> bool) -> bool {
 /// The ids in the timeline's order, sorted by the date taken, newest first.
 pub fn timeline_ids(library: &Library) -> Vec<i64> {
     let timeline = library.timeline(&TimelineQuery::default()).unwrap();
-    timeline.groups.iter().flat_map(|group| group.items.iter().map(|entry| entry.0)).collect()
+    timeline
+        .groups
+        .iter()
+        .flat_map(|group| group.items.iter().map(|entry| entry.0))
+        .collect()
 }
 
 /// The id of the item with this file name.
@@ -423,5 +502,7 @@ pub fn id_of(library: &Library, file_name: &str) -> i64 {
 }
 
 pub fn file_names(library: &Library, ids: &[i64]) -> Vec<String> {
-    ids.iter().map(|id| library.item_details(*id).unwrap().file_name).collect()
+    ids.iter()
+        .map(|id| library.item_details(*id).unwrap().file_name)
+        .collect()
 }

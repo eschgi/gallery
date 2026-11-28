@@ -18,23 +18,52 @@ use gallery_core::{
 };
 
 fn photo_taken(path: &Path, date: &str, width: u32, height: u32) {
-    write_jpeg(path, width, height, Some(&Exif { date_time_original: Some(date), ..Exif::default() }));
+    write_jpeg(
+        path,
+        width,
+        height,
+        Some(&Exif {
+            date_time_original: Some(date),
+            ..Exif::default()
+        }),
+    );
 }
 
 fn query(sort: SortField, order: SortOrder) -> TimelineQuery {
-    TimelineQuery { sort, order, ..TimelineQuery::default() }
+    TimelineQuery {
+        sort,
+        order,
+        ..TimelineQuery::default()
+    }
 }
 
 fn days(library: &Library, query: &TimelineQuery) -> Vec<Option<String>> {
-    library.timeline(query).unwrap().groups.into_iter().map(|group| group.day).collect()
+    library
+        .timeline(query)
+        .unwrap()
+        .groups
+        .into_iter()
+        .map(|group| group.day)
+        .collect()
 }
 
 fn ids(library: &Library, query: &TimelineQuery) -> Vec<i64> {
-    library.timeline(query).unwrap().groups.iter().flat_map(|group| group.items.iter().map(|entry| entry.0)).collect()
+    library
+        .timeline(query)
+        .unwrap()
+        .groups
+        .iter()
+        .flat_map(|group| group.items.iter().map(|entry| entry.0))
+        .collect()
 }
 
 fn no_watching(test: &TestLibrary) {
-    test.library.update_settings(SettingsPatch { watch_folders: Some(false), ..SettingsPatch::default() }).unwrap();
+    test.library
+        .update_settings(SettingsPatch {
+            watch_folders: Some(false),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
 }
 
 #[test]
@@ -57,16 +86,25 @@ fn the_timeline_sorts_filters_and_groups() {
         },
     );
     // Modified two days apart at noon UTC, so that they fall on days of their own in any zone.
-    let noon = |day: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 / 86_400 * 86_400 + 43_200 + day * 172_800);
-    for (index, name) in ["a/IMG_2.jpg", "a/IMG_10.jpg", "b/IMG_1.jpg", "b/clip.mp4"].iter().enumerate() {
+    let noon = |day: u64| {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 / 86_400 * 86_400 + 43_200 + day * 172_800)
+    };
+    for (index, name) in ["a/IMG_2.jpg", "a/IMG_10.jpg", "b/IMG_1.jpg", "b/clip.mp4"]
+        .iter()
+        .enumerate()
+    {
         common::set_modified(&photos.join(name), noon(index as u64));
     }
     test.library.start();
     test.library.add_library_folders(&[photos]).unwrap();
     test.wait_until_idle();
     let library = &test.library;
-    let (img_1, img_2, img_10, clip) =
-        (id_of(library, "IMG_1.jpg"), id_of(library, "IMG_2.jpg"), id_of(library, "IMG_10.jpg"), id_of(library, "clip.mp4"));
+    let (img_1, img_2, img_10, clip) = (
+        id_of(library, "IMG_1.jpg"),
+        id_of(library, "IMG_2.jpg"),
+        id_of(library, "IMG_10.jpg"),
+        id_of(library, "clip.mp4"),
+    );
 
     // By the date taken, newest first: the days where they were taken.
     let timeline = library.timeline(&TimelineQuery::default()).unwrap();
@@ -90,21 +128,39 @@ fn the_timeline_sorts_filters_and_groups() {
     let clip_entry = timeline.groups[0].items[0];
     assert_eq!(clip_entry, (clip, 1778, 1, 4_000, 12 * 60, 1));
 
-    assert_eq!(ids(library, &query(SortField::Taken, SortOrder::Asc)), [img_1, img_2, img_10, clip]);
-    let photos_only = TimelineQuery { show: ShowFilter::Photos, ..TimelineQuery::default() };
+    assert_eq!(
+        ids(library, &query(SortField::Taken, SortOrder::Asc)),
+        [img_1, img_2, img_10, clip]
+    );
+    let photos_only = TimelineQuery {
+        show: ShowFilter::Photos,
+        ..TimelineQuery::default()
+    };
     assert_eq!(ids(library, &photos_only), [img_10, img_2, img_1]);
-    let videos_only = TimelineQuery { show: ShowFilter::Videos, ..TimelineQuery::default() };
+    let videos_only = TimelineQuery {
+        show: ShowFilter::Videos,
+        ..TimelineQuery::default()
+    };
     assert_eq!(ids(library, &videos_only), [clip]);
 
     // By name, as Explorer sorts: one grid.
     let by_name = query(SortField::Name, SortOrder::Asc);
     assert_eq!(days(library, &by_name), [None]);
     assert!(!library.timeline(&by_name).unwrap().grouped);
-    assert_eq!(file_names(library, &ids(library, &by_name)), ["clip.mp4", "IMG_1.jpg", "IMG_2.jpg", "IMG_10.jpg"]);
-    assert_eq!(ids(library, &query(SortField::Name, SortOrder::Desc)), [img_10, img_2, img_1, clip]);
+    assert_eq!(
+        file_names(library, &ids(library, &by_name)),
+        ["clip.mp4", "IMG_1.jpg", "IMG_2.jpg", "IMG_10.jpg"]
+    );
+    assert_eq!(
+        ids(library, &query(SortField::Name, SortOrder::Desc)),
+        [img_10, img_2, img_1, clip]
+    );
 
     let by_size = ids(library, &query(SortField::Size, SortOrder::Desc));
-    let sizes: Vec<u64> = by_size.iter().map(|id| library.item_details(*id).unwrap().size_bytes).collect();
+    let sizes: Vec<u64> = by_size
+        .iter()
+        .map(|id| library.item_details(*id).unwrap().size_bytes)
+        .collect();
     assert!(sizes.windows(2).all(|pair| pair[0] >= pair[1]), "{sizes:?}");
 
     // By the date modified: the PC's days.
@@ -118,15 +174,35 @@ fn the_timeline_sorts_filters_and_groups() {
         })
         .collect();
     assert_eq!(days(library, &by_modified), expected);
-    assert_eq!(library.timeline(&query(SortField::Added, SortOrder::Desc)).unwrap().total, 4);
+    assert_eq!(
+        library
+            .timeline(&query(SortField::Added, SortOrder::Desc))
+            .unwrap()
+            .total,
+        4
+    );
 
     // An album's items alone.
     let album = library.create_album("Picks", &[img_2, clip]).unwrap();
-    let AlbumRef::Own { id: album_id } = album.album else { panic!("an album of one's own") };
-    let in_album = TimelineQuery { album: Some(AlbumRef::Own { id: album_id }), ..TimelineQuery::default() };
+    let AlbumRef::Own { id: album_id } = album.album else {
+        panic!("an album of one's own")
+    };
+    let in_album = TimelineQuery {
+        album: Some(AlbumRef::Own { id: album_id }),
+        ..TimelineQuery::default()
+    };
     assert_eq!(ids(library, &in_album), [clip, img_2]);
-    let folder_album = library.albums().unwrap().folders.into_iter().find(|album| album.name == "a").unwrap();
-    let in_folder = TimelineQuery { album: Some(folder_album.album), ..TimelineQuery::default() };
+    let folder_album = library
+        .albums()
+        .unwrap()
+        .folders
+        .into_iter()
+        .find(|album| album.name == "a")
+        .unwrap();
+    let in_folder = TimelineQuery {
+        album: Some(folder_album.album),
+        ..TimelineQuery::default()
+    };
     assert_eq!(ids(library, &in_folder), [img_10, img_2]);
 }
 
@@ -136,9 +212,24 @@ fn albums_from_folders_follow_their_folders() {
     no_watching(&test);
     let photos = test.folder("Photos");
     photo_taken(&photos.join("root.jpg"), "2025:12:01 12:00:00", 64, 48);
-    photo_taken(&photos.join("2026").join("Alps").join("a1.jpg"), "2026:01:10 09:00:00", 64, 48);
-    photo_taken(&photos.join("2026").join("Alps").join("a2.jpg"), "2026:01:11 09:00:00", 64, 48);
-    photo_taken(&photos.join("2026").join("Rome").join("r1.jpg"), "2026:03:01 09:00:00", 64, 48);
+    photo_taken(
+        &photos.join("2026").join("Alps").join("a1.jpg"),
+        "2026:01:10 09:00:00",
+        64,
+        48,
+    );
+    photo_taken(
+        &photos.join("2026").join("Alps").join("a2.jpg"),
+        "2026:01:11 09:00:00",
+        64,
+        48,
+    );
+    photo_taken(
+        &photos.join("2026").join("Rome").join("r1.jpg"),
+        "2026:03:01 09:00:00",
+        64,
+        48,
+    );
     test.library.start();
     test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
     test.wait_until_idle();
@@ -154,11 +245,20 @@ fn albums_from_folders_follow_their_folders() {
     assert_eq!(alps.last_day.as_deref(), Some("2026-01-11"));
     assert_eq!(alps.cover_item_id, Some(id_of(library, "a2.jpg")));
     assert_eq!(alps.cover_stamp, Some(1));
-    assert_eq!(alps.path.as_deref(), Some(photos.join("2026").join("Alps").to_string_lossy().as_ref()));
-    assert_eq!(alps.parent_path.as_deref(), Some(photos.join("2026").to_string_lossy().as_ref()));
+    assert_eq!(
+        alps.path.as_deref(),
+        Some(photos.join("2026").join("Alps").to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        alps.parent_path.as_deref(),
+        Some(photos.join("2026").to_string_lossy().as_ref())
+    );
     assert!(!alps.hidden);
     assert_eq!(alps.changed_at, None);
-    assert_eq!(folders[2].parent_path.as_deref(), Some(test.dir.path().to_string_lossy().as_ref()));
+    assert_eq!(
+        folders[2].parent_path.as_deref(),
+        Some(test.dir.path().to_string_lossy().as_ref())
+    );
 
     // An item's details name the album of its folder.
     let a1 = library.item_details(id_of(library, "a1.jpg")).unwrap();
@@ -166,20 +266,39 @@ fn albums_from_folders_follow_their_folders() {
     assert_eq!((a1.albums[0].album, a1.albums[0].name.as_str()), (alps.album, "Alps"));
 
     // Hidden, it stays in the list, marked.
-    let AlbumRef::Folder { id: alps_folder } = alps.album else { panic!("an album from a folder") };
+    let AlbumRef::Folder { id: alps_folder } = alps.album else {
+        panic!("an album from a folder")
+    };
     library.set_folder_album_hidden(alps_folder, true).unwrap();
-    let hidden = library.albums().unwrap().folders.into_iter().find(|album| album.name == "Alps").unwrap();
+    let hidden = library
+        .albums()
+        .unwrap()
+        .folders
+        .into_iter()
+        .find(|album| album.name == "Alps")
+        .unwrap();
     assert!(hidden.hidden);
     assert!(library.item_details(a1.id).unwrap().albums.is_empty());
     library.set_folder_album_hidden(alps_folder, false).unwrap();
-    assert!(matches!(library.set_folder_album_hidden(99_999, true), Err(Error::NotFound(_))));
+    assert!(matches!(
+        library.set_folder_album_hidden(99_999, true),
+        Err(Error::NotFound(_))
+    ));
 
     // Switched off as a whole.
-    let off = SettingsPatch { folder_albums: Some(false), ..SettingsPatch::default() };
+    let off = SettingsPatch {
+        folder_albums: Some(false),
+        ..SettingsPatch::default()
+    };
     library.update_settings(off).unwrap();
     assert!(library.albums().unwrap().folders.is_empty());
     assert!(library.item_details(a1.id).unwrap().albums.is_empty());
-    library.update_settings(SettingsPatch { folder_albums: Some(true), ..SettingsPatch::default() }).unwrap();
+    library
+        .update_settings(SettingsPatch {
+            folder_albums: Some(true),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
 
     // A renamed folder is an album under its new name; its item keeps its own albums.
     let r1 = id_of(library, "r1.jpg");
@@ -187,7 +306,13 @@ fn albums_from_folders_follow_their_folders() {
     fs::rename(photos.join("2026").join("Rome"), photos.join("2026").join("Roma")).unwrap();
     library.rescan(None).unwrap();
     test.wait_until_idle();
-    let names: Vec<String> = library.albums().unwrap().folders.into_iter().map(|album| album.name).collect();
+    let names: Vec<String> = library
+        .albums()
+        .unwrap()
+        .folders
+        .into_iter()
+        .map(|album| album.name)
+        .collect();
     assert_eq!(names, ["Roma", "Alps", "Photos"]);
     assert_eq!(id_of(library, "r1.jpg"), r1);
     let details = library.item_details(r1).unwrap();
@@ -207,20 +332,37 @@ fn albums_of_ones_own() {
     test.library.add_library_folders(&[photos]).unwrap();
     test.wait_until_idle();
     let library = &test.library;
-    let (a1, a2, r1) = (id_of(library, "a1.jpg"), id_of(library, "a2.jpg"), id_of(library, "r1.jpg"));
+    let (a1, a2, r1) = (
+        id_of(library, "a1.jpg"),
+        id_of(library, "a2.jpg"),
+        id_of(library, "r1.jpg"),
+    );
 
     let alps = library.create_album("  Alps ", &[a1, a2, a2, 99_999]).unwrap();
     assert_eq!(alps.name, "Alps");
     assert_eq!(alps.item_count, 2);
     assert_eq!(alps.cover_item_id, Some(a2));
-    assert_eq!((alps.first_day.as_deref(), alps.last_day.as_deref()), (Some("2026-01-10"), Some("2026-01-11")));
+    assert_eq!(
+        (alps.first_day.as_deref(), alps.last_day.as_deref()),
+        (Some("2026-01-10"), Some("2026-01-11"))
+    );
     assert!(alps.changed_at.is_some());
     assert_eq!(alps.path, None);
-    let AlbumRef::Own { id: alps_id } = alps.album else { panic!("an album of one's own") };
+    let AlbumRef::Own { id: alps_id } = alps.album else {
+        panic!("an album of one's own")
+    };
     std::thread::sleep(Duration::from_millis(5));
     let rome = library.create_album("Rome", &[r1]).unwrap();
-    let AlbumRef::Own { id: rome_id } = rome.album else { panic!("an album of one's own") };
-    let order: Vec<String> = library.albums().unwrap().own.into_iter().map(|album| album.name).collect();
+    let AlbumRef::Own { id: rome_id } = rome.album else {
+        panic!("an album of one's own")
+    };
+    let order: Vec<String> = library
+        .albums()
+        .unwrap()
+        .own
+        .into_iter()
+        .map(|album| album.name)
+        .collect();
     assert_eq!(order, ["Rome", "Alps"]);
 
     // Items already in it stay once; the album changed most recently comes first.
@@ -228,7 +370,13 @@ fn albums_of_ones_own() {
     let alps = library.add_to_album(alps_id, &[a1, r1]).unwrap();
     assert_eq!(alps.item_count, 3);
     assert_eq!(alps.cover_item_id, Some(r1));
-    let order: Vec<String> = library.albums().unwrap().own.into_iter().map(|album| album.name).collect();
+    let order: Vec<String> = library
+        .albums()
+        .unwrap()
+        .own
+        .into_iter()
+        .map(|album| album.name)
+        .collect();
     assert_eq!(order, ["Alps", "Rome"]);
 
     library.remove_from_album(alps_id, &[r1]).unwrap();
@@ -240,7 +388,11 @@ fn albums_of_ones_own() {
     assert!(matches!(library.rename_album(99_999, "x"), Err(Error::NotFound(_))));
 
     let links = library.item_details(a1).unwrap().albums;
-    assert!(links.iter().any(|link| link.album == AlbumRef::Own { id: alps_id } && link.name == "Alps 2026"));
+    assert!(
+        links
+            .iter()
+            .any(|link| link.album == AlbumRef::Own { id: alps_id } && link.name == "Alps 2026")
+    );
 
     // Deleting an album keeps its items and their files.
     library.delete_album(alps_id).unwrap();
@@ -266,7 +418,9 @@ fn scanning_again_finds_new_changed_moved_and_removed_files() {
     let one = id_of(library, "one.jpg");
     let two = id_of(library, "two.jpg");
     let album = library.create_album("Kept", &[two]).unwrap();
-    let AlbumRef::Own { id: album_id } = album.album else { panic!("an album of one's own") };
+    let AlbumRef::Own { id: album_id } = album.album else {
+        panic!("an album of one's own")
+    };
 
     // New.
     photo_taken(&photos.join("a").join("three.jpg"), "2024:01:03 10:00:00", 64, 48);
@@ -305,9 +459,20 @@ fn scanning_again_finds_new_changed_moved_and_removed_files() {
     assert_eq!(timeline_ids(library), [one]);
     assert!(matches!(library.item_details(three), Err(Error::NotFound(_))));
     assert!(matches!(library.item_path(two), Err(Error::NotFound(_))));
-    let kept = library.albums().unwrap().own.into_iter().find(|album| album.album == AlbumRef::Own { id: album_id });
+    let kept = library
+        .albums()
+        .unwrap()
+        .own
+        .into_iter()
+        .find(|album| album.album == AlbumRef::Own { id: album_id });
     assert_eq!(kept.unwrap().item_count, 0);
-    let folders: Vec<String> = library.albums().unwrap().folders.into_iter().map(|album| album.name).collect();
+    let folders: Vec<String> = library
+        .albums()
+        .unwrap()
+        .folders
+        .into_iter()
+        .map(|album| album.name)
+        .collect();
     assert_eq!(folders, ["a"]);
 }
 
@@ -326,7 +491,10 @@ fn library_folders_take_in_those_inside_and_go_missing() {
 
     // A folder inside a library folder adds nothing.
     fs::create_dir_all(photos.join("2026").join("inner")).unwrap();
-    let folders = test.library.add_library_folders(&[photos.join("2026").join("inner")]).unwrap();
+    let folders = test
+        .library
+        .add_library_folders(&[photos.join("2026").join("inner")])
+        .unwrap();
     assert_eq!(folders.len(), 1);
     // One that holds a library folder takes its place, with its items.
     let folders = test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
@@ -339,7 +507,10 @@ fn library_folders_take_in_those_inside_and_go_missing() {
     assert_eq!(info.state, FolderState::UpToDate);
     assert_eq!(info.progress, None);
     assert_eq!((info.item_count, info.folder_count), (2, 4));
-    assert!(matches!(test.library.add_library_folders(&[photos.join("nowhere")]), Err(Error::NotFound(_))));
+    assert!(matches!(
+        test.library.add_library_folders(&[photos.join("nowhere")]),
+        Err(Error::NotFound(_))
+    ));
     assert!(matches!(test.library.rescan(Some(99_999)), Err(Error::NotFound(_))));
 
     // Not there: its items stay as they were.
@@ -364,7 +535,10 @@ fn library_folders_take_in_those_inside_and_go_missing() {
     assert!(test.library.library_folders().unwrap().is_empty());
     assert!(timeline_ids(&test.library).is_empty());
     assert!(photos.join("2026").join("x.jpg").exists());
-    assert!(matches!(test.library.remove_library_folder(id), Err(Error::NotFound(_))));
+    assert!(matches!(
+        test.library.remove_library_folder(id),
+        Err(Error::NotFound(_))
+    ));
 }
 
 #[test]
@@ -376,7 +550,11 @@ fn thumbnails_are_made_kept_and_made_again() {
         &photos.join("turned.jpg"),
         800,
         600,
-        Some(&Exif { orientation: Some(6), date_time_original: Some("2026:01:01 10:00:00"), ..Exif::default() }),
+        Some(&Exif {
+            orientation: Some(6),
+            date_time_original: Some("2026:01:01 10:00:00"),
+            ..Exif::default()
+        }),
     );
     common::write_tiff(&photos.join("scan.tif"), 3000, 2000);
     fs::write(photos.join("broken.jpg"), b"this is no jpeg").unwrap();
@@ -398,21 +576,37 @@ fn thumbnails_are_made_kept_and_made_again() {
     assert!(top_left[2] > 150 && top_left[0] < 100, "{top_left:?}");
     assert!(top_right[0] > 150 && top_right[2] < 100, "{top_right:?}");
     let timeline = library.timeline(&TimelineQuery::default()).unwrap();
-    let entry = timeline.groups.iter().flat_map(|group| &group.items).find(|entry| entry.0 == turned).unwrap();
+    let entry = timeline
+        .groups
+        .iter()
+        .flat_map(|group| &group.items)
+        .find(|entry| entry.0 == turned)
+        .unwrap();
     assert_eq!(entry.1, 750);
 
     // A TIFF, which the WebView cannot show, gets a preview.
     let scan = id_of(library, "scan.tif");
-    assert!(!library.item_details(scan).unwrap().viewable);
+    let details = library.item_details(scan).unwrap();
+    assert!(!details.viewable);
+    assert_eq!(
+        (details.format.as_str(), details.width, details.height),
+        ("TIFF", Some(3000), Some(2000))
+    );
     let preview = library.thumbnail(scan, ThumbnailSize::Preview).unwrap().unwrap();
-    assert_eq!(image::load_from_memory(&preview.bytes).unwrap().dimensions(), (2560, 1707));
+    assert_eq!(
+        image::load_from_memory(&preview.bytes).unwrap().dimensions(),
+        (2560, 1707)
+    );
     let grid = library.thumbnail(scan, ThumbnailSize::Grid).unwrap().unwrap();
     assert_eq!(image::load_from_memory(&grid.bytes).unwrap().dimensions(), (540, 360));
 
     // Nothing decodes it: no thumbnail, and the item is still there.
     let broken = id_of(library, "broken.jpg");
     assert_eq!(library.thumbnail(broken, ThumbnailSize::Grid).unwrap(), None);
-    assert!(matches!(library.thumbnail(99_999, ThumbnailSize::Grid), Err(Error::NotFound(_))));
+    assert!(matches!(
+        library.thumbnail(99_999, ThumbnailSize::Grid),
+        Err(Error::NotFound(_))
+    ));
 
     let cache = library.thumbnail_cache().unwrap();
     assert_eq!(cache.thumbnails, 3);
@@ -430,9 +624,13 @@ fn thumbnails_are_made_kept_and_made_again() {
     library.rescan(None).unwrap();
     test.wait_until_idle();
     let details = library.item_details(turned).unwrap();
-    assert_eq!(details.stamp, 2);
+    // A new stamp when the scan found it changed, and another when reading it found its orientation gone.
+    assert_eq!(details.stamp, 3);
     let thumbnail = library.thumbnail(turned, ThumbnailSize::Grid).unwrap().unwrap();
-    assert_eq!(image::load_from_memory(&thumbnail.bytes).unwrap().dimensions(), (720, 360));
+    assert_eq!(
+        image::load_from_memory(&thumbnail.bytes).unwrap().dimensions(),
+        (720, 360)
+    );
 }
 
 #[test]
@@ -453,8 +651,14 @@ fn copying_never_overwrites() {
     assert_eq!((report.copied, report.failed), (1, 1));
     assert_eq!(report.destination, elsewhere.to_string_lossy());
     assert_eq!(fs::read(elsewhere.join("a.jpg")).unwrap(), b"someone else's");
-    assert_eq!(fs::read(elsewhere.join("a (2).jpg")).unwrap(), fs::read(photos.join("a.jpg")).unwrap());
-    assert!(matches!(library.copy_items(&[a], &photos.join("nowhere")), Err(Error::NotFound(_))));
+    assert_eq!(
+        fs::read(elsewhere.join("a (2).jpg")).unwrap(),
+        fs::read(photos.join("a.jpg")).unwrap()
+    );
+    assert!(matches!(
+        library.copy_items(&[a], &photos.join("nowhere")),
+        Err(Error::NotFound(_))
+    ));
 
     // Copied into a folder of the library, the copy joins it and the album of its folder.
     let copies = photos.join("Copies");
@@ -462,7 +666,14 @@ fn copying_never_overwrites() {
     library.copy_items(&[a], &copies).unwrap();
     assert!(wait_for(20, || timeline_ids(library).len() == 2));
     test.wait_until_idle();
-    assert!(library.albums().unwrap().folders.iter().any(|album| album.name == "Copies" && album.item_count == 1));
+    assert!(
+        library
+            .albums()
+            .unwrap()
+            .folders
+            .iter()
+            .any(|album| album.name == "Copies" && album.item_count == 1)
+    );
 }
 
 #[test]
@@ -484,7 +695,10 @@ fn the_recycle_bin_takes_files_and_the_library_lets_them_go() {
     assert!(photos.join("b.jpg").exists());
     assert_eq!(timeline_ids(library), [b]);
     assert_eq!(library.albums().unwrap().own[0].item_count, 1);
-    assert!(matches!(library.thumbnail(a, ThumbnailSize::Grid), Err(Error::NotFound(_))));
+    assert!(matches!(
+        library.thumbnail(a, ThumbnailSize::Grid),
+        Err(Error::NotFound(_))
+    ));
 
     // A file already gone leaves the library without being moved.
     fs::remove_file(photos.join("b.jpg")).unwrap();
@@ -508,7 +722,10 @@ fn settings_are_kept() {
     assert_eq!(settings.theme, "midnight");
     assert_eq!(settings.accent, "blue");
     assert!(matches!(
-        test.library.update_settings(SettingsPatch { thumbnail_size: Some(0), ..SettingsPatch::default() }),
+        test.library.update_settings(SettingsPatch {
+            thumbnail_size: Some(0),
+            ..SettingsPatch::default()
+        }),
         Err(Error::Invalid(_))
     ));
     test.reopen();
@@ -529,12 +746,23 @@ fn watching_sees_what_changes() {
     let library = &test.library;
 
     photo_taken(&photos.join("New").join("second.jpg"), "2026:01:02 10:00:00", 64, 48);
-    assert!(wait_for(30, || timeline_ids(library).len() == 2), "the new file did not show up");
+    assert!(
+        wait_for(30, || timeline_ids(library).len() == 2),
+        "the new file did not show up"
+    );
     fs::remove_file(photos.join("first.jpg")).unwrap();
-    assert!(wait_for(30, || timeline_ids(library).len() == 1), "the removed file did not go");
+    assert!(
+        wait_for(30, || timeline_ids(library).len() == 1),
+        "the removed file did not go"
+    );
 
     // Not watching, a change waits for the next scan.
-    library.update_settings(SettingsPatch { watch_folders: Some(false), ..SettingsPatch::default() }).unwrap();
+    library
+        .update_settings(SettingsPatch {
+            watch_folders: Some(false),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
     test.wait_until_idle();
     photo_taken(&photos.join("third.jpg"), "2026:01:03 10:00:00", 64, 48);
     std::thread::sleep(Duration::from_secs(3));
@@ -552,7 +780,10 @@ fn pausing_holds_the_indexer() {
     photo_taken(&photos.join("a.jpg"), "2026:01:01 10:00:00", 64, 48);
     test.library.start();
     let status = test.library.set_paused(true);
-    assert_eq!((status.state, status.paused_reason), (IndexState::Paused, Some(PauseReason::User)));
+    assert_eq!(
+        (status.state, status.paused_reason),
+        (IndexState::Paused, Some(PauseReason::User))
+    );
     test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(test.library.status().state, IndexState::Paused);
@@ -562,8 +793,16 @@ fn pausing_holds_the_indexer() {
     test.wait_until_idle();
     assert_eq!(timeline_ids(&test.library).len(), 1);
     let events = test.events.lock().unwrap();
-    assert!(events.iter().any(|event| matches!(event, LibraryEvent::Status(status) if status.state == IndexState::Paused)));
-    assert!(events.iter().any(|event| matches!(event, LibraryEvent::Changed(change) if change.items)));
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, LibraryEvent::Status(status) if status.state == IndexState::Paused))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, LibraryEvent::Changed(change) if change.items))
+    );
 }
 
 #[test]
@@ -577,5 +816,8 @@ fn counting_a_folder_for_the_first_start() {
     fs::write(photos.join("notes.txt"), b"x").unwrap();
     let count = Library::count_folder(&photos).unwrap();
     assert_eq!((count.files, count.folders), (3, 3));
-    assert!(matches!(Library::count_folder(&photos.join("nowhere")), Err(Error::NotFound(_))));
+    assert!(matches!(
+        Library::count_folder(&photos.join("nowhere")),
+        Err(Error::NotFound(_))
+    ));
 }

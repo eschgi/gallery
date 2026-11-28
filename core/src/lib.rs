@@ -195,7 +195,10 @@ impl Inner {
             size: item.size,
         };
         let made = catch_unwind(AssertUnwindSafe(|| thumbnails::make(&source, size))).unwrap_or_else(|_| {
-            log::warn!("making the thumbnail of {} failed: the file is malformed", item.path.display());
+            log::warn!(
+                "making the thumbnail of {} failed: the file is malformed",
+                item.path.display()
+            );
             None
         });
         let bytes = made.map(|made| made.bytes).unwrap_or_default();
@@ -300,9 +303,12 @@ impl Library {
             return;
         }
         self.inner.indexer.queue_all();
-        self.inner.refresh_watcher();
+        // The indexer's thread starts watching: a recursive watch walks every folder on Linux.
         let inner = Arc::clone(&self.inner);
-        match std::thread::Builder::new().name("gallery-indexer".into()).spawn(move || indexer::run(&inner)) {
+        match std::thread::Builder::new()
+            .name("gallery-indexer".into())
+            .spawn(move || indexer::run(&inner))
+        {
             Ok(handle) => lock(&self.inner.threads).push(handle),
             Err(error) => log::error!("cannot start the indexer: {error}"),
         }
@@ -462,15 +468,21 @@ impl Library {
                 let latitude: Option<f64> = row.get(21)?;
                 let longitude: Option<f64> = row.get(22)?;
                 let altitude_m: Option<f64> = row.get(23)?;
-                let location =
-                    latitude.zip(longitude).map(|(latitude, longitude)| Location { latitude, longitude, altitude_m });
+                let location = latitude.zip(longitude).map(|(latitude, longitude)| Location {
+                    latitude,
+                    longitude,
+                    altitude_m,
+                });
                 let folder_id: i64 = row.get(25)?;
                 Ok((
                     ItemDetails {
                         id,
                         kind: if kind == 1 { ItemKind::Video } else { ItemKind::Photo },
                         file_name: row.get(1)?,
-                        folder_path: path.parent().map(|parent| parent.to_string_lossy().into_owned()).unwrap_or_default(),
+                        folder_path: path
+                            .parent()
+                            .map(|parent| parent.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
                         path: path.to_string_lossy().into_owned(),
                         size_bytes: row.get(4)?,
                         width: row.get(5)?,
@@ -500,7 +512,10 @@ impl Library {
     /// The item's file, for *Show in Explorer* and *Open in the default app*.
     pub fn item_path(&self, id: i64) -> Result<PathBuf> {
         let mut paths = self.inner.item_paths(&[id])?;
-        paths.pop().and_then(|(_, path)| path).ok_or_else(|| Error::NotFound(format!("item {id}")))
+        paths
+            .pop()
+            .and_then(|(_, path)| path)
+            .ok_or_else(|| Error::NotFound(format!("item {id}")))
     }
 
     /// The albums of one's own and those from folders (none while the setting is off).
@@ -567,7 +582,10 @@ impl Library {
     /// were moved.
     pub fn move_to_recycle_bin(&self, item_ids: &[i64]) -> Result<u32> {
         let paths = self.inner.item_paths(item_ids)?;
-        let known: Vec<(i64, PathBuf)> = paths.into_iter().filter_map(|(id, path)| path.map(|path| (id, path))).collect();
+        let known: Vec<(i64, PathBuf)> = paths
+            .into_iter()
+            .filter_map(|(id, path)| path.map(|path| (id, path)))
+            .collect();
         let files: Vec<PathBuf> = known.iter().map(|(_, path)| path.clone()).collect();
         let moved = operations::move_to_recycle_bin(&files);
         // Those moved, and those whose file was already gone, leave the library.
@@ -586,7 +604,10 @@ impl Library {
 
     /// An item's thumbnail, made now when it is missing. `None` when no decoder can read the file.
     pub fn thumbnail(&self, id: i64, size: ThumbnailSize) -> Result<Option<Thumbnail>> {
-        let item = self.inner.thumbnail_item(id)?.ok_or_else(|| Error::NotFound(format!("item {id}")))?;
+        let item = self
+            .inner
+            .thumbnail_item(id)?
+            .ok_or_else(|| Error::NotFound(format!("item {id}")))?;
         if item.offline {
             // Reading it would download it.
             return Ok(None);
@@ -595,7 +616,10 @@ impl Library {
         indexer.on_demand.fetch_add(1, Ordering::Relaxed);
         let bytes = self.inner.thumbnail_bytes(&item, size);
         indexer.on_demand.fetch_sub(1, Ordering::Relaxed);
-        Ok(bytes?.map(|bytes| Thumbnail { mime_type: thumbnails::mime_type(&bytes), bytes }))
+        Ok(bytes?.map(|bytes| Thumbnail {
+            mime_type: thumbnails::mime_type(&bytes),
+            bytes,
+        }))
     }
 
     pub fn thumbnail_cache(&self) -> Result<CacheInfo> {
@@ -625,10 +649,10 @@ impl Library {
                 log::info!("compacting the thumbnails: {error}");
             }
         }
-        self.inner
-            .library
-            .get()?
-            .execute("update item set thumbnail_state = 0 where thumbnail_state != 0", params![])?;
+        self.inner.library.get()?.execute(
+            "update item set thumbnail_state = 0 where thumbnail_state != 0",
+            params![],
+        )?;
         self.inner.status_changed(|status| status.thumbnails_done = 0);
         self.inner.indexer.wake();
         Ok(())

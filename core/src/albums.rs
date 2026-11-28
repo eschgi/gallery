@@ -15,12 +15,18 @@ pub(crate) fn list(connection: &Connection, folder_albums: bool) -> Result<Album
     let mut own = Vec::new();
     {
         let mut statement = connection.prepare_cached("select id from album order by changed_at desc, id desc")?;
-        let ids: Vec<i64> = statement.query_map([], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let ids: Vec<i64> = statement
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
         for id in ids {
             own.push(own_summary(connection, id)?);
         }
     }
-    let folders = if folder_albums { folder_summaries(connection, None)? } else { Vec::new() };
+    let folders = if folder_albums {
+        folder_summaries(connection, None)?
+    } else {
+        Vec::new()
+    };
     Ok(AlbumList { own, folders })
 }
 
@@ -128,7 +134,10 @@ pub(crate) fn create(connection: &mut Connection, name: &str, item_ids: &[i64]) 
     let name = valid_name(name)?;
     let now = time::now_ms();
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    transaction.execute("insert into album (name, created_at, changed_at) values (?1, ?2, ?2)", params![name, now])?;
+    transaction.execute(
+        "insert into album (name, created_at, changed_at) values (?1, ?2, ?2)",
+        params![name, now],
+    )?;
     let id = transaction.last_insert_rowid();
     insert_items(&transaction, id, item_ids, now)?;
     transaction.commit()?;
@@ -151,7 +160,11 @@ fn ensure_exists(connection: &Connection, album_id: i64) -> Result<()> {
         .query_row([album_id], |_| Ok(()))
         .optional()?
         .is_some();
-    if exists { Ok(()) } else { Err(Error::NotFound(format!("album {album_id}"))) }
+    if exists {
+        Ok(())
+    } else {
+        Err(Error::NotFound(format!("album {album_id}")))
+    }
 }
 
 pub(crate) fn add(connection: &mut Connection, album_id: i64, item_ids: &[i64]) -> Result<AlbumSummary> {
@@ -169,12 +182,13 @@ pub(crate) fn remove(connection: &mut Connection, album_id: i64, item_ids: &[i64
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     ensure_exists(&transaction, album_id)?;
     {
-        let mut statement = transaction.prepare_cached("delete from album_item where album_id = ?1 and item_id = ?2")?;
+        let mut statement =
+            transaction.prepare_cached("delete from album_item where album_id = ?1 and item_id = ?2")?;
         for id in item_ids {
             statement.execute(params![album_id, id])?;
         }
-        let mut cover = transaction
-            .prepare_cached("update album set cover_item_id = null where id = ?1 and cover_item_id = ?2")?;
+        let mut cover =
+            transaction.prepare_cached("update album set cover_item_id = null where id = ?1 and cover_item_id = ?2")?;
         for id in item_ids {
             cover.execute(params![album_id, id])?;
         }
@@ -205,7 +219,10 @@ pub(crate) fn delete(connection: &Connection, album_id: i64) -> Result<()> {
 }
 
 pub(crate) fn set_folder_hidden(connection: &Connection, folder_id: i64, hidden: bool) -> Result<()> {
-    let changed = connection.execute("update folder set hidden_as_album = ?2 where id = ?1", params![folder_id, hidden])?;
+    let changed = connection.execute(
+        "update folder set hidden_as_album = ?2 where id = ?1",
+        params![folder_id, hidden],
+    )?;
     if changed == 0 {
         return Err(Error::NotFound(format!("folder {folder_id}")));
     }
@@ -214,15 +231,25 @@ pub(crate) fn set_folder_hidden(connection: &Connection, folder_id: i64, hidden:
 
 /// The albums an item is in, for its details: the album of its folder first (while albums from folders are on and
 /// it is not hidden), then the user's own by name.
-pub(crate) fn links(connection: &Connection, item_id: i64, folder_id: i64, folder_albums: bool) -> Result<Vec<AlbumLink>> {
+pub(crate) fn links(
+    connection: &Connection,
+    item_id: i64,
+    folder_id: i64,
+    folder_albums: bool,
+) -> Result<Vec<AlbumLink>> {
     let mut links = Vec::new();
     if folder_albums {
         let folder = connection
             .prepare_cached("select name, hidden_as_album from folder where id = ?1")?
-            .query_row([folder_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)))
+            .query_row([folder_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
+            })
             .optional()?;
         if let Some((name, false)) = folder {
-            links.push(AlbumLink { album: AlbumRef::Folder { id: folder_id }, name });
+            links.push(AlbumLink {
+                album: AlbumRef::Folder { id: folder_id },
+                name,
+            });
         }
     }
     let mut statement = connection.prepare_cached(
@@ -230,7 +257,10 @@ pub(crate) fn links(connection: &Connection, item_id: i64, folder_id: i64, folde
          order by a.name collate nocase, a.id",
     )?;
     let own = statement.query_map([item_id], |row| {
-        Ok(AlbumLink { album: AlbumRef::Own { id: row.get(0)? }, name: row.get(1)? })
+        Ok(AlbumLink {
+            album: AlbumRef::Own { id: row.get(0)? },
+            name: row.get(1)?,
+        })
     })?;
     for link in own {
         links.push(link?);

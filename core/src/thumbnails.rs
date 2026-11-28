@@ -84,10 +84,18 @@ pub(crate) fn make(source: &Source<'_>, size: ThumbnailSize) -> Option<Made> {
             };
             let image = DynamicImage::ImageRgba8(platform::system_thumbnail(source.path, max_edge)?);
             let (width, height) = target(image.width(), image.height(), size);
-            if (width, height) == (image.width(), image.height()) { image } else { image.thumbnail_exact(width, height) }
+            if (width, height) == (image.width(), image.height()) {
+                image
+            } else {
+                image.thumbnail_exact(width, height)
+            }
         }
     };
-    encode(&image).map(|bytes| Made { bytes, width: image.width(), height: image.height() })
+    encode(&image).map(|bytes| Made {
+        bytes,
+        width: image.width(),
+        height: image.height(),
+    })
 }
 
 /// The size to scale an image to: the grid's short edge 360 px (its long edge at most 1440), the preview's long edge
@@ -118,12 +126,17 @@ fn decode_jpeg(path: &Path, size: ThumbnailSize) -> Option<DynamicImage> {
     let mut decoder = jpeg_decoder::Decoder::new(BufReader::new(file));
     decoder.read_info().ok()?;
     let info = decoder.info()?;
-    if !matches!(info.pixel_format, jpeg_decoder::PixelFormat::RGB24 | jpeg_decoder::PixelFormat::L8) {
+    if !matches!(
+        info.pixel_format,
+        jpeg_decoder::PixelFormat::RGB24 | jpeg_decoder::PixelFormat::L8
+    ) {
         // CMYK and 12-bit JPEGs go to the `image` crate, which converts them.
         return None;
     }
     let (width, height) = target(u32::from(info.width), u32::from(info.height), size);
-    decoder.scale(u16::try_from(width).ok()?, u16::try_from(height).ok()?).ok()?;
+    decoder
+        .scale(u16::try_from(width).ok()?, u16::try_from(height).ok()?)
+        .ok()?;
     let pixels = decoder.decode().ok()?;
     let info = decoder.info()?;
     let (width, height) = (u32::from(info.width), u32::from(info.height));
@@ -146,7 +159,12 @@ fn encode(image: &DynamicImage) -> Option<Vec<u8>> {
     if transparent {
         let rgba = image.to_rgba8();
         PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, PngFilter::Adaptive)
-            .write_image(rgba.as_raw(), rgba.width(), rgba.height(), image::ExtendedColorType::Rgba8)
+            .write_image(
+                rgba.as_raw(),
+                rgba.width(),
+                rgba.height(),
+                image::ExtendedColorType::Rgba8,
+            )
             .ok()?;
     } else if image.color().has_color() {
         let rgb = image.to_rgb8();
@@ -164,16 +182,29 @@ fn encode(image: &DynamicImage) -> Option<Vec<u8>> {
 
 /// The media type of a thumbnail's bytes.
 pub(crate) fn mime_type(bytes: &[u8]) -> &'static str {
-    if bytes.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" }
+    if bytes.starts_with(b"\x89PNG") {
+        "image/png"
+    } else {
+        "image/jpeg"
+    }
 }
 
 /// A thumbnail's size, read from its header.
 pub(crate) fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
-    ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_dimensions().ok()
+    ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
 }
 
 /// A thumbnail kept: its bytes, empty when the file could not be decoded.
-pub(crate) fn stored(connection: &Connection, item_id: i64, size: ThumbnailSize, stamp: i64) -> Result<Option<Vec<u8>>> {
+pub(crate) fn stored(
+    connection: &Connection,
+    item_id: i64,
+    size: ThumbnailSize,
+    stamp: i64,
+) -> Result<Option<Vec<u8>>> {
     let bytes = connection
         .prepare_cached("select bytes from thumbnail where item_id = ?1 and size = ?2 and stamp = ?3")?
         .query_row(params![item_id, size_code(size), stamp], |row| row.get(0))
@@ -181,7 +212,13 @@ pub(crate) fn stored(connection: &Connection, item_id: i64, size: ThumbnailSize,
     Ok(bytes)
 }
 
-pub(crate) fn store(connection: &Connection, item_id: i64, size: ThumbnailSize, stamp: i64, bytes: &[u8]) -> Result<()> {
+pub(crate) fn store(
+    connection: &Connection,
+    item_id: i64,
+    size: ThumbnailSize,
+    stamp: i64,
+    bytes: &[u8],
+) -> Result<()> {
     connection
         .prepare_cached(
             "insert into thumbnail (item_id, size, stamp, bytes, made_at) values (?1, ?2, ?3, ?4, ?5)
@@ -239,7 +276,11 @@ impl InFlight {
 
 impl Drop for Flight<'_> {
     fn drop(&mut self) {
-        let mut working = self.in_flight.working.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut working = self
+            .in_flight
+            .working
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         working.remove(&self.key);
         self.in_flight.done.notify_all();
     }
@@ -261,7 +302,13 @@ mod tests {
     }
 
     fn write_jpeg(path: &Path, width: u32, height: u32) {
-        let image = RgbImage::from_fn(width, height, |x, _| if x < width / 2 { Rgb([200, 30, 30]) } else { Rgb([30, 30, 200]) });
+        let image = RgbImage::from_fn(width, height, |x, _| {
+            if x < width / 2 {
+                Rgb([200, 30, 30])
+            } else {
+                Rgb([30, 30, 200])
+            }
+        });
         image.save(path).unwrap();
     }
 
@@ -270,7 +317,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.jpg");
         write_jpeg(&path, 1600, 1200);
-        let source = Source { path: &path, format: "JPEG", orientation: 6, size: Some((1200, 1600)) };
+        let source = Source {
+            path: &path,
+            format: "JPEG",
+            orientation: 6,
+            size: Some((1200, 1600)),
+        };
         let made = make(&source, ThumbnailSize::Grid).unwrap();
         assert_eq!((made.width, made.height), (360, 480));
         assert_eq!(mime_type(&made.bytes), "image/jpeg");
@@ -290,7 +342,16 @@ mod tests {
         image::RgbaImage::from_fn(800, 400, |x, _| image::Rgba([0, 0, 0, if x < 400 { 0 } else { 255 }]))
             .save(&path)
             .unwrap();
-        let made = make(&Source { path: &path, format: "PNG", orientation: 1, size: None }, ThumbnailSize::Grid).unwrap();
+        let made = make(
+            &Source {
+                path: &path,
+                format: "PNG",
+                orientation: 1,
+                size: None,
+            },
+            ThumbnailSize::Grid,
+        )
+        .unwrap();
         assert_eq!(mime_type(&made.bytes), "image/png");
         assert_eq!((made.width, made.height), (720, 360));
     }
@@ -300,6 +361,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.jpg");
         std::fs::write(&path, b"not a jpeg").unwrap();
-        assert_eq!(make(&Source { path: &path, format: "JPEG", orientation: 1, size: None }, ThumbnailSize::Grid), None);
+        assert_eq!(
+            make(
+                &Source {
+                    path: &path,
+                    format: "JPEG",
+                    orientation: 1,
+                    size: None
+                },
+                ThumbnailSize::Grid
+            ),
+            None
+        );
     }
 }

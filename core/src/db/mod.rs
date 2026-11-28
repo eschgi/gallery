@@ -34,7 +34,11 @@ impl Db {
     pub(crate) fn open(path: PathBuf, kind: Kind) -> Result<Db> {
         let connection = connect(&path, kind)?;
         migrate(&connection, kind)?;
-        Ok(Db { path, kind, idle: Mutex::new(vec![connection]) })
+        Ok(Db {
+            path,
+            kind,
+            idle: Mutex::new(vec![connection]),
+        })
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -48,7 +52,10 @@ impl Db {
             Some(connection) => connection,
             None => connect(&self.path, self.kind)?,
         };
-        Ok(Pooled { db: self, connection: Some(connection) })
+        Ok(Pooled {
+            db: self,
+            connection: Some(connection),
+        })
     }
 
     /// A connection of its own, for a thread that keeps it.
@@ -67,13 +74,17 @@ impl Deref for Pooled<'_> {
     type Target = Connection;
 
     fn deref(&self) -> &Connection {
-        self.connection.as_ref().expect("a pooled connection is there until dropped")
+        self.connection
+            .as_ref()
+            .expect("a pooled connection is there until dropped")
     }
 }
 
 impl DerefMut for Pooled<'_> {
     fn deref_mut(&mut self) -> &mut Connection {
-        self.connection.as_mut().expect("a pooled connection is there until dropped")
+        self.connection
+            .as_mut()
+            .expect("a pooled connection is there until dropped")
     }
 }
 
@@ -147,9 +158,13 @@ mod tests {
             let path = dir.path().join(format!("{kind:?}.sqlite"));
             let db = Db::open(path.clone(), kind).unwrap();
             let connection = db.get().unwrap();
-            let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+            let version: i64 = connection
+                .pragma_query_value(None, "user_version", |row| row.get(0))
+                .unwrap();
             assert_eq!(version, 1);
-            let mode: String = connection.pragma_query_value(None, "journal_mode", |row| row.get(0)).unwrap();
+            let mode: String = connection
+                .pragma_query_value(None, "journal_mode", |row| row.get(0))
+                .unwrap();
             assert_eq!(mode, "wal");
             drop(connection);
             // Opening again applies nothing twice.

@@ -9,8 +9,9 @@ use crate::model::{Settings, SettingsPatch};
 
 pub(crate) fn load(connection: &Connection) -> Result<Settings> {
     let mut statement = connection.prepare_cached("select key, value from setting")?;
-    let stored: Vec<(String, String)> =
-        statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let stored: Vec<(String, String)> = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
     let mut values = defaults();
     for (key, text) in stored {
         let Ok(value) = serde_json::from_str::<Value>(&text) else {
@@ -91,9 +92,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open(dir.path().join("library.sqlite"), Kind::Library).unwrap();
         let connection = db.get().unwrap();
-        connection.execute("insert into setting (key, value) values ('sort', '\"color\"')", []).unwrap();
-        connection.execute("insert into setting (key, value) values ('accent', '\"teal\"')", []).unwrap();
-        connection.execute("insert into setting (key, value) values ('unknown', '1')", []).unwrap();
+        connection
+            .execute("insert into setting (key, value) values ('sort', '\"color\"')", [])
+            .unwrap();
+        connection
+            .execute("insert into setting (key, value) values ('accent', '\"teal\"')", [])
+            .unwrap();
+        connection
+            .execute("insert into setting (key, value) values ('unknown', '1')", [])
+            .unwrap();
         let settings = load(&connection).unwrap();
         assert_eq!(settings.sort, SortField::Taken);
         assert_eq!(settings.accent, "teal");
@@ -104,7 +111,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open(dir.path().join("library.sqlite"), Kind::Library).unwrap();
         let connection = db.get().unwrap();
-        let patch = SettingsPatch { thumbnail_size: Some(9), ..SettingsPatch::default() };
+        let patch = SettingsPatch {
+            thumbnail_size: Some(9),
+            ..SettingsPatch::default()
+        };
         assert!(matches!(update(&connection, &patch), Err(Error::Invalid(_))));
     }
 }

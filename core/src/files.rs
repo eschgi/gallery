@@ -95,10 +95,17 @@ pub(crate) fn format_by_content(head: &[u8], name: &str) -> String {
         "RAF"
     } else if at(4, b"ftyp") {
         return iso_format(head);
-    } else if [b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot"].iter().any(|kind| at(4, *kind)) {
+    } else if [b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot"]
+        .iter()
+        .any(|kind| at(4, *kind))
+    {
         "MOV"
     } else if starts(&[0x1A, 0x45, 0xDF, 0xA3]) {
-        if head.windows(4).any(|window| window == b"webm") { "WebM" } else { "MKV" }
+        if head.windows(4).any(|window| window == b"webm") {
+            "WebM"
+        } else {
+            "MKV"
+        }
     } else if starts(&[0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11]) {
         "WMV"
     } else if starts(&[0x00, 0x00, 0x01, 0xBA]) || starts(&[0x00, 0x00, 0x01, 0xB3]) {
@@ -111,7 +118,9 @@ pub(crate) fn format_by_content(head: &[u8], name: &str) -> String {
 
 /// The format of an ISO base media file by its `ftyp` box: its major brand, and its compatible brands for HEIF.
 fn iso_format(head: &[u8]) -> String {
-    let size = head.get(0..4).map_or(0, |bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+    let size = head
+        .get(0..4)
+        .map_or(0, |bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
     let end = usize::try_from(size).unwrap_or(usize::MAX).min(head.len());
     let major = head.get(8..12).unwrap_or_default();
     let compatible: Vec<&[u8]> = head.get(16..end).unwrap_or_default().chunks_exact(4).collect();
@@ -169,7 +178,10 @@ pub(crate) fn mime_type(format: &str) -> &'static str {
 
 /// Whether the WebView shows the original itself.
 pub(crate) fn is_viewable(format: &str) -> bool {
-    matches!(format, "JPEG" | "PNG" | "GIF" | "WebP" | "AVIF" | "BMP" | "MP4" | "MOV" | "M4V" | "WebM")
+    matches!(
+        format,
+        "JPEG" | "PNG" | "GIF" | "WebP" | "AVIF" | "BMP" | "MP4" | "MOV" | "M4V" | "WebM"
+    )
 }
 
 /// Whether the format is an ISO base media video, whose metadata `bmff` reads.
@@ -293,9 +305,18 @@ mod tests {
         assert_eq!(format_by_content(b"RIFF\0\0\0\0WEBPVP8 ", "a.webp"), "WebP");
         assert_eq!(format_by_content(b"II*\0\x08\0\0\0", "a.nef"), "NEF");
         assert_eq!(format_by_content(b"II*\0\x08\0\0\0", "a.tif"), "TIFF");
-        assert_eq!(format_by_content(b"\0\0\0\x18ftypheic\0\0\0\0mif1heic", "a.heic"), "HEIC");
-        assert_eq!(format_by_content(b"\0\0\0\x18ftypmif1\0\0\0\0mif1heic", "a.jpg"), "HEIC");
-        assert_eq!(format_by_content(b"\0\0\0\x18ftypmif1\0\0\0\0mif1avif", "a.avif"), "AVIF");
+        assert_eq!(
+            format_by_content(b"\0\0\0\x18ftypheic\0\0\0\0mif1heic", "a.heic"),
+            "HEIC"
+        );
+        assert_eq!(
+            format_by_content(b"\0\0\0\x18ftypmif1\0\0\0\0mif1heic", "a.jpg"),
+            "HEIC"
+        );
+        assert_eq!(
+            format_by_content(b"\0\0\0\x18ftypmif1\0\0\0\0mif1avif", "a.avif"),
+            "AVIF"
+        );
         assert_eq!(format_by_content(b"\0\0\0\x14ftypqt  \0\0\0\0qt  ", "a.mov"), "MOV");
         assert_eq!(format_by_content(b"\0\0\0\x18ftypisom\0\0\0\0isomiso2", "a.mov"), "MP4");
         assert_eq!(format_by_content(b"\0\0\0\x08wide\0\0\0\0mdat", "a.mov"), "MOV");

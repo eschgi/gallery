@@ -26,33 +26,44 @@ pub(crate) struct VideoInfo {
     pub location: Option<Location>,
 }
 
-/// The most of a `moov` or `meta` box read into memory.
-const MAX_BOX_READ: u64 = 128 * 1024 * 1024;
+/// The most of one box read into memory.
+const MAX_BOX_READ: u64 = 16 * 1024 * 1024;
 
 /// Reads a video's metadata; `None` when it has no `moov` box.
 pub(crate) fn read_video(file: &mut (impl Read + Seek)) -> io::Result<Option<VideoInfo>> {
-    let Some(moov) = read_top_level_box(file, *b"moov")? else {
+    let end = file.seek(SeekFrom::End(0))?;
+    let Some(moov) = places(file, 0, end)?.into_iter().find(|place| &place.kind == b"moov") else {
         return Ok(None);
     };
-    Ok(Some(parse_moov(&moov)))
+    let body = read_without_media(file, &moov, 0)?;
+    Ok(Some(parse_moov(&body)))
 }
 
 /// A HEIF (or AVIF) image's size as displayed: the primary item's `ispe` with its `irot` applied.
 pub(crate) fn read_heif_size(file: &mut (impl Read + Seek)) -> io::Result<Option<(u32, u32)>> {
-    let Some(meta) = read_top_level_box(file, *b"meta")? else {
+    let end = file.seek(SeekFrom::End(0))?;
+    let Some(meta) = places(file, 0, end)?.into_iter().find(|place| &place.kind == b"meta") else {
         return Ok(None);
     };
-    Ok(parse_heif_meta(&meta))
+    if meta.body_length > MAX_BOX_READ {
+        return Ok(None);
+    }
+    Ok(parse_heif_meta(&read_body(file, &meta)?))
 }
 
-/// Walks the top-level boxes by their headers, seeking over their bodies, and reads the body of the first of a kind.
-fn read_top_level_box(file: &mut (impl Read + Seek), wanted: [u8; 4]) -> io::Result<Option<Vec<u8>>> {
-    let end = file.seek(SeekFrom::End(0))?;
-    let mut offset = file.seek(SeekFrom::Start(0))?;
-    for _ in 0..4096 {
-        if offset + 8 > end {
-            return Ok(None);
-        }
+/// Where a box is in the file.
+struct Place {
+    kind: [u8; 4],
+    body_offset: u64,
+    body_length: u64,
+}
+
+/// The boxes from `start` to `end` of the file, found by their headers alone, seeking over their bodies. A box that
+/// runs past the end (a file cut short) ends there.
+fn places(file: &mut (impl Read + Seek), start: u64, end: u64) -> io::Result<Vec<Place>> {
+    let mut places = Vec::new();
+    let mut offset = start;
+    while offset + 8 <= end && places.len() < 4096 {
         file.seek(SeekFrom::Start(offset))?;
         let mut header = [0; 8];
         file.read_exact(&mut header)?;
@@ -60,6 +71,9 @@ fn read_top_level_box(file: &mut (impl Read + Seek), wanted: [u8; 4]) -> io::Res
         let kind = [header[4], header[5], header[6], header[7]];
         let mut header_length = 8;
         if size == 1 {
+            if offset + 16 > end {
+                break;
+            }
             let mut large = [0; 8];
             file.read_exact(&mut large)?;
             size = u64::from_be_bytes(large);
@@ -68,20 +82,43 @@ fn read_top_level_box(file: &mut (impl Read + Seek), wanted: [u8; 4]) -> io::Res
             size = end - offset;
         }
         if size < header_length {
-            return Ok(None);
+            break;
         }
-        if kind == wanted {
-            let body_length = (size - header_length).min(end - offset - header_length);
-            if body_length > MAX_BOX_READ {
-                return Ok(None);
-            }
-            let mut body = vec![0; usize::try_from(body_length).unwrap_or(0)];
-            file.read_exact(&mut body)?;
-            return Ok(Some(body));
-        }
-        offset = offset.saturating_add(size);
+        let size = size.min(end - offset);
+        places.push(Place {
+            kind,
+            body_offset: offset + header_length,
+            body_length: size - header_length,
+        });
+        offset += size;
     }
-    Ok(None)
+    Ok(places)
+}
+
+fn read_body(file: &mut (impl Read + Seek), place: &Place) -> io::Result<Vec<u8>> {
+    file.seek(SeekFrom::Start(place.body_offset))?;
+    let mut body = vec![0; usize::try_from(place.body_length).unwrap_or(0)];
+    file.read_exact(&mut body)?;
+    Ok(body)
+}
+
+/// A box's body without the media of its tracks (`minf`, whose sample tables are the bulk of a long video's `moov`):
+/// its `trak` and `mdia` boxes are put together again from the children kept, and any other child too large is left
+/// out.
+fn read_without_media(file: &mut (impl Read + Seek), place: &Place, depth: u32) -> io::Result<Vec<u8>> {
+    let mut body = Vec::new();
+    for child in places(file, place.body_offset, place.body_offset + place.body_length)? {
+        let content = match &child.kind {
+            b"minf" => continue,
+            b"trak" | b"mdia" if depth < 3 => read_without_media(file, &child, depth + 1)?,
+            _ if child.body_length <= MAX_BOX_READ => read_body(file, &child)?,
+            _ => continue,
+        };
+        body.extend_from_slice(&u32::try_from(content.len() + 8).unwrap_or(u32::MAX).to_be_bytes());
+        body.extend_from_slice(&child.kind);
+        body.extend_from_slice(&content);
+    }
+    Ok(body)
 }
 
 /// One box within a body: its kind and its body.
@@ -110,7 +147,10 @@ fn boxes(data: &[u8]) -> impl Iterator<Item = IsoBox<'_>> {
         if size < header_length || size > rest.len() {
             return None;
         }
-        let found = IsoBox { kind, body: &rest[header_length..size] };
+        let found = IsoBox {
+            kind,
+            body: &rest[header_length..size],
+        };
         rest = &rest[size..];
         Some(found)
     })
@@ -154,7 +194,9 @@ fn parse_moov(moov: &[u8]) -> VideoInfo {
             info.width = Some(width);
             info.height = Some(height);
             if info.duration_ms.is_none() {
-                info.duration_ms = child(trak.body, b"mdia").and_then(|mdia| child(mdia, b"mdhd")).and_then(parse_mdhd);
+                info.duration_ms = child(trak.body, b"mdia")
+                    .and_then(|mdia| child(mdia, b"mdhd"))
+                    .and_then(parse_mdhd);
             }
             break;
         }
@@ -167,7 +209,10 @@ fn parse_moov(moov: &[u8]) -> VideoInfo {
             && let Some(xyz) = child(udta, &[0xA9, b'x', b'y', b'z'])
         {
             // A 16-bit length and a 16-bit language, then the place in ISO 6709.
-            info.location = xyz.get(4..).and_then(|text| std::str::from_utf8(text).ok()).and_then(parse_iso6709);
+            info.location = xyz
+                .get(4..)
+                .and_then(|text| std::str::from_utf8(text).ok())
+                .and_then(parse_iso6709);
         }
         if let Some(meta) = child(udta, b"meta") {
             parse_quicktime_meta(meta, &mut info);
@@ -184,7 +229,11 @@ fn parse_mvhd(mvhd: &[u8], info: &mut VideoInfo) {
     let (creation, timescale, duration) = if version == 1 {
         (be_u64(mvhd, 4), be_u32(mvhd, 20), be_u64(mvhd, 24))
     } else {
-        (be_u32(mvhd, 4).map(u64::from), be_u32(mvhd, 12), be_u32(mvhd, 16).map(u64::from))
+        (
+            be_u32(mvhd, 4).map(u64::from),
+            be_u32(mvhd, 12),
+            be_u32(mvhd, 16).map(u64::from),
+        )
     };
     info.movie_header_time = creation.and_then(mac_time);
     if let (Some(timescale), Some(duration)) = (timescale, duration) {
@@ -219,7 +268,10 @@ fn mac_time(seconds: u64) -> Option<DateTime<Utc>> {
 }
 
 fn is_video_track(trak: &[u8]) -> bool {
-    child(trak, b"mdia").and_then(|mdia| child(mdia, b"hdlr")).and_then(|hdlr| hdlr.get(8..12)) == Some(b"vide")
+    child(trak, b"mdia")
+        .and_then(|mdia| child(mdia, b"hdlr"))
+        .and_then(|hdlr| hdlr.get(8..12))
+        == Some(b"vide")
 }
 
 /// A track's size as displayed: its width and height, swapped when its matrix turns it by 90 or 270 degrees.
@@ -343,7 +395,11 @@ pub(crate) fn parse_iso6709(text: &str) -> Option<Location> {
     let longitude: f64 = numbers.get(1)?.parse().ok()?;
     let altitude_m = numbers.get(2).and_then(|number| number.parse().ok());
     let valid = latitude.abs() <= 90.0 && longitude.abs() <= 180.0 && (latitude != 0.0 || longitude != 0.0);
-    valid.then_some(Location { latitude, longitude, altitude_m })
+    valid.then_some(Location {
+        latitude,
+        longitude,
+        altitude_m,
+    })
 }
 
 /// A HEIF file's `meta`: the primary item (`pitm`), its properties (`iprp`/`ipco`, numbered from 1) and which belong
@@ -351,7 +407,11 @@ pub(crate) fn parse_iso6709(text: &str) -> Option<Location> {
 fn parse_heif_meta(meta: &[u8]) -> Option<(u32, u32)> {
     let body = meta.get(4..)?;
     let pitm = child(body, b"pitm")?;
-    let primary = if pitm.first() == Some(&0) { u32::from(be_u16(pitm, 4)?) } else { be_u32(pitm, 4)? };
+    let primary = if pitm.first() == Some(&0) {
+        u32::from(be_u16(pitm, 4)?)
+    } else {
+        be_u32(pitm, 4)?
+    };
     let iprp = child(body, b"iprp")?;
     let properties: Vec<IsoBox<'_>> = boxes(child(iprp, b"ipco")?).collect();
     let ipma = child(iprp, b"ipma")?;
@@ -440,8 +500,11 @@ pub(crate) mod tests {
         body.extend_from_slice(&[0; 20]);
         body.extend_from_slice(&[0; 16]);
         let one = 0x0001_0000_i32;
-        let matrix: [i32; 9] =
-            if turned { [0, one, 0, -one, 0, 0, 0, 0, 0x4000_0000] } else { [one, 0, 0, 0, one, 0, 0, 0, 0x4000_0000] };
+        let matrix: [i32; 9] = if turned {
+            [0, one, 0, -one, 0, 0, 0, 0, 0x4000_0000]
+        } else {
+            [one, 0, 0, 0, one, 0, 0, 0, 0x4000_0000]
+        };
         for value in matrix {
             body.extend_from_slice(&value.to_be_bytes());
         }
@@ -474,7 +537,10 @@ pub(crate) mod tests {
         let mut hdlr = vec![0; 8];
         hdlr.extend_from_slice(b"mdta");
         hdlr.extend_from_slice(&[0; 12]);
-        bx(b"meta", &concat(&[bx(b"hdlr", &hdlr), bx(b"keys", &keys), bx(b"ilst", &ilst)]))
+        bx(
+            b"meta",
+            &concat(&[bx(b"hdlr", &hdlr), bx(b"keys", &keys), bx(b"ilst", &ilst)]),
+        )
     }
 
     #[test]
@@ -497,19 +563,50 @@ pub(crate) mod tests {
         let file = concat(&[bx(b"ftyp", b"qt  \0\0\0\0qt  "), bx(b"mdat", &[0; 64]), moov]);
         let info = read_video(&mut Cursor::new(file)).unwrap().unwrap();
         assert_eq!(info.creation_date.unwrap().to_rfc3339(), "2024-05-21T14:30:12+02:00");
-        assert_eq!(info.movie_header_time.unwrap().to_rfc3339(), "2024-05-21T12:30:12+00:00");
+        assert_eq!(
+            info.movie_header_time.unwrap().to_rfc3339(),
+            "2024-05-21T12:30:12+00:00"
+        );
         assert_eq!(info.duration_ms, Some(12_500));
         assert_eq!((info.width, info.height), (Some(1080), Some(1920)));
         assert_eq!(info.make.as_deref(), Some("Apple"));
         assert_eq!(info.model.as_deref(), Some("iPhone 15"));
         let location = info.location.unwrap();
-        assert_eq!((location.latitude, location.longitude, location.altitude_m), (46.5547, 8.5617, Some(1200.0)));
+        assert_eq!(
+            (location.latitude, location.longitude, location.altitude_m),
+            (46.5547, 8.5617, Some(1200.0))
+        );
+    }
+
+    #[test]
+    fn leaves_out_the_tracks_media() {
+        let mut mdhd = vec![0; 4];
+        mdhd.extend_from_slice(&[0; 8]);
+        mdhd.extend_from_slice(&90_000u32.to_be_bytes());
+        mdhd.extend_from_slice(&450_000u32.to_be_bytes());
+        mdhd.extend_from_slice(&[0; 4]);
+        let mut hdlr = vec![0; 8];
+        hdlr.extend_from_slice(b"vide");
+        hdlr.extend_from_slice(&[0; 12]);
+        // A sample table of 20 MB, more than one box is read.
+        let minf = bx(b"minf", &bx(b"stbl", &vec![0; 20 * 1024 * 1024]));
+        let mdia = bx(b"mdia", &concat(&[bx(b"mdhd", &mdhd), bx(b"hdlr", &hdlr), minf]));
+        let trak = bx(b"trak", &concat(&[tkhd(3840, 2160, false), mdia]));
+        let moov = bx(b"moov", &concat(&[mvhd(0, 1000, 0), trak]));
+        let info = read_video(&mut Cursor::new(concat(&[bx(b"ftyp", b"isom\0\0\0\0isom"), moov])))
+            .unwrap()
+            .unwrap();
+        assert_eq!((info.width, info.height), (Some(3840), Some(2160)));
+        // No length in the movie header: the track's media header gives it.
+        assert_eq!(info.duration_ms, Some(5000));
     }
 
     #[test]
     fn a_movie_header_without_a_time_gives_none() {
         let moov = bx(b"moov", &concat(&[mvhd(0, 1000, 5000), video_trak(640, 480, false)]));
-        let info = read_video(&mut Cursor::new(concat(&[bx(b"ftyp", b"isom\0\0\0\0isom"), moov]))).unwrap().unwrap();
+        let info = read_video(&mut Cursor::new(concat(&[bx(b"ftyp", b"isom\0\0\0\0isom"), moov])))
+            .unwrap()
+            .unwrap();
         assert_eq!(info.movie_header_time, None);
         assert_eq!(info.creation_date, None);
         assert_eq!(info.duration_ms, Some(5000));
@@ -544,7 +641,10 @@ pub(crate) mod tests {
     #[test]
     fn parses_places_and_dates() {
         let location = parse_iso6709("-33.8688+151.2093/").unwrap();
-        assert_eq!((location.latitude, location.longitude, location.altitude_m), (-33.8688, 151.2093, None));
+        assert_eq!(
+            (location.latitude, location.longitude, location.altitude_m),
+            (-33.8688, 151.2093, None)
+        );
         assert_eq!(parse_iso6709("+00.0000+000.0000/"), None);
         assert_eq!(parse_iso6709("nonsense"), None);
         assert!(parse_creation_date("2024-05-21T14:30:12+02:00").is_some());

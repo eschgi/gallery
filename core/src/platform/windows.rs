@@ -26,8 +26,11 @@ pub fn shell_thumbnail(path: &Path, max_edge: u32) -> Option<image::RgbaImage> {
     unsafe {
         // The Shell wants an apartment-threaded COM. A thread that has COM already (RPC_E_CHANGED_MODE) can go on.
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        let factory: IShellItemImageFactory = SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None::<&IBindCtx>).ok()?;
-        let bitmap = factory.GetImage(SIZE { cx: edge, cy: edge }, SIIGBF_RESIZETOFIT | SIIGBF_BIGGERSIZEOK).ok()?;
+        let factory: IShellItemImageFactory =
+            SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None::<&IBindCtx>).ok()?;
+        let bitmap = factory
+            .GetImage(SIZE { cx: edge, cy: edge }, SIIGBF_RESIZETOFIT | SIIGBF_BIGGERSIZEOK)
+            .ok()?;
         let image = read_bitmap(bitmap);
         let _ = DeleteObject(HGDIOBJ(bitmap.0));
         image.map(|image| fit(image, max_edge))
@@ -39,7 +42,11 @@ unsafe fn read_bitmap(bitmap: HBITMAP) -> Option<image::RgbaImage> {
     let mut header = BITMAP::default();
     // SAFETY: `header` is a BITMAP of the size given.
     let read = unsafe {
-        GetObjectW(HGDIOBJ(bitmap.0), size_of::<BITMAP>() as i32, Some(&mut header as *mut BITMAP as *mut c_void))
+        GetObjectW(
+            HGDIOBJ(bitmap.0),
+            size_of::<BITMAP>() as i32,
+            Some(&mut header as *mut BITMAP as *mut c_void),
+        )
     };
     if read == 0 || header.bmWidth <= 0 || header.bmHeight == 0 {
         return None;

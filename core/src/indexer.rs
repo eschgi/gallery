@@ -2,7 +2,7 @@
 //! the newest first, with one fewer worker than the processor has cores. It waits while the user pauses it, and on
 //! battery when the setting says so; it reports its progress through the event sink.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -26,6 +26,8 @@ const THUMBNAIL_BATCH: usize = 32;
 const STATUS_INTERVAL: Duration = Duration::from_millis(250);
 /// How often the UI hears that items changed while the indexer works.
 const CHANGE_INTERVAL: Duration = Duration::from_millis(1500);
+/// How often the items are counted for the status while the indexer works.
+const COUNT_INTERVAL: Duration = Duration::from_secs(1);
 /// How often a missing library folder is looked for while nothing else is to be done.
 const MISSING_CHECK: Duration = Duration::from_secs(60);
 
@@ -158,7 +160,11 @@ impl Indexer {
 
     fn take_jobs(&self) -> Option<Jobs> {
         let mut state = self.lock();
-        if state.jobs.is_empty() { None } else { Some(std::mem::take(&mut state.jobs)) }
+        if state.jobs.is_empty() {
+            None
+        } else {
+            Some(std::mem::take(&mut state.jobs))
+        }
     }
 
     fn has_jobs(&self) -> bool {
@@ -174,7 +180,11 @@ impl Indexer {
             if now >= deadline {
                 break;
             }
-            state = self.wake.wait_timeout(state, deadline - now).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+            state = self
+                .wake
+                .wait_timeout(state, deadline - now)
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .0;
         }
         state.woken = false;
     }
@@ -236,9 +246,14 @@ pub(crate) fn run(inner: &Inner) {
         }
     };
     let workers = std::thread::available_parallelism().map_or(1, |cores| cores.get().saturating_sub(1).max(1));
-    let mut changes = Changes { pending: LibraryChange::default(), last: Instant::now() };
+    let mut changes = Changes {
+        pending: LibraryChange::default(),
+        last: Instant::now(),
+    };
     let mut counted = Instant::now();
     let mut missing_checked = Instant::now();
+    let mut purged = false;
+    inner.refresh_watcher();
     if let Err(error) = refresh_counts(inner, &library) {
         log::warn!("counting the items: {error}");
     }
@@ -268,6 +283,12 @@ pub(crate) fn run(inner: &Inner) {
                     status.paused_reason = None;
                     status.current_folder = None;
                 });
+                if !purged {
+                    purged = true;
+                    if let Err(error) = purge_orphan_thumbnails(&library, &thumbnail_db) {
+                        log::warn!("removing thumbnails of items gone: {error}");
+                    }
+                }
                 if missing_checked.elapsed() >= MISSING_CHECK {
                     missing_checked = Instant::now();
                     look_for_missing(inner, &library);
@@ -304,7 +325,7 @@ fn step(
     if inner.settings().pause_on_battery && platform::on_battery() && has_work(inner, library)? {
         return Ok(Step::Paused(PauseReason::Battery));
     }
-    if *counted + Duration::from_millis(500) <= Instant::now() {
+    if *counted + COUNT_INTERVAL <= Instant::now() {
         refresh_counts(inner, library)?;
         *counted = Instant::now();
     }
@@ -352,6 +373,31 @@ fn refresh_counts(inner: &Inner, library: &Connection) -> Result<()> {
         status.thumbnails_done = thumbnails_done;
     });
     Ok(())
+}
+
+/// Deletes the thumbnails of items no longer in the library: those made while their item left, or left behind by
+/// an exit in the middle of it.
+fn purge_orphan_thumbnails(library: &Connection, thumbnail_db: &Connection) -> Result<()> {
+    let items: HashSet<i64> = {
+        let mut statement = library.prepare("select id from item")?;
+        statement
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    let kept: Vec<i64> = {
+        let mut statement = thumbnail_db.prepare("select distinct item_id from thumbnail")?;
+        statement
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    let orphans: Vec<i64> = kept.into_iter().filter(|id| !items.contains(id)).collect();
+    if !orphans.is_empty() {
+        log::info!(
+            "removing the thumbnails of {} items no longer in the library",
+            orphans.len()
+        );
+    }
+    thumbnails::delete_items(thumbnail_db, &orphans)
 }
 
 /// A library folder that was not there is scanned once it is back.
@@ -406,7 +452,9 @@ fn run_jobs(
     if scopes.is_empty() {
         return Ok(());
     }
-    inner.indexer.set_scanning(scopes.iter().map(|scope| scope.library_folder_id).collect());
+    inner
+        .indexer
+        .set_scanning(scopes.iter().map(|scope| scope.library_folder_id).collect());
     inner.status_changed(|status| {
         status.state = IndexState::Scanning;
         status.paused_reason = None;
@@ -450,7 +498,11 @@ fn scope_for_path(library_folders: &[LibraryFolder], path: &Path) -> Option<Scop
         Some(parent) => parent.to_string(),
         None => String::new(),
     };
-    Some(Scope { library_folder_id: library_folder.id, relative_dir, recursive: false })
+    Some(Scope {
+        library_folder_id: library_folder.id,
+        relative_dir,
+        recursive: false,
+    })
 }
 
 /// Runs `work` on the items with up to `workers` threads, as long as `keep_going` says so. `None` for each item not
@@ -527,12 +579,21 @@ fn read_batch(inner: &Inner, library: &mut Connection, workers: usize, changes: 
         status.paused_reason = None;
         status.current_folder = folder;
     });
-    let results = parallel(&batch, workers, &|| inner.indexer.keep_going(), &|item: &ToRead| read_one(item));
+    let results = parallel(&batch, workers, &|| inner.indexer.keep_going(), &|item: &ToRead| {
+        read_one(item)
+    });
 
+    let mut gone = Vec::new();
     let transaction = library.transaction_with_behavior(TransactionBehavior::Immediate)?;
     {
         let mut done = transaction.prepare_cached(
-            "update item set format = ?3, mime_type = ?4, width = ?5, height = ?6, aspect_milli = ?7,
+            // Read again, a file whose format or orientation changed gets a new stamp, so that no thumbnail made
+            // from what was known before stays.
+            "update item set
+                 stamp = case when read_state != 0 and (format != ?3 or orientation != ?8) then stamp + 1 else stamp end,
+                 thumbnail_state =
+                     case when read_state != 0 and (format != ?3 or orientation != ?8) then 0 else thumbnail_state end,
+                 format = ?3, mime_type = ?4, width = ?5, height = ?6, aspect_milli = ?7,
                  orientation = ?8, duration_ms = ?9, taken_local = ?10, taken_local_ms = ?11,
                  taken_offset_minutes = ?12, taken_utc = ?13, taken_day = ?14, taken_source = ?15,
                  camera_make = ?16, camera_model = ?17, lens = ?18, f_number = ?19, exposure_time = ?20, iso = ?21,
@@ -582,13 +643,24 @@ fn read_batch(inner: &Inner, library: &mut Connection, workers: usize, changes: 
                 }
                 Some(Read::Failed(code)) => {
                     failed.execute(params![item.id, item.stamp, code])?;
+                    if code == "notFound" {
+                        gone.push(item.path.clone());
+                    }
                 }
                 None => {}
             }
         }
     }
     transaction.commit()?;
-    changes.add(LibraryChange { items: true, albums: true, folders: false });
+    if !gone.is_empty() {
+        // Gone since the scan: its folder is scanned, and the item leaves.
+        inner.indexer.queue_paths(gone);
+    }
+    changes.add(LibraryChange {
+        items: true,
+        albums: true,
+        folders: false,
+    });
     Ok(true)
 }
 
@@ -600,7 +672,11 @@ fn read_one(item: &ToRead) -> Read {
         }
         Ok(Err(error)) => {
             log::warn!("could not read {}: {error}", item.path.display());
-            Read::Failed(if error.kind() == std::io::ErrorKind::NotFound { "notFound" } else { "io" })
+            Read::Failed(if error.kind() == std::io::ErrorKind::NotFound {
+                "notFound"
+            } else {
+                "io"
+            })
         }
         Err(_) => {
             log::warn!("reading {} failed: its metadata is malformed", item.path.display());
@@ -624,7 +700,9 @@ fn thumbnail_batch(inner: &Inner, library: &mut Connection, workers: usize, chan
             "select id, stamp from item where thumbnail_state = 0 and read_state != 0 and offline = 0
              order by taken_local_ms desc limit ?1",
         )?;
-        statement.query_map([THUMBNAIL_BATCH as i64], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+        statement
+            .query_map([THUMBNAIL_BATCH as i64], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?
     };
     if batch.is_empty() {
         return Ok(false);
@@ -634,7 +712,10 @@ fn thumbnail_batch(inner: &Inner, library: &mut Connection, workers: usize, chan
         status.paused_reason = None;
         status.current_folder = None;
     });
-    let results = parallel(&batch, workers, &|| inner.indexer.keep_going(), &|&(id, _): &(i64, i64)| {
+    let results = parallel(&batch, workers, &|| inner.indexer.keep_going(), &|&(id, _): &(
+        i64,
+        i64,
+    )| {
         // What the UI waits for goes first.
         while inner.indexer.on_demand.load(Ordering::Relaxed) > 0 && inner.indexer.keep_going() {
             std::thread::sleep(Duration::from_millis(20));
@@ -654,34 +735,51 @@ fn thumbnail_batch(inner: &Inner, library: &mut Connection, workers: usize, chan
             "update item set thumbnail_state = ?3, aspect_milli = coalesce(aspect_milli, ?4) where id = ?1 and stamp = ?2",
         )?;
         for (&(id, stamp), result) in batch.iter().zip(results) {
-            let Some(Some((made, made_stamp, size))) = result else {
+            let Some(Some(grid)) = result else {
                 continue;
             };
-            if made_stamp != stamp {
+            if grid.stamp != stamp {
                 continue;
             }
-            let aspect = size.map(|(width, height)| aspect_milli(width, height));
-            let changed = statement.execute(params![id, stamp, if made { 1 } else { 2 }, aspect])?;
+            let aspect = grid.size.map(|(width, height)| aspect_milli(width, height));
+            let changed = statement.execute(params![id, stamp, if grid.made { 1 } else { 2 }, aspect])?;
             sizes_learned |= changed > 0 && aspect.is_some();
         }
     }
     transaction.commit()?;
     if sizes_learned {
-        changes.add(LibraryChange { items: true, albums: false, folders: false });
+        changes.add(LibraryChange {
+            items: true,
+            albums: false,
+            folders: false,
+        });
     }
     Ok(true)
 }
 
+/// What making an item's grid thumbnail tells the indexer.
+struct Grid {
+    /// Whether a decoder could read the file.
+    made: bool,
+    /// The item's stamp it was made for.
+    stamp: i64,
+    /// The thumbnail's size, which gives the aspect ratio where the metadata did not.
+    size: Option<(u32, u32)>,
+}
+
 impl Inner {
-    /// The grid thumbnail for the indexer: whether one could be made, the stamp it was made for and its size; `None`
-    /// when the item is gone.
-    fn grid_thumbnail_for_indexer(&self, id: i64) -> Result<Option<(bool, i64, Option<(u32, u32)>)>> {
+    /// The grid thumbnail for the indexer; `None` when the item is gone.
+    fn grid_thumbnail_for_indexer(&self, id: i64) -> Result<Option<Grid>> {
         let Some(item) = self.thumbnail_item(id)? else {
             return Ok(None);
         };
         let bytes = self.thumbnail_bytes(&item, ThumbnailSize::Grid)?;
         let size = bytes.as_deref().and_then(thumbnails::dimensions);
-        Ok(Some((bytes.is_some(), item.stamp, size)))
+        Ok(Some(Grid {
+            made: bytes.is_some(),
+            stamp: item.stamp,
+            size,
+        }))
     }
 
     /// Sends a status that changed, when it is due.
@@ -708,12 +806,34 @@ mod tests {
     fn a_changed_path_scans_its_folder() {
         let root = folders::normalize(Path::new("/photos")).unwrap();
         let nested = folders::normalize(Path::new("/photos/2026/nested")).unwrap();
-        let library_folders =
-            vec![LibraryFolder { id: 1, path: root.clone() }, LibraryFolder { id: 2, path: nested.clone() }];
+        let library_folders = vec![
+            LibraryFolder {
+                id: 1,
+                path: root.clone(),
+            },
+            LibraryFolder {
+                id: 2,
+                path: nested.clone(),
+            },
+        ];
         let scope = scope_for_path(&library_folders, &root.join("2026").join("a.jpg")).unwrap();
-        assert_eq!(scope, Scope { library_folder_id: 1, relative_dir: "2026".into(), recursive: false });
+        assert_eq!(
+            scope,
+            Scope {
+                library_folder_id: 1,
+                relative_dir: "2026".into(),
+                recursive: false
+            }
+        );
         let scope = scope_for_path(&library_folders, &nested.join("b.jpg")).unwrap();
-        assert_eq!(scope, Scope { library_folder_id: 2, relative_dir: String::new(), recursive: false });
+        assert_eq!(
+            scope,
+            Scope {
+                library_folder_id: 2,
+                relative_dir: String::new(),
+                recursive: false
+            }
+        );
         let scope = scope_for_path(&library_folders, &root).unwrap();
         assert_eq!(scope.relative_dir, "");
         assert_eq!(scope_for_path(&library_folders, Path::new("/elsewhere/c.jpg")), None);
@@ -723,7 +843,10 @@ mod tests {
     fn parallel_runs_every_item_once() {
         let items: Vec<u32> = (0..100).collect();
         let results = parallel(&items, 4, &|| true, &|item: &u32| item * 2);
-        assert_eq!(results.into_iter().map(Option::unwrap).collect::<Vec<_>>(), (0..100).map(|i| i * 2).collect::<Vec<_>>());
+        assert_eq!(
+            results.into_iter().map(Option::unwrap).collect::<Vec<_>>(),
+            (0..100).map(|i| i * 2).collect::<Vec<_>>()
+        );
         let none = parallel(&items, 4, &|| false, &|item: &u32| *item);
         assert!(none.iter().all(Option::is_none));
     }

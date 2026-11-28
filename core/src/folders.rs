@@ -18,13 +18,20 @@ pub(crate) struct LibraryFolder {
 /// An absolute path without `.` and trailing separators, its links not resolved.
 pub(crate) fn normalize(path: &Path) -> io::Result<PathBuf> {
     let absolute = std::path::absolute(path)?;
-    Ok(absolute.components().filter(|component| *component != Component::CurDir).collect())
+    Ok(absolute
+        .components()
+        .filter(|component| *component != Component::CurDir)
+        .collect())
 }
 
 /// What two paths are compared by: on Windows without regard to case or the kind of separator.
 pub(crate) fn key(path: &Path) -> String {
     let text = path.to_string_lossy();
-    if cfg!(windows) { text.replace('/', "\\").to_lowercase() } else { text.into_owned() }
+    if cfg!(windows) {
+        text.replace('/', "\\").to_lowercase()
+    } else {
+        text.into_owned()
+    }
 }
 
 /// Whether `inner` is `outer` or inside it.
@@ -35,7 +42,11 @@ pub(crate) fn contains(outer: &Path, inner: &Path) -> bool {
         return true;
     }
     let separator = if cfg!(windows) { '\\' } else { '/' };
-    if outer.ends_with(separator) { inner.starts_with(&outer) } else { inner.starts_with(&format!("{outer}{separator}")) }
+    if outer.ends_with(separator) {
+        inner.starts_with(&outer)
+    } else {
+        inner.starts_with(&format!("{outer}{separator}"))
+    }
 }
 
 /// `inner` relative to `outer`, `/`-separated; `''` when they are the same. `None` when it is not inside, or not
@@ -45,7 +56,11 @@ pub(crate) fn relative(outer: &Path, inner: &Path) -> Option<String> {
         return None;
     }
     let depth = outer.components().count();
-    let parts: Option<Vec<&str>> = inner.components().skip(depth).map(|component| component.as_os_str().to_str()).collect();
+    let parts: Option<Vec<&str>> = inner
+        .components()
+        .skip(depth)
+        .map(|component| component.as_os_str().to_str())
+        .collect();
     Some(parts?.join("/"))
 }
 
@@ -59,7 +74,11 @@ pub(crate) fn absolute(library_folder: &Path, relative: &str) -> PathBuf {
 }
 
 pub(crate) fn join(relative_dir: &str, name: &str) -> String {
-    if relative_dir.is_empty() { name.to_string() } else { format!("{relative_dir}/{name}") }
+    if relative_dir.is_empty() {
+        name.to_string()
+    } else {
+        format!("{relative_dir}/{name}")
+    }
 }
 
 /// The folder a relative path is in; `None` for the library folder itself.
@@ -74,9 +93,10 @@ pub(crate) fn parent(relative: &str) -> Option<&str> {
 pub(crate) fn name<'a>(relative: &'a str, library_folder: &'a Path) -> &'a str {
     match relative.rsplit_once('/') {
         Some((_, name)) => name,
-        None if relative.is_empty() => {
-            library_folder.file_name().and_then(|name| name.to_str()).unwrap_or_else(|| library_folder.to_str().unwrap_or(""))
-        }
+        None if relative.is_empty() => library_folder
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_else(|| library_folder.to_str().unwrap_or("")),
         None => relative,
     }
 }
@@ -94,7 +114,12 @@ pub(crate) fn below(relative: &str) -> (String, String) {
 pub(crate) fn all(connection: &Connection) -> Result<Vec<LibraryFolder>> {
     let mut statement = connection.prepare_cached("select id, path from library_folder order by path")?;
     let folders = statement
-        .query_map([], |row| Ok(LibraryFolder { id: row.get(0)?, path: PathBuf::from(row.get::<_, String>(1)?) }))?
+        .query_map([], |row| {
+            Ok(LibraryFolder {
+                id: row.get(0)?,
+                path: PathBuf::from(row.get::<_, String>(1)?),
+            })
+        })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(folders)
 }
@@ -102,7 +127,10 @@ pub(crate) fn all(connection: &Connection) -> Result<Vec<LibraryFolder>> {
 pub(crate) fn get(connection: &Connection, id: i64) -> Result<LibraryFolder> {
     connection
         .query_row("select id, path from library_folder where id = ?1", [id], |row| {
-            Ok(LibraryFolder { id: row.get(0)?, path: PathBuf::from(row.get::<_, String>(1)?) })
+            Ok(LibraryFolder {
+                id: row.get(0)?,
+                path: PathBuf::from(row.get::<_, String>(1)?),
+            })
         })
         .optional()?
         .ok_or_else(|| Error::NotFound(format!("library folder {id}")))
@@ -127,12 +155,19 @@ pub(crate) fn add(connection: &mut Connection, paths: &[PathBuf], now_ms: i64) -
             return Err(Error::NotFound(format!("folder {}", path.display())));
         }
         if path.to_str().is_none() {
-            return Err(Error::Invalid(format!("folder {}: its name is not valid Unicode", path.display())));
+            return Err(Error::Invalid(format!(
+                "folder {}: its name is not valid Unicode",
+                path.display()
+            )));
         }
         wanted.push(path);
     }
     let candidates = wanted.clone();
-    wanted.retain(|path| !candidates.iter().any(|other| key(other) != key(path) && contains(other, path)));
+    wanted.retain(|path| {
+        !candidates
+            .iter()
+            .any(|other| key(other) != key(path) && contains(other, path))
+    });
     wanted.sort_by_key(|path| key(path));
     wanted.dedup_by_key(|path| key(path));
 
@@ -144,7 +179,10 @@ pub(crate) fn add(connection: &mut Connection, paths: &[PathBuf], now_ms: i64) -
             continue;
         }
         let text = path.to_str().unwrap_or_default();
-        transaction.execute("insert into library_folder (path, added_at) values (?1, ?2)", params![text, now_ms])?;
+        transaction.execute(
+            "insert into library_folder (path, added_at) values (?1, ?2)",
+            params![text, now_ms],
+        )?;
         let id = transaction.last_insert_rowid();
         for inner in existing.iter().filter(|folder| contains(&path, &folder.path)) {
             let Some(prefix) = relative(&path, &inner.path) else {
@@ -177,7 +215,9 @@ pub(crate) fn remove(connection: &mut Connection, id: i64) -> Result<Vec<i64>> {
     get(&transaction, id)?;
     let item_ids: Vec<i64> = {
         let mut statement = transaction.prepare("select id from item where library_folder_id = ?1")?;
-        statement.query_map([id], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?
+        statement
+            .query_map([id], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?
     };
     transaction.execute("delete from item where library_folder_id = ?1", [id])?;
     transaction.execute("delete from folder where library_folder_id = ?1", [id])?;
@@ -218,7 +258,14 @@ pub(crate) fn infos(connection: &Connection, scanning: &[i64]) -> Result<Vec<Lib
             } else {
                 (FolderState::UpToDate, None)
             };
-            Ok(LibraryFolderInfo { id, path: row.get(1)?, item_count, folder_count, state, progress })
+            Ok(LibraryFolderInfo {
+                id,
+                path: row.get(1)?,
+                item_count,
+                folder_count,
+                state,
+                progress,
+            })
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(infos)
@@ -231,7 +278,10 @@ mod tests {
     #[test]
     fn writes_paths_relative_to_their_library_folder() {
         let root = normalize(Path::new("/photos")).unwrap();
-        assert_eq!(relative(&root, &root.join("2026").join("Alps")).as_deref(), Some("2026/Alps"));
+        assert_eq!(
+            relative(&root, &root.join("2026").join("Alps")).as_deref(),
+            Some("2026/Alps")
+        );
         assert_eq!(relative(&root, &root).as_deref(), Some(""));
         assert_eq!(relative(&root, Path::new("/photos2/x")), None);
         assert_eq!(absolute(&root, "2026/Alps"), root.join("2026").join("Alps"));

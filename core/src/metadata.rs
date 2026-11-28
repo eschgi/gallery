@@ -61,7 +61,11 @@ pub(crate) fn read(path: &Path, kind: ItemKind) -> io::Result<Metadata> {
             metadata.found.movie_header = video.movie_header_time;
             metadata.location = video.location;
             if video.make.is_some() || video.model.is_some() {
-                metadata.camera = Some(CameraInfo { make: video.make, model: video.model, ..CameraInfo::default() });
+                metadata.camera = Some(CameraInfo {
+                    make: video.make,
+                    model: video.model,
+                    ..CameraInfo::default()
+                });
             }
         }
     } else if matches!(format.as_str(), "WebM" | "MKV") {
@@ -102,8 +106,11 @@ fn read_image(file: &mut File, head: &[u8], metadata: &mut Metadata) -> io::Resu
         .filter(|value| (1..=8).contains(value))
         .unwrap_or(1);
     let exif_size = |main: bool| {
-        let (width_tag, height_tag) =
-            if main { (ExifTag::ImageWidth, ExifTag::ImageHeight) } else { (ExifTag::ExifImageWidth, ExifTag::ExifImageHeight) };
+        let (width_tag, height_tag) = if main {
+            (ExifTag::ImageWidth, ExifTag::ImageHeight)
+        } else {
+            (ExifTag::ExifImageWidth, ExifTag::ExifImageHeight)
+        };
         let exif = exif.as_ref()?;
         let width = u32::try_from(exif.get(width_tag)?.try_as_integer()?).ok()?;
         let height = u32::try_from(exif.get(height_tag)?.try_as_integer()?).ok()?;
@@ -137,17 +144,32 @@ fn read_image(file: &mut File, head: &[u8], metadata: &mut Metadata) -> io::Resu
     let Some(exif) = exif else {
         return Ok(());
     };
-    metadata.found.exif_original =
-        exif_date(&exif, ExifTag::DateTimeOriginal, ExifTag::OffsetTimeOriginal, ExifTag::SubSecTimeOriginal);
-    metadata.found.exif_digitized =
-        exif_date(&exif, ExifTag::CreateDate, ExifTag::OffsetTimeDigitized, ExifTag::SubSecTimeDigitized);
+    metadata.found.exif_original = exif_date(
+        &exif,
+        ExifTag::DateTimeOriginal,
+        ExifTag::OffsetTimeOriginal,
+        ExifTag::SubSecTimeOriginal,
+    );
+    metadata.found.exif_digitized = exif_date(
+        &exif,
+        ExifTag::CreateDate,
+        ExifTag::OffsetTimeDigitized,
+        ExifTag::SubSecTimeDigitized,
+    );
     let camera = CameraInfo {
         make: text(&exif, ExifTag::Make),
         model: text(&exif, ExifTag::Model),
         lens: text(&exif, ExifTag::LensModel),
-        f_number: exif.get(ExifTag::FNumber).and_then(EntryValue::try_as_float).map(round_2).filter(|f| *f > 0.0),
+        f_number: exif
+            .get(ExifTag::FNumber)
+            .and_then(EntryValue::try_as_float)
+            .map(round_2)
+            .filter(|f| *f > 0.0),
         exposure_time: exif.get(ExifTag::ExposureTime).and_then(exposure_time),
-        iso: exif.get(ExifTag::ISOSpeedRatings).and_then(first_integer).and_then(|iso| u32::try_from(iso).ok()),
+        iso: exif
+            .get(ExifTag::ISOSpeedRatings)
+            .and_then(first_integer)
+            .and_then(|iso| u32::try_from(iso).ok()),
         focal_length_mm: exif
             .get(ExifTag::FocalLength)
             .and_then(EntryValue::try_as_float)
@@ -165,7 +187,11 @@ fn read_image(file: &mut File, head: &[u8], metadata: &mut Metadata) -> io::Resu
             && latitude.abs() <= 90.0
             && longitude.abs() <= 180.0
             && (latitude != 0.0 || longitude != 0.0);
-        valid.then(|| Location { latitude, longitude, altitude_m: gps.altitude_meters().filter(|m| m.is_finite()) })
+        valid.then(|| Location {
+            latitude,
+            longitude,
+            altitude_m: gps.altitude_meters().filter(|m| m.is_finite()),
+        })
     });
     Ok(())
 }
@@ -198,15 +224,28 @@ fn exif_date(exif: &Exif, date_tag: ExifTag, offset_tag: ExifTag, sub_seconds_ta
 }
 
 fn text(exif: &Exif, tag: ExifTag) -> Option<String> {
-    let text = exif.get(tag)?.as_str()?.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+    let text = exif
+        .get(tag)?
+        .as_str()?
+        .trim_matches(|c: char| c == '\0' || c.is_whitespace());
     (!text.is_empty()).then(|| text.to_string())
 }
 
 fn first_integer(value: &EntryValue) -> Option<i64> {
     value
         .try_as_integer()
-        .or_else(|| value.as_u16_slice().and_then(|values| values.first()).map(|value| i64::from(*value)))
-        .or_else(|| value.as_u32_slice().and_then(|values| values.first()).map(|value| i64::from(*value)))
+        .or_else(|| {
+            value
+                .as_u16_slice()
+                .and_then(|values| values.first())
+                .map(|value| i64::from(*value))
+        })
+        .or_else(|| {
+            value
+                .as_u32_slice()
+                .and_then(|values| values.first())
+                .map(|value| i64::from(*value))
+        })
         .filter(|value| *value > 0)
 }
 
@@ -298,10 +337,22 @@ fn jpeg_size(file: &mut File) -> io::Result<Option<(u32, u32)>> {
 
 /// The size of a PNG, GIF, BMP or WebP from its first bytes.
 fn header_size(head: &[u8], format: &str) -> Option<(u32, u32)> {
-    let u16_le = |offset: usize| head.get(offset..offset + 2).map(|b| u32::from(u16::from_le_bytes([b[0], b[1]])));
-    let u24_le = |offset: usize| head.get(offset..offset + 3).map(|b| u32::from_le_bytes([b[0], b[1], b[2], 0]));
-    let u32_be = |offset: usize| head.get(offset..offset + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-    let i32_le = |offset: usize| head.get(offset..offset + 4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let u16_le = |offset: usize| {
+        head.get(offset..offset + 2)
+            .map(|b| u32::from(u16::from_le_bytes([b[0], b[1]])))
+    };
+    let u24_le = |offset: usize| {
+        head.get(offset..offset + 3)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], 0]))
+    };
+    let u32_be = |offset: usize| {
+        head.get(offset..offset + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let i32_le = |offset: usize| {
+        head.get(offset..offset + 4)
+            .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
     match format {
         "PNG" => Some((u32_be(16)?, u32_be(20)?)),
         "GIF" => Some((u16_le(6)?, u16_le(8)?)),
@@ -326,7 +377,8 @@ mod tests {
 
     #[test]
     fn writes_exposure_times_as_photographers_do() {
-        let exposure = |numerator, denominator| exposure_time(&EntryValue::URational(URational::new(numerator, denominator)));
+        let exposure =
+            |numerator, denominator| exposure_time(&EntryValue::URational(URational::new(numerator, denominator)));
         assert_eq!(exposure(1, 250).as_deref(), Some("1/250"));
         assert_eq!(exposure(10, 2500).as_deref(), Some("1/250"));
         assert_eq!(exposure(1, 3).as_deref(), Some("1/3"));

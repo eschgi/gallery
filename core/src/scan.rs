@@ -33,7 +33,11 @@ pub(crate) struct Scope {
 
 impl Scope {
     pub(crate) fn whole(library_folder_id: i64) -> Scope {
-        Scope { library_folder_id, relative_dir: String::new(), recursive: true }
+        Scope {
+            library_folder_id,
+            relative_dir: String::new(),
+            recursive: true,
+        }
     }
 }
 
@@ -81,7 +85,13 @@ pub(crate) fn scan(
 ) -> Result<Outcome> {
     let mut outcome = Outcome::default();
     let mut scopes: Vec<&Scope> = scopes.iter().collect();
-    scopes.sort_by_key(|scope| (scope.library_folder_id, scope.relative_dir.matches('/').count(), !scope.recursive));
+    scopes.sort_by_key(|scope| {
+        (
+            scope.library_folder_id,
+            scope.relative_dir.matches('/').count(),
+            !scope.recursive,
+        )
+    });
 
     // Listing, without holding the database.
     let mut library_folders: HashMap<i64, Option<LibraryFolder>> = HashMap::new();
@@ -132,10 +142,18 @@ pub(crate) fn scan(
                             stack.push(child);
                         }
                     }
-                    listed.push(Listed { library_folder_id: library_folder.id, relative, content: Some(listing) });
+                    listed.push(Listed {
+                        library_folder_id: library_folder.id,
+                        relative,
+                        content: Some(listing),
+                    });
                 }
                 Err(error) if error.kind() == io::ErrorKind::NotFound && !relative.is_empty() => {
-                    listed.push(Listed { library_folder_id: library_folder.id, relative, content: None });
+                    listed.push(Listed {
+                        library_folder_id: library_folder.id,
+                        relative,
+                        content: None,
+                    });
                 }
                 Err(error) => {
                     log::warn!("could not list {}: {error}", path.display());
@@ -202,9 +220,11 @@ fn apply(
                     continue;
                 };
                 let on_disk: HashSet<&str> = listing.folders.iter().map(String::as_str).collect();
-                let mut statement = transaction.prepare_cached("select relative_path, name from folder where parent_id = ?1")?;
-                let children: Vec<(String, String)> =
-                    statement.query_map([folder_id], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+                let mut statement =
+                    transaction.prepare_cached("select relative_path, name from folder where parent_id = ?1")?;
+                let children: Vec<(String, String)> = statement
+                    .query_map([folder_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .collect::<rusqlite::Result<_>>()?;
                 for (relative, name) in children {
                     if !on_disk.contains(name.as_str()) {
                         gone.push((entry.library_folder_id, relative));
@@ -214,9 +234,11 @@ fn apply(
         }
     }
     for (library_folder_id, scope) in whole {
-        let mut statement = transaction.prepare_cached("select relative_path from folder where library_folder_id = ?1")?;
-        let known: Vec<String> =
-            statement.query_map([library_folder_id], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let mut statement =
+            transaction.prepare_cached("select relative_path from folder where library_folder_id = ?1")?;
+        let known: Vec<String> = statement
+            .query_map([library_folder_id], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
         for relative in known {
             if is_below_or_at(&relative, scope) && !present.contains(&(*library_folder_id, relative.as_str())) {
                 gone.push((*library_folder_id, relative));
@@ -224,9 +246,12 @@ fn apply(
         }
     }
     gone.retain(|(library_folder_id, relative)| {
-        let listed_inside = present.iter().any(|(id, listed)| id == library_folder_id && is_below_or_at(listed, relative));
-        let below_unreadable =
-            unreadable.iter().any(|(id, folder)| id == library_folder_id && is_below_or_at(relative, folder));
+        let listed_inside = present
+            .iter()
+            .any(|(id, listed)| id == library_folder_id && is_below_or_at(listed, relative));
+        let below_unreadable = unreadable
+            .iter()
+            .any(|(id, folder)| id == library_folder_id && is_below_or_at(relative, folder));
         !listed_inside && !below_unreadable
     });
     gone.sort();
@@ -234,7 +259,10 @@ fn apply(
     // Keep the outermost of nested gone folders.
     let mut outermost: Vec<(i64, String)> = Vec::new();
     for (library_folder_id, relative) in gone {
-        if !outermost.iter().any(|(id, outer)| *id == library_folder_id && is_below_or_at(&relative, outer)) {
+        if !outermost
+            .iter()
+            .any(|(id, outer)| *id == library_folder_id && is_below_or_at(&relative, outer))
+        {
             outermost.push((library_folder_id, relative));
         }
     }
@@ -254,22 +282,32 @@ fn apply(
         let Some(root) = roots.get(&entry.library_folder_id) else {
             continue;
         };
-        let folder_id = ensure_folder(transaction, entry.library_folder_id, root, &entry.relative, &mut folder_ids, outcome)?;
+        let folder_id = ensure_folder(
+            transaction,
+            entry.library_folder_id,
+            root,
+            &entry.relative,
+            &mut folder_ids,
+            outcome,
+        )?;
         let mut statement = transaction
             .prepare_cached("select id, file_name, size_bytes, modified_at, offline from item where folder_id = ?1")?;
         let mut known: HashMap<String, (i64, u64, i64, bool)> = statement
-            .query_map([folder_id], |row| Ok((row.get(1)?, (row.get(0)?, row.get(2)?, row.get(3)?, row.get(4)?))))?
+            .query_map([folder_id], |row| {
+                Ok((row.get(1)?, (row.get(0)?, row.get(2)?, row.get(3)?, row.get(4)?)))
+            })?
             .collect::<rusqlite::Result<_>>()?;
         for file in listing.files {
             match known.remove(&file.name) {
                 Some((id, size, modified_ms, offline)) => {
                     if size != file.size || modified_ms != file.modified_ms {
-                        transaction.prepare_cached(
-                            "update item set size_bytes = ?2, modified_at = ?3, offline = ?4, stamp = stamp + 1,
+                        transaction
+                            .prepare_cached(
+                                "update item set size_bytes = ?2, modified_at = ?3, offline = ?4, stamp = stamp + 1,
                                  pending_read = 1, thumbnail_state = 0
                              where id = ?1",
-                        )?
-                        .execute(params![id, file.size, file.modified_ms, file.offline])?;
+                            )?
+                            .execute(params![id, file.size, file.modified_ms, file.offline])?;
                         outcome.items_changed = true;
                     } else if offline != file.offline {
                         transaction
@@ -287,14 +325,23 @@ fn apply(
             }
         }
         for (file_name, (id, size, modified_ms, _)) in known {
-            vanished.push(Vanished { id, file_name, size, modified_ms, moved: false });
+            vanished.push(Vanished {
+                id,
+                file_name,
+                size,
+                modified_ms,
+                moved: false,
+            });
         }
     }
 
     // A new file with the size and modified time of one that vanished is that one, moved.
     let mut by_size_and_time: HashMap<(u64, i64), Vec<usize>> = HashMap::new();
     for (index, item) in vanished.iter().enumerate() {
-        by_size_and_time.entry((item.size, item.modified_ms)).or_default().push(index);
+        by_size_and_time
+            .entry((item.size, item.modified_ms))
+            .or_default()
+            .push(index);
     }
     for new in new_files {
         let relative_path = folders::join(&new.relative_dir, &new.file.name);
@@ -333,7 +380,9 @@ fn apply(
     }
 
     for item in vanished.iter().filter(|item| !item.moved) {
-        transaction.prepare_cached("delete from item where id = ?1")?.execute([item.id])?;
+        transaction
+            .prepare_cached("delete from item where id = ?1")?
+            .execute([item.id])?;
         outcome.removed_items.push(item.id);
         outcome.items_changed = true;
     }
@@ -371,32 +420,42 @@ fn ensure_folder(
         return Ok(*id);
     }
     let parent_id = match folders::parent(relative) {
-        Some(parent) => Some(ensure_folder(transaction, library_folder_id, root, parent, cache, outcome)?),
+        Some(parent) => Some(ensure_folder(
+            transaction,
+            library_folder_id,
+            root,
+            parent,
+            cache,
+            outcome,
+        )?),
         None => None,
     };
     let existing: Option<(i64, Option<i64>)> = transaction
         .prepare_cached("select id, parent_id from folder where library_folder_id = ?1 and relative_path = ?2")?
-        .query_row(params![library_folder_id, relative], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_row(params![library_folder_id, relative], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
         .optional()?;
-    let id = match existing {
-        Some((id, current_parent)) => {
-            if current_parent != parent_id {
-                transaction
-                    .prepare_cached("update folder set parent_id = ?2 where id = ?1")?
-                    .execute(params![id, parent_id])?;
+    let id =
+        match existing {
+            Some((id, current_parent)) => {
+                if current_parent != parent_id {
+                    transaction
+                        .prepare_cached("update folder set parent_id = ?2 where id = ?1")?
+                        .execute(params![id, parent_id])?;
+                }
+                id
             }
-            id
-        }
-        None => {
-            transaction
+            None => {
+                transaction
                 .prepare_cached(
                     "insert into folder (library_folder_id, parent_id, relative_path, name) values (?1, ?2, ?3, ?4)",
                 )?
                 .execute(params![library_folder_id, parent_id, relative, folders::name(relative, root)])?;
-            outcome.folders_changed = true;
-            transaction.last_insert_rowid()
-        }
-    };
+                outcome.folders_changed = true;
+                transaction.last_insert_rowid()
+            }
+        };
     cache.insert((library_folder_id, relative.to_string()), id);
     Ok(id)
 }
@@ -414,7 +473,13 @@ fn collect_below(
          where library_folder_id = ?1 and relative_path >= ?2 and relative_path < ?3",
     )?;
     let items = statement.query_map(params![library_folder_id, from, to], |row| {
-        Ok(Vanished { id: row.get(0)?, file_name: row.get(1)?, size: row.get(2)?, modified_ms: row.get(3)?, moved: false })
+        Ok(Vanished {
+            id: row.get(0)?,
+            file_name: row.get(1)?,
+            size: row.get(2)?,
+            modified_ms: row.get(3)?,
+            moved: false,
+        })
     })?;
     for item in items {
         vanished.push(item?);

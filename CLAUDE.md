@@ -2,11 +2,13 @@
 
 Gallery is a simple viewer for the photos and videos in its user's own folders, for Windows first and macOS and Linux
 later, in English, German and Italian: a timeline grouped by day where one click selects a whole day, albums, and a
-viewer with each item's details. It reads the files where they are and changes none of them. It is a Tauri 2 app: a Rust core (scanning, metadata, SQLite,
-thumbnails) under a React UI in the system's WebView, installed from a ZIP with a PowerShell script.
+viewer with each item's details. It reads the files where they are and changes none of them. It is a Tauri 2 app: a
+Rust core (scanning, metadata, SQLite, thumbnails) under a React UI in the system's WebView, installed from a ZIP with
+a PowerShell script.
 
-**Status: design.** The stack and the architecture are decided in `docs/architecture.md`, the screens in `docs/ui.md`,
-the installation in `docs/installation.md`. There is no code yet; the layout below is where it goes.
+**Status: 0.1, the first version.** The architecture is `docs/architecture.md`, the screens `docs/ui.md`, the
+installation `docs/installation.md`. Windows is the platform it ships for; on macOS and Linux it builds and runs, but
+without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
 
 ## Vocabulary
 - An **item** is a photo or a video (`Item`, `ItemKind::Photo`, `ItemKind::Video`): never *asset*, *media* or *picture*
@@ -53,8 +55,9 @@ the installation in `docs/installation.md`. There is no code yet; the layout bel
   plurals go through `Intl`, never by hand; the core returns codes and ISO values, never sentences.
 - **PowerShell** scripts run in Windows PowerShell 5.1 and PowerShell 7, are ASCII or UTF-8 with a BOM, and end lines
   with CRLF (`.gitattributes`).
-- **Rust**: `cargo fmt` (`rustfmt.toml`: `max_width = 120`) and `cargo clippy` clean. **TypeScript**: strict, ESLint
-  clean. Tests sit beside the code they test.
+- **Rust**: `cargo fmt` (`rustfmt.toml`: `max_width = 120`) and `cargo clippy -- -D warnings` clean, for Windows too.
+  **TypeScript** 7: strict, and oxlint clean (`ui/.oxlintrc.json`), as typescript-eslint does not run on TypeScript 7.
+  Tests sit beside the code they test.
 - Definition of done: what was touched builds, its tests pass, and no unrelated file is modified.
 
 ## Build and test

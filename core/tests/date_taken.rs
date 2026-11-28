@@ -40,9 +40,16 @@ fn each_rule_from_a_real_file() {
         &alps.join("IMG_1235.jpg"),
         320,
         240,
-        Some(&Exif { create_date: Some("2024:05:21 15:00:00"), ..Exif::default() }),
+        Some(&Exif {
+            create_date: Some("2024:05:21 15:00:00"),
+            ..Exif::default()
+        }),
     );
-    write_png(&photos.join("Screens").join("Screenshot_2024-05-22-09-15-00.png"), 200, 100);
+    write_png(
+        &photos.join("Screens").join("Screenshot_2024-05-22-09-15-00.png"),
+        200,
+        100,
+    );
     let holiday = photos.join("Screens").join("holiday.png");
     write_png(&holiday, 200, 100);
     let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
@@ -92,7 +99,7 @@ fn each_rule_from_a_real_file() {
     write_heic(&photos.join("iPhone").join("IMG_5000.HEIC"), 4032, 3024, 3);
 
     test.library.start();
-    test.library.add_library_folders(&[photos.clone()]).unwrap();
+    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
     test.wait_until_idle();
     let library = &test.library;
 
@@ -126,7 +133,9 @@ fn each_rule_from_a_real_file() {
     assert_eq!(digitized.taken_offset_minutes, None);
     assert_eq!(digitized.camera, None);
 
-    let screenshot = library.item_details(id_of(library, "Screenshot_2024-05-22-09-15-00.png")).unwrap();
+    let screenshot = library
+        .item_details(id_of(library, "Screenshot_2024-05-22-09-15-00.png"))
+        .unwrap();
     assert_eq!(screenshot.taken_source, TakenSource::FileName);
     assert_eq!(screenshot.taken_local, "2024-05-22T09:15:00");
     assert_eq!((screenshot.width, screenshot.height), (Some(200), Some(100)));
@@ -146,15 +155,23 @@ fn each_rule_from_a_real_file() {
     assert!(quicktime.viewable);
     assert_eq!(quicktime.duration_ms, Some(12_500));
     assert_eq!((quicktime.width, quicktime.height), (Some(1080), Some(1920)));
-    assert_eq!(quicktime.camera.as_ref().and_then(|camera| camera.model.as_deref()), Some("iPhone 15 Pro"));
+    assert_eq!(
+        quicktime.camera.as_ref().and_then(|camera| camera.model.as_deref()),
+        Some("iPhone 15 Pro")
+    );
     assert!(quicktime.location.is_some());
 
     let movie_header = library.item_details(id_of(library, "clip.mp4")).unwrap();
     assert_eq!(movie_header.taken_source, TakenSource::QuickTimeMovieHeader);
     assert_eq!(movie_header.format, "MP4");
     assert_eq!(movie_header.taken_offset_minutes, None);
-    let expected = chrono::DateTime::from_timestamp(MOVIE_HEADER_UNIX, 0).unwrap().with_timezone(&chrono::Local);
-    assert_eq!(movie_header.taken_local, expected.format("%Y-%m-%dT%H:%M:%S").to_string());
+    let expected = chrono::DateTime::from_timestamp(MOVIE_HEADER_UNIX, 0)
+        .unwrap()
+        .with_timezone(&chrono::Local);
+    assert_eq!(
+        movie_header.taken_local,
+        expected.format("%Y-%m-%dT%H:%M:%S").to_string()
+    );
 
     let no_movie_time = library.item_details(id_of(library, "VID_20240525_101010.mp4")).unwrap();
     assert_eq!(no_movie_time.taken_source, TakenSource::FileName);
@@ -162,7 +179,11 @@ fn each_rule_from_a_real_file() {
 
     let whatsapp = library.item_details(id_of(library, "IMG-20240526-WA0001.jpg")).unwrap();
     assert_eq!(whatsapp.taken_source, TakenSource::FileName);
-    assert!(whatsapp.taken_local.starts_with("2024-05-26T"), "{}", whatsapp.taken_local);
+    assert!(
+        whatsapp.taken_local.starts_with("2024-05-26T"),
+        "{}",
+        whatsapp.taken_local
+    );
 
     let heic = library.item_details(id_of(library, "IMG_5000.HEIC")).unwrap();
     assert_eq!(heic.format, "HEIC");

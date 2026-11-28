@@ -52,7 +52,10 @@ impl Watcher {
             NoCache,
         )
         .map_err(|error| Error::Other(format!("cannot watch folders: {error}")))?;
-        Ok(Watcher { debouncer, watched: Vec::new() })
+        Ok(Watcher {
+            debouncer,
+            watched: Vec::new(),
+        })
     }
 
     /// Watches these folders and no others.

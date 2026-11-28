@@ -75,17 +75,29 @@ pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result
             _ => taken_local_ms,
         };
         let aspect = aspect.unwrap_or(if kind == 1 { VIDEO_ASPECT } else { PHOTO_ASPECT });
-        let entry: TimelineEntry =
-            (id, aspect, kind, if kind == 1 { duration_ms.unwrap_or(0) } else { 0 }, time::minute_of_day(wall_clock_ms), stamp);
+        let entry: TimelineEntry = (
+            id,
+            aspect,
+            kind,
+            if kind == 1 { duration_ms.unwrap_or(0) } else { 0 },
+            time::minute_of_day(wall_clock_ms),
+            stamp,
+        );
         total += 1;
         if grouped {
             let day = time::day_number(wall_clock_ms);
             if current_day != Some(day) {
                 current_day = Some(day);
-                groups.push(TimelineGroup { day: Some(time::day_text(day)), items: Vec::new() });
+                groups.push(TimelineGroup {
+                    day: Some(time::day_text(day)),
+                    items: Vec::new(),
+                });
             }
         } else if groups.is_empty() {
-            groups.push(TimelineGroup { day: None, items: Vec::new() });
+            groups.push(TimelineGroup {
+                day: None,
+                items: Vec::new(),
+            });
         }
         if let Some(group) = groups.last_mut() {
             group.items.push(entry);

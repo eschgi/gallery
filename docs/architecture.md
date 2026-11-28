@@ -5,7 +5,7 @@ with each item's details. It reads the files where they are and changes none of 
 for (copy to a folder, move to the Recycle Bin) touches the disk. It runs on Windows first; macOS and Linux follow from
 the same code.
 
-This page records the decisions made before the first line of code. The screens are in [`ui.md`](ui.md), installing in
+This page records the decisions and how the code carries them out. The screens are in [`ui.md`](ui.md), installing in
 [`installation.md`](installation.md).
 
 ## The stack
@@ -16,8 +16,8 @@ This page records the decisions made before the first line of code. The screens 
 | Core | Rust | Scanning, metadata, the database and thumbnails, fast and in parallel, with no runtime to install. A crate of its own, tested without a WebView. |
 | UI | React 19, TypeScript, Vite | The shortest way to a modern, themeable timeline that scrolls smoothly through 100,000 items. |
 | Database | SQLite through `rusqlite` (bundled) | One file, no server, fast queries by day; WAL mode, so the UI reads while the indexer writes. |
-| Metadata | `nom-exif` | EXIF from JPEG, HEIC/HEIF, TIFF and TIFF-based RAW files, and the QuickTime/MP4 metadata of videos with their creation date and zone, in one pure-Rust crate. |
-| Thumbnails | `image` and `fast_image_resize`; the Windows Shell for the rest | Common formats decoded in Rust; HEIC, RAW and videos by the codecs Windows has, so none are shipped. |
+| Metadata | `nom-exif`, and a reader of MP4 and MOV boxes of the core's own | EXIF from JPEG, HEIC/HEIF, TIFF and TIFF-based RAW files, and the size and length of WebM and MKV videos, through `nom-exif`; MP4 and MOV through `core/src/bmff.rs`, which tells Apple's creation date with its zone from the `mvhd` time, reads the rotation and the newer header versions, and reads only the header boxes. |
+| Thumbnails | `image`, with `jpeg-decoder`'s reduced-scale decoding; the Windows Shell for the rest | Common formats decoded in Rust; HEIC, RAW and videos by the codecs Windows has, so none are shipped. |
 | Watching | `notify` | New, changed and deleted files show up by themselves. |
 | Deleting | `trash` | Delete means the Recycle Bin, never gone. |
 | Languages | Typed dictionaries and the WebView's `Intl` | English, German and Italian without a library: TypeScript holds the three to the same keys, and `Intl` writes dates, numbers and plurals as each language and region does. |
@@ -54,14 +54,19 @@ sessions).
 - **Library folders** are the folders the user chose, with all their subfolders at any depth.
 - **Scanning** walks each library folder and every folder below it, at start and on request, takes the files with a
   photo or video extension and compares each one's path, size and modified time with the database: a new file is read,
-  a changed one read again, a missing one removed (with its album entries). Windows' own folders (`$RECYCLE.BIN`,
-  `System Volume Information`) and those whose name starts with a dot are skipped, and links and junctions are not
-  followed, so that no folder is read twice and no loop is walked.
+  a changed one read again, a missing one removed (with its album entries). A file that turns up elsewhere with the
+  same size and modified time keeps its row, so that a renamed or moved file or folder stays in its albums. Windows'
+  own folders (`$RECYCLE.BIN`, `System Volume Information`), a NAS's (`@eaDir`, `#recycle`, `#snapshot`), folders and
+  files whose name starts with a dot and empty files are skipped, and links and junctions are not followed, so that no
+  folder is read twice and no loop is walked.
+- **A library folder that is not there** (a disconnected drive) keeps its items as they were and is looked for again
+  every minute.
 - **Watching** (`notify`, `ReadDirectoryChangesW` on Windows) runs the same comparison on what changed, after a short
   pause so that a folder being copied is read once.
 - **OneDrive**: a file kept only online (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) is listed by its name and dates but not
   read, as reading it would download it. It is read once it is on the PC.
-- **Reading** takes the metadata first, a few kilobytes of the file; the thumbnail is made later, in a queue.
+- **Reading** takes the metadata first, a few kilobytes of the file, the newest files first; the thumbnail is made
+  later, in a queue.
 
 ### The date taken
 
@@ -69,11 +74,15 @@ The first rule that gives a date wins, and its source is stored with it and show
 
 1. EXIF `DateTimeOriginal`, with `OffsetTimeOriginal` and `SubSecTimeOriginal` where present.
 2. EXIF `DateTimeDigitized`.
-3. A video's QuickTime `com.apple.quicktime.creationdate`, which carries its zone; else the `mvhd` creation time, which
-   is UTC by the standard (some cameras write local time there).
+3. An MP4 or MOV video's QuickTime `com.apple.quicktime.creationdate`, which carries its zone; else the `mvhd`
+   creation time, which is UTC by the standard (some cameras write local time there). WebM and MKV carry only the
+   file's creation, which is not when the video was taken: they go on to the next rules.
 4. A date in the file name: `IMG_20240521_143012`, `PXL_20240521_143012345`, `VID_20240521_143012`,
-   `Screenshot_2024-05-21-14-30-12`, `IMG-20240521-WA0001` (WhatsApp, the day alone), `2024-05-21 14.30.12`.
+   `Screenshot_2024-05-21-14-30-12`, `IMG-20240521-WA0001` (WhatsApp: the day, with the modified time's time of day where
+   that falls on the same day, else midnight), `2024-05-21 14.30.12`.
 5. The file's modified time.
+
+The rules live in `core/src/taken.rs` alone, tested with files written byte by byte and in several time zones.
 
 Each item keeps `taken_local` (the wall-clock time where it was taken), `taken_offset_minutes` where known, `taken_utc`,
 `taken_source` and `taken_day`. **A day is the calendar day of the wall clock where the item was taken**, as the camera
@@ -82,47 +91,55 @@ showed it: an evening photo taken in New York stays on its day when the library 
 ### Albums
 
 - **Albums of one's own** (`album`) list the items the user put there; the files stay where they are.
-- **Albums from folders** are found by the scan: every folder below a library folder, at any depth, that holds at least
-  one photo or video directly in it is an album, named after the folder (`2026-11 Alps weekend`) and shown under its
+- **Albums from folders** are found by the scan: every folder of a library folder at any depth, the library folder
+  itself included, that holds at least one photo or video directly in it is an album, named after the folder (`2026-11 Alps weekend`) and shown under its
   parent folder (`D:\Photos\2026`); a folder that holds only other folders is none. Such an album follows its folder:
   files added there or removed join or leave it, and a renamed or moved folder is an album under its new name. Items get
   into it only by being copied into the folder (*Copy to…*), so *Add to album* offers the albums of one's own alone.
   Settings switches them off as a whole, and each one can be hidden.
 - **Search** finds albums by their name, their folder's path and their months and years as the language shown writes
-  them: a substring, whatever its case and accents (*uber* finds *Über*), those matched by name first. SQLite's `LIKE` answers at once over some thousand albums; FTS5 is there should the
-  file names of items become searchable too.
+  them: a substring, whatever its case and accents (*uber* finds *Über*), those matched by name first. The UI searches
+  the list `albums` gives, at once over some thousand albums; SQLite's FTS5 is there should the file names of items
+  become searchable too.
 
 ### The database
 
-`library.sqlite`, in WAL mode. The first tables:
+`library.sqlite`, in WAL mode (`core/src/db/library/`):
 
 | Table | Holds |
 | --- | --- |
-| `library_folder` | `id`, `path`, `added_at`, `watching` |
-| `folder` | `id`, `library_folder_id`, `relative_path`, `name`, `hidden_as_album`: every folder the scan found below a library folder |
-| `item` | `id`, `library_folder_id`, `folder_id`, `relative_path`, `file_name`, `kind`, `mime_type`, `size_bytes`, `modified_at`, `added_at`, `width`, `height`, `orientation`, `duration_ms`, `taken_local`, `taken_offset_minutes`, `taken_utc`, `taken_day`, `taken_source`, `camera_make`, `camera_model`, `lens`, `f_number`, `exposure_time`, `iso`, `focal_length_mm`, `latitude`, `longitude`, `altitude_m`, `thumbnail_state`, `read_error` |
+| `library_folder` | `id`, `path`, `added_at`, `watching`, `missing` (a disconnected drive) |
+| `folder` | `id`, `library_folder_id`, `parent_id`, `relative_path`, `name`, `hidden_as_album`: every folder the scan found in a library folder, the library folder itself included |
+| `item` | `id`, `library_folder_id`, `folder_id`, `relative_path`, `file_name`, `name_key` (the name as it sorts), `kind`, `format`, `mime_type`, `size_bytes`, `modified_at`, `added_at`, `offline` (OneDrive's online-only), `stamp` (changes with the file), `read_state`, `pending_read`, `read_error`, `width`, `height`, `aspect_milli`, `orientation`, `duration_ms`, `taken_local`, `taken_local_ms`, `taken_offset_minutes`, `taken_utc`, `taken_day`, `taken_source`, `camera_make`, `camera_model`, `lens`, `f_number`, `exposure_time`, `iso`, `focal_length_mm`, `latitude`, `longitude`, `altitude_m`, `thumbnail_state` |
 | `album`, `album_item` | an album's `id`, `name`, `cover_item_id`, `created_at`, `changed_at`; its items with `added_at` |
-| `setting` | `key`, `value` |
+| `setting` | `key`, `value` (JSON) |
 
-Indices serve the timeline (`taken_day` and `taken_local`, descending), each other sort (`modified_at`, `added_at`,
-`file_name`, `size_bytes`) and the scan (`library_folder_id` and `relative_path`, unique). The schema is SQL files in
-`core/`, applied in order at start and counted by `PRAGMA user_version`.
+`taken_local_ms` is the wall clock where the item was taken, in milliseconds as if it were UTC: one index orders the
+timeline and groups it into days without a zone. Indices serve it, each other sort (`modified_at`, `added_at`,
+`name_key`, `size_bytes`), an album from a folder (`folder_id`), the indexer's two queues (what waits to be read, what
+waits for its thumbnail) and the scan (`library_folder_id` and `relative_path`, unique). The schema is SQL files applied
+in order at start and counted by `PRAGMA user_version`. At 100,000 items the timeline takes some 70 ms in a debug
+build, and every sort under 90 ms (`core/tests/performance.rs`).
 
 ## Thumbnails
 
-- **Kept in a database of their own**, `thumbnails.sqlite` (item, size, bytes): one file rather than hundreds of
+- **Kept in a database of their own**, `thumbnails.sqlite` (item, size, stamp, bytes): one file rather than hundreds of
   thousands of small ones, which NTFS and Windows Defender's scanning make slow, and deleting it makes them again.
-- **Two sizes.** *Grid*: the short edge 360 px, JPEG or WebP at about 80 % quality, 20 to 40 KB each, sharp at twice
-  the timeline's size. *Preview*: the long edge 2560 px, only for formats the WebView cannot show itself (HEIC/HEIF,
-  TIFF, RAW); JPEG, PNG, GIF, WebP and AVIF originals are shown as they are.
+- **Two sizes.** *Grid*: the short edge 360 px (a panorama's long edge at most 1440), JPEG at quality 80, PNG where the
+  image is transparent, sharp at twice the timeline's size. *Preview*: the long edge 2560 px, made only when the viewer
+  asks for it, for the formats the WebView cannot show itself (HEIC/HEIF, TIFF, RAW); JPEG, PNG, GIF, WebP, AVIF and BMP
+  originals are shown as they are.
 - **Decoding.** The `image` crate for JPEG, PNG, GIF, WebP, BMP and TIFF, with the EXIF orientation applied; a large
-  JPEG is decoded at a reduced scale where its decoder allows it. On Windows the Shell's `IShellItemImageFactory` for
+  JPEG is decoded at a reduced scale through `jpeg-decoder`. On Windows the Shell's `IShellItemImageFactory` for
   everything else: HEIC and HEIF (with Windows' HEIF and HEVC extensions), RAW (with the Raw Image Extension) and a frame
-  of each video (Media Foundation). Later on macOS QuickLook (`QLThumbnailGenerator`), on Linux ffmpeg or the desktop's
-  thumbnailers: one `Thumbnailer` trait chooses per platform and format.
-- **Order.** What is on screen first (the UI reports the range it shows), then the newest first. Threads: one fewer than
-  the processor's cores, fewer while the user scrolls, paused on battery if the user chose so.
-- **Failures.** A file that cannot be decoded gets a placeholder naming its type and still opens in the default app.
+  of each video (Media Foundation), behind `platform::system_thumbnail`. macOS (QuickLook) and Linux (ffmpeg or the
+  desktop's thumbnailers) take their place there later; until then those formats show a placeholder.
+- **Order.** What the UI asks for first: the app answers the newest request first, and the indexer's own work waits
+  while the UI asks. Then the newest items first, with one fewer thread than the processor has cores, paused on
+  battery if the user chose so. A file kept online only gets none, as reading it would download it.
+- **Failures.** A file that no decoder reads is remembered as such until the thumbnails are deleted; the UI shows a
+  placeholder naming its type, and the file still opens in the default app. A decoder that panics fails that one file
+  (which is why the release profile keeps panics unwinding).
 
 ## The UI and the core
 
@@ -200,8 +217,9 @@ Gallery speaks English, German and Italian.
   `IndexState::Paused`), which the UI puts into words.
 - **What stays as it is**: file and folder names, and with them the names of albums from folders; the names users give
   their albums; camera makes and models; the name *Gallery*.
-- **Sorting by name** follows Windows: case and accents ignored at first and numbers by their value, as Explorer sorts
-  (`CompareStringEx` with `SORT_DIGITSASNUMBERS`).
+- **Sorting by name** comes close to Explorer's: a key stored and indexed with each item (`core/src/names.rs`) ignores
+  case, folds the accents of Latin letters and takes numbers by their value, so that `IMG_9.jpg` comes before
+  `IMG_10.jpg` and *Über* among the *U*s.
 - **Checks.** A test runs every dictionary function with 0, 1, 2 and 1,000 to catch a wrong plural, and the key screens
   are captured in all three languages for review, where German's longer words find a button too narrow.
 

@@ -100,7 +100,11 @@ pub(crate) fn decide(found: &Found, file_name: &str, modified_ms: i64) -> Taken 
             // The day alone: the modified time's time of day when it falls on that day, else the day's start.
             FromName::Day(day) => {
                 let modified = time::local_wall_clock(modified_ms);
-                if modified.date() == day { modified } else { day.and_time(NaiveTime::MIN) }
+                if modified.date() == day {
+                    modified
+                } else {
+                    day.and_time(NaiveTime::MIN)
+                }
             }
         };
         return Taken {
@@ -123,12 +127,21 @@ fn from_exif(date: ExifDate, source: TakenSource) -> Taken {
         Some(offset) => time::wall_clock_ms(date.wall_clock) - i64::from(offset) * 60_000,
         None => time::instant_of_local(date.wall_clock),
     };
-    Taken { wall_clock: date.wall_clock, offset_minutes: date.offset_minutes, utc_ms, source }
+    Taken {
+        wall_clock: date.wall_clock,
+        offset_minutes: date.offset_minutes,
+        utc_ms,
+        source,
+    }
 }
 
 /// An EXIF date from its parts: the date and time (`2024:05:21 14:30:12`, read by `nom-exif`), the offset
 /// (`+02:00`) and the sub-seconds (`123`, the digits after the decimal point). `None` for a date no camera took.
-pub(crate) fn exif_date(wall_clock: NaiveDateTime, offset: Option<&str>, sub_seconds: Option<&str>) -> Option<ExifDate> {
+pub(crate) fn exif_date(
+    wall_clock: NaiveDateTime,
+    offset: Option<&str>,
+    sub_seconds: Option<&str>,
+) -> Option<ExifDate> {
     if !plausible(wall_clock) {
         return None;
     }
@@ -136,7 +149,10 @@ pub(crate) fn exif_date(wall_clock: NaiveDateTime, offset: Option<&str>, sub_sec
         Some(ms) => wall_clock.with_nanosecond(ms * 1_000_000).unwrap_or(wall_clock),
         None => wall_clock,
     };
-    Some(ExifDate { wall_clock, offset_minutes: offset.and_then(parse_offset) })
+    Some(ExifDate {
+        wall_clock,
+        offset_minutes: offset.and_then(parse_offset),
+    })
 }
 
 /// Years a photo or video can be from.
@@ -294,7 +310,10 @@ mod tests {
 
     #[test]
     fn an_evening_in_new_york_stays_on_its_day() {
-        let found = Found { exif_original: exif("2024-05-21T22:30:00", Some("-04:00")), ..Found::default() };
+        let found = Found {
+            exif_original: exif("2024-05-21T22:30:00", Some("-04:00")),
+            ..Found::default()
+        };
         let taken = decide(&found, "a.jpg", 0);
         assert_eq!(taken.day_text(), "2024-05-21");
         assert_eq!(taken.utc_ms, at("2024-05-22T02:30:00").and_utc().timestamp_millis());
@@ -304,15 +323,30 @@ mod tests {
     fn sub_seconds_order_a_burst() {
         let date = exif_date(at("2024-05-21T14:30:12"), None, Some("045")).unwrap();
         assert_eq!(date.wall_clock, at("2024-05-21T14:30:12.045"));
-        assert_eq!(exif_date(at("2024-05-21T14:30:12"), None, Some("5")).unwrap().wall_clock, at("2024-05-21T14:30:12.5"));
-        let taken = decide(&Found { exif_original: Some(date), ..Found::default() }, "a.jpg", 0);
+        assert_eq!(
+            exif_date(at("2024-05-21T14:30:12"), None, Some("5"))
+                .unwrap()
+                .wall_clock,
+            at("2024-05-21T14:30:12.5")
+        );
+        let taken = decide(
+            &Found {
+                exif_original: Some(date),
+                ..Found::default()
+            },
+            "a.jpg",
+            0,
+        );
         assert_eq!(taken.local_text(), "2024-05-21T14:30:12");
         assert_eq!(taken.local_ms() % 1000, 45);
     }
 
     #[test]
     fn exif_digitized_when_original_is_missing() {
-        let found = Found { exif_digitized: exif("2024-05-22T10:00:00", None), ..Found::default() };
+        let found = Found {
+            exif_digitized: exif("2024-05-22T10:00:00", None),
+            ..Found::default()
+        };
         let taken = decide(&found, "a.jpg", 0);
         assert_eq!(taken.source, TakenSource::ExifDigitized);
         assert_eq!(taken.offset_minutes, None);
@@ -340,7 +374,10 @@ mod tests {
     #[test]
     fn the_movie_header_is_utc_shown_in_the_pcs_zone() {
         let utc = at("2024-05-21T12:30:13").and_utc();
-        let found = Found { movie_header: Some(utc), ..Found::default() };
+        let found = Found {
+            movie_header: Some(utc),
+            ..Found::default()
+        };
         let taken = decide(&found, "VID_20200101_000000.mp4", 0);
         assert_eq!(taken.source, TakenSource::QuickTimeMovieHeader);
         assert_eq!(taken.utc_ms, utc.timestamp_millis());
@@ -370,8 +407,13 @@ mod tests {
             from_file_name("IMG-20240521-WA0001.jpg"),
             Some(FromName::Day(NaiveDate::from_ymd_opt(2024, 5, 21).unwrap()))
         );
-        for name in ["IMG_0001.JPG", "IMG_20241341_143012.jpg", "DSC_12345678_123456.jpg", "photo.jpg", "120240521_143012.jpg"]
-        {
+        for name in [
+            "IMG_0001.JPG",
+            "IMG_20241341_143012.jpg",
+            "DSC_12345678_123456.jpg",
+            "photo.jpg",
+            "120240521_143012.jpg",
+        ] {
             assert_eq!(from_file_name(name), None, "{name}");
         }
     }

@@ -21,7 +21,9 @@ pub(crate) fn system_time_ms(time: SystemTime) -> i64 {
 
 /// `2026-11-28T15:42:07Z`.
 pub(crate) fn rfc3339(ms: i64) -> String {
-    DateTime::<Utc>::from_timestamp_millis(ms).unwrap_or_default().to_rfc3339_opts(SecondsFormat::Secs, true)
+    DateTime::<Utc>::from_timestamp_millis(ms)
+        .unwrap_or_default()
+        .to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
 /// A wall-clock time as milliseconds since 1970, read as if it were UTC.
@@ -30,7 +32,9 @@ pub(crate) fn wall_clock_ms(wall_clock: NaiveDateTime) -> i64 {
 }
 
 pub(crate) fn wall_clock_from_ms(ms: i64) -> NaiveDateTime {
-    DateTime::<Utc>::from_timestamp_millis(ms).unwrap_or_default().naive_utc()
+    DateTime::<Utc>::from_timestamp_millis(ms)
+        .unwrap_or_default()
+        .naive_utc()
 }
 
 /// The PC's wall clock at an instant.
@@ -82,7 +86,10 @@ pub(crate) struct LocalClock {
 
 impl LocalClock {
     pub(crate) fn new() -> LocalClock {
-        LocalClock { block: i64::MIN, offset_ms: 0 }
+        LocalClock {
+            block: i64::MIN,
+            offset_ms: 0,
+        }
     }
 
     pub(crate) fn wall_clock_ms(&mut self, utc_ms: i64) -> i64 {
@@ -112,12 +119,18 @@ mod tests {
 
     #[test]
     fn divides_wall_clock_values_into_days_and_minutes() {
-        let wall_clock = NaiveDate::from_ymd_opt(2026, 11, 28).unwrap().and_hms_opt(16, 42, 7).unwrap();
+        let wall_clock = NaiveDate::from_ymd_opt(2026, 11, 28)
+            .unwrap()
+            .and_hms_opt(16, 42, 7)
+            .unwrap();
         let ms = wall_clock_ms(wall_clock);
         assert_eq!(day_text(day_number(ms)), "2026-11-28");
         assert_eq!(minute_of_day(ms), 16 * 60 + 42);
         assert_eq!(wall_clock_from_ms(ms), wall_clock);
-        let before_1970 = NaiveDate::from_ymd_opt(1969, 12, 31).unwrap().and_hms_opt(23, 59, 0).unwrap();
+        let before_1970 = NaiveDate::from_ymd_opt(1969, 12, 31)
+            .unwrap()
+            .and_hms_opt(23, 59, 0)
+            .unwrap();
         assert_eq!(day_text(day_number(wall_clock_ms(before_1970))), "1969-12-31");
         assert_eq!(minute_of_day(wall_clock_ms(before_1970)), 1439);
     }
@@ -127,7 +140,10 @@ mod tests {
         let mut clock = LocalClock::new();
         // Around the switches to and from summer time in Europe too.
         for utc_ms in [0, 1_795_448_527_000, 1_711_846_800_000, 1_729_990_800_000] {
-            assert_eq!(wall_clock_from_ms(clock.wall_clock_ms(utc_ms)), local_wall_clock(utc_ms));
+            assert_eq!(
+                wall_clock_from_ms(clock.wall_clock_ms(utc_ms)),
+                local_wall_clock(utc_ms)
+            );
         }
         for utc_ms in [0, 1_795_448_527_000] {
             assert_eq!(instant_of_local(local_wall_clock(utc_ms)), utc_ms);
