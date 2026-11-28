@@ -1,0 +1,358 @@
+// A timeline with its top bar, its selection and its viewer: the home page, and an album's page with the album's items.
+
+import { ChevronDown, Trash, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { AlbumRef, AlbumSummary } from "../api/types";
+import { ConfirmDialog } from "../components/Dialog";
+import { useI18n } from "../i18n/i18n";
+import { rowHeightFor } from "../layout/justified";
+import { errorText, useBackend, useLibrary, useSettings, useToast } from "../state/app";
+import {
+  keepShown,
+  NOTHING_SELECTED,
+  selectAll,
+  selectRange,
+  toggleDay,
+  toggleItem,
+  type Selection,
+} from "../state/selection";
+import { Viewer } from "../viewer/Viewer";
+import { AlbumPicker } from "./AlbumPicker";
+import { ShowControl, SizeControl, SortControl } from "./HeaderControls";
+import { daysOf, inOrder, useTimelineModel } from "./model";
+import { TimelineGrid, type GridHandlers } from "./TimelineGrid";
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+}
+
+export function TimelineView({
+  album,
+  viewKey,
+  title,
+  backLabel,
+  ownAlbum,
+  empty,
+}: {
+  album: AlbumRef | null;
+  viewKey: string;
+  /** The top bar's left side while nothing is selected. */
+  title(total: number | null): ReactNode;
+  /** The viewer's way back. */
+  backLabel: string;
+  /** On an album of one's own: Remove from album. */
+  ownAlbum?: AlbumSummary | null;
+  /** What shows when there is nothing at all. */
+  empty: ReactNode;
+}) {
+  const backend = useBackend();
+  const { t, f } = useI18n();
+  const { settings, update } = useSettings();
+  const library = useLibrary();
+  const toast = useToast();
+  const query = useMemo(
+    () => ({ sort: settings.sort, order: settings.order, show: settings.show, album }),
+    [settings.sort, settings.order, settings.show, album],
+  );
+  const { model, failed } = useTimelineModel(backend, query, library.itemsVersion);
+  const [selection, setSelection] = useState<Selection>(NOTHING_SELECTED);
+  const lastClicked = useRef<number | null>(null);
+  const [viewerId, setViewerId] = useState<number | null>(null);
+  const viewerIndex = useRef(0);
+  const [recycleIds, setRecycleIds] = useState<number[] | null>(null);
+  const modelRef = useRef(model);
+  modelRef.current = model;
+
+  useEffect(() => {
+    if (!model) {
+      return;
+    }
+    setSelection((current) => keepShown(current, model.position));
+    setViewerId((current) => {
+      if (current === null) {
+        return null;
+      }
+      const index = model.position.get(current);
+      if (index !== undefined) {
+        viewerIndex.current = index;
+        return current;
+      }
+      // What was shown is gone: the next item takes its place.
+      return model.order[Math.min(viewerIndex.current, model.order.length - 1)] ?? null;
+    });
+  }, [model]);
+
+  const handlers = useMemo<GridHandlers>(
+    () => ({
+      onToggleDay: (group) => {
+        const ids = modelRef.current?.groupIds[group];
+        if (ids) {
+          setSelection((current) => toggleDay(current, ids));
+          lastClicked.current = ids[0] ?? null;
+        }
+      },
+      onOpen: (id) => {
+        viewerIndex.current = modelRef.current?.position.get(id) ?? 0;
+        setViewerId(id);
+      },
+      onSelect: (id, mode) => {
+        const current = modelRef.current;
+        if (!current) {
+          return;
+        }
+        const from = lastClicked.current;
+        setSelection((selected) =>
+          mode === "range" && from !== null
+            ? selectRange(selected, current.order, current.position, from, id)
+            : toggleItem(selected, id),
+        );
+        lastClicked.current = id;
+      },
+    }),
+    [],
+  );
+
+  const clear = useCallback(() => {
+    setSelection(NOTHING_SELECTED);
+    lastClicked.current = null;
+  }, []);
+
+  const selectedIds = useMemo(() => (model ? inOrder(model, selection) : []), [model, selection]);
+  const days = useMemo(() => (model ? daysOf(model, selection) : []), [model, selection]);
+
+  const fail = useCallback(
+    (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }),
+    [toast, t],
+  );
+
+  const recycle = (ids: number[]) => {
+    setRecycleIds(null);
+    backend.moveToRecycleBin(ids).then((moved) => {
+      toast.show({ message: t.recycled(moved) });
+      setSelection((current) => {
+        const next = new Set(current);
+        for (const id of ids) {
+          next.delete(id);
+        }
+        return next;
+      });
+      library.itemsChanged();
+      library.reloadAlbums();
+      library.reloadFolders();
+    }, fail);
+  };
+
+  // The keys of the timeline; the viewer has its own while it is open.
+  const sizeRef = useRef(settings.thumbnailSize);
+  sizeRef.current = settings.thumbnailSize;
+  useEffect(() => {
+    if (viewerId !== null) {
+      return undefined;
+    }
+    let wheelSum = 0;
+    const resize = (step: number) => {
+      const next = Math.min(5, Math.max(1, sizeRef.current + step));
+      if (next !== sizeRef.current) {
+        sizeRef.current = next;
+        update({ thumbnailSize: next });
+      }
+    };
+    const key = (event: KeyboardEvent) => {
+      if (isTyping(event.target) || document.querySelector(".dialog-backdrop")) {
+        return;
+      }
+      const ctrl = event.ctrlKey || event.metaKey;
+      const current = modelRef.current;
+      if (ctrl && (event.key === "a" || event.key === "A")) {
+        if (current) {
+          setSelection(selectAll(current.order));
+        }
+      } else if (event.key === "Escape" && selection.size > 0) {
+        clear();
+      } else if (event.key === "Delete" && selection.size > 0 && current) {
+        setRecycleIds(inOrder(current, selection));
+      } else if (ctrl && (event.key === "+" || event.key === "=")) {
+        resize(1);
+      } else if (ctrl && event.key === "-") {
+        resize(-1);
+      } else {
+        return;
+      }
+      event.preventDefault();
+    };
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) {
+        return;
+      }
+      event.preventDefault();
+      wheelSum += event.deltaY;
+      if (Math.abs(wheelSum) >= 60) {
+        resize(wheelSum < 0 ? 1 : -1);
+        wheelSum = 0;
+      }
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("wheel", wheel);
+    };
+  }, [viewerId, selection, clear, update]);
+
+  const currentYear = new Date().getFullYear();
+  const suggestedName =
+    days.length === 1 ? f.dateLong(days[0]!) : days.length > 1 ? f.dayRange(days[0]!, days[days.length - 1]!) : t.untitledAlbum;
+  const selectionFrom =
+    days.length === 1 ? t.fromDay(f.dayInSentence(days[0]!, currentYear)) : days.length > 1 ? t.fromDays(days.length) : null;
+
+  const header =
+    selection.size > 0 ? (
+      <header className="page-header page-header-selecting">
+        <button type="button" className="icon-btn" aria-label={t.clearSelection} title={t.clearSelection} onClick={clear}>
+          <X size={20} strokeWidth={2} aria-hidden />
+        </button>
+        <div className="selection-title">
+          <span className="selection-count">{t.selected(selection.size)}</span>
+          {selectionFrom && <span className="selection-from">{selectionFrom}</span>}
+        </div>
+        <div className="page-controls">
+          <AlbumPicker
+            itemIds={selectedIds}
+            suggestedName={suggestedName}
+            onAdded={clear}
+            trigger={(open, toggle) => (
+              <button type="button" className="btn btn-primary" aria-expanded={open} onClick={toggle}>
+                {t.addToAlbum}
+                <ChevronDown size={16} strokeWidth={2.25} aria-hidden />
+              </button>
+            )}
+          />
+          {ownAlbum && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                const ids = selectedIds;
+                backend.removeFromAlbum(ownAlbum.id, ids).then(() => {
+                  toast.show({ message: t.removedFrom(ids.length, ownAlbum.name) });
+                  clear();
+                  library.itemsChanged();
+                  library.reloadAlbums();
+                }, fail);
+              }}
+            >
+              {t.removeFromAlbum}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              backend.copyTo(selectedIds).then((report) => {
+                if (report) {
+                  const copied = t.copied(report.copied, report.destination);
+                  toast.show({
+                    message: report.failed > 0 ? `${copied} · ${t.copyFailed(report.failed)}` : copied,
+                    tone: report.failed > 0 ? "error" : "info",
+                  });
+                }
+              }, fail);
+            }}
+          >
+            {t.copyTo}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              const first = selectedIds[0];
+              if (first !== undefined) {
+                backend.revealInExplorer(first).catch(fail);
+              }
+            }}
+          >
+            {t.showInExplorer}
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t.moveToRecycleBin}
+            title={t.moveToRecycleBin}
+            onClick={() => setRecycleIds(selectedIds)}
+          >
+            <Trash size={19} strokeWidth={2} aria-hidden />
+          </button>
+        </div>
+      </header>
+    ) : (
+      <header className="page-header">
+        <div className="page-title">{title(model ? model.timeline.total : null)}</div>
+        <div className="page-controls">
+          <ShowControl />
+          <SortControl />
+          <SizeControl />
+        </div>
+      </header>
+    );
+
+  const memoryKey = `${viewKey}|${settings.sort}|${settings.order}|${settings.show}`;
+  let body: ReactNode = null;
+  if (model && model.order.length > 0) {
+    body = (
+      <TimelineGrid
+        key={memoryKey}
+        model={model}
+        rowHeight={rowHeightFor(settings.thumbnailSize)}
+        selection={selection}
+        memoryKey={memoryKey}
+        handlers={handlers}
+      />
+    );
+  } else if (model) {
+    body =
+      settings.show !== "all" ? (
+        <div className="empty">
+          <h2>{t.nothingToShow[settings.show]}</h2>
+        </div>
+      ) : (
+        empty
+      );
+  } else if (failed) {
+    body = (
+      <div className="empty">
+        <h2>{errorText(t, failed)}</h2>
+      </div>
+    );
+  }
+
+  return (
+    <section className="timeline" aria-busy={!model || undefined}>
+      {header}
+      {body}
+      {viewerId !== null && model && model.position.has(viewerId) && (
+        <Viewer
+          model={model}
+          itemId={viewerId}
+          backLabel={backLabel}
+          onNavigate={(id) => {
+            viewerIndex.current = model.position.get(id) ?? 0;
+            setViewerId(id);
+          }}
+          onClose={() => setViewerId(null)}
+          onRecycle={(ids) => setRecycleIds(ids)}
+          onAdded={() => undefined}
+        />
+      )}
+      {recycleIds && recycleIds.length > 0 && (
+        <ConfirmDialog
+          title={t.recycleQuestion(recycleIds.length)}
+          detail={t.recycleDetail(recycleIds.length)}
+          confirmLabel={t.moveToRecycleBin}
+          danger
+          onConfirm={() => recycle(recycleIds)}
+          onCancel={() => setRecycleIds(null)}
+        />
+      )}
+    </section>
+  );
+}

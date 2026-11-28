@@ -15,12 +15,11 @@ nom-exif = "3.8.0"
 notify = "9.0.0"
 notify-debouncer-full = "0.8.0"
 regex = "1.13.2"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "fallible_uint"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
 trash = "5.4.0"
-walkdir = "2.5.1"
 
 [dev-dependencies]
 tempfile = "3.27.0"

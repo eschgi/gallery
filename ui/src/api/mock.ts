@@ -1,0 +1,805 @@
+// The backend in a browser, for `npm run dev:mock` and the UI's tests: a made-up library over the stand-in photos and
+// clips in dev/public, with indexing that moves on by itself, albums and settings kept in memory. It answers every
+// command of backend.ts the way the app does.
+//
+// In the browser, the address can set it up: ?lang=de|it (Windows' language), ?firstRun=1, ?tick=0 (indexing stands
+// still), ?theme=onyx, ?accent=teal.
+
+import type { Backend, ThumbnailSize } from "./backend";
+import { generateLibrary, type MockItem, type MockLanguage, type MockLibrary } from "./mockLibrary";
+import type {
+  AlbumLink,
+  AlbumList,
+  AlbumSummary,
+  CacheInfo,
+  CommandError,
+  ErrorCode,
+  FolderCount,
+  IndexStatus,
+  ItemDetails,
+  LibraryChange,
+  LibraryFolderInfo,
+  Settings,
+  SettingsPatch,
+  SuggestedFolder,
+  SystemInfo,
+  Timeline,
+  TimelineEntry,
+  TimelineGroup,
+  TimelineQuery,
+} from "./types";
+
+export interface MockOptions {
+  /** Windows' display language. */
+  language?: MockLanguage;
+  /** Starts with no library, at the first start. */
+  firstRun?: boolean;
+  /** Indexing moves on by itself. */
+  tick?: boolean;
+  /** How long each answer takes. */
+  delayMs?: number;
+  settings?: SettingsPatch;
+}
+
+export interface MockBackend extends Backend {
+  /** Stops the indexing's clock. */
+  dispose(): void;
+  /** The last theme the native title bar was given. */
+  readonly windowTheme: "light" | "dark" | null;
+}
+
+export function mockOptionsFromSearch(search: string): MockOptions {
+  const parameters = new URLSearchParams(search);
+  const language = parameters.get("lang");
+  const settings: SettingsPatch = {};
+  const theme = parameters.get("theme");
+  const accent = parameters.get("accent");
+  if (theme) {
+    settings.theme = theme;
+    if (theme !== "light" && theme !== "system") {
+      settings.nightTheme = theme;
+    }
+  }
+  if (accent) {
+    settings.accent = accent;
+  }
+  return {
+    language: language === "de" || language === "it" ? language : "en",
+    firstRun: parameters.get("firstRun") === "1",
+    tick: parameters.get("tick") !== "0",
+    delayMs: 40,
+    settings,
+  };
+}
+
+const WINDOWS_LANGUAGES: Record<MockLanguage, { ui: string[]; region: string }> = {
+  en: { ui: ["en-GB"], region: "en-GB" },
+  de: { ui: ["de-DE", "en-US"], region: "de-DE" },
+  it: { ui: ["it-IT", "en-US"], region: "it-IT" },
+};
+
+const KNOWN_FOLDER_NAMES: Record<MockLanguage, { pictures: string; videos: string }> = {
+  en: { pictures: "Pictures", videos: "Videos" },
+  de: { pictures: "Bilder", videos: "Videos" },
+  it: { pictures: "Immagini", videos: "Video" },
+};
+
+const DATA_DIR = "C:\\Users\\Anna\\AppData\\Local\\Gallery";
+const ONE_DRIVE_PICTURES = "C:\\Users\\Anna\\OneDrive\\Pictures";
+const TICK_MS = 500;
+const READ_PER_TICK = 6;
+const THUMBNAILS_PER_TICK = 48;
+
+function fail(code: ErrorCode, message: string): never {
+  const error: CommandError = { code, message };
+  throw error;
+}
+
+function hash(text: string): number {
+  let value = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    value = Math.imul(value ^ text.charCodeAt(index), 16777619);
+  }
+  return value >>> 0;
+}
+
+function localDayAndMinute(iso: string): { day: string; minute: number } {
+  const date = new Date(iso);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return {
+    day: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+    minute: date.getHours() * 60 + date.getMinutes(),
+  };
+}
+
+interface OwnAlbum {
+  id: number;
+  name: string;
+  itemIds: number[];
+  changedAt: string;
+}
+
+interface LibraryFolderState {
+  id: number;
+  path: string;
+  rescanUntil: number;
+}
+
+export function createMockBackend(options: MockOptions = {}): MockBackend {
+  const language = options.language ?? "en";
+  const delayMs = options.delayMs ?? 0;
+  const firstRun = options.firstRun ?? false;
+  const library: MockLibrary = generateLibrary(language);
+  const items = new Map<number, MockItem>(library.items.map((item) => [item.id, item]));
+  const folders = new Map(library.folders.map((folder) => [folder.id, folder]));
+  const paths = new Map<string, MockItem>();
+  for (const item of library.items) {
+    paths.set(`${folders.get(item.folderId)!.path}\\${item.fileName}`, item);
+  }
+  const libraryPathOf = new Map(library.libraryFolders.map((folder) => [folder.id, folder.path]));
+
+  let settings: Settings = {
+    theme: "graphite",
+    nightTheme: "graphite",
+    accent: "blue",
+    language: "system",
+    folderAlbums: true,
+    watchFolders: true,
+    pauseOnBattery: true,
+    thumbnailSize: 3,
+    sort: "taken",
+    order: "desc",
+    show: "all",
+    firstRunDone: !firstRun,
+    ...options.settings,
+  };
+
+  let libraryFolders: LibraryFolderState[] = firstRun
+    ? []
+    : library.libraryFolders.map((folder) => ({ id: folder.id, path: folder.path, rescanUntil: 0 }));
+  let nextLibraryFolderId = 10;
+
+  const read = new Set<number>();
+  /** Item ids in the order indexing reads them: the newest folders first. */
+  let queue: number[] = [];
+  const recycled = new Set<number>();
+  let paused = false;
+  let thumbnailsDone = 0;
+
+  const ownAlbums = new Map<number, OwnAlbum>(
+    library.ownAlbums.map((album) => [album.id, { ...album, itemIds: [...album.itemIds] }]),
+  );
+  let nextAlbumId = ownAlbums.size + 1;
+  const hiddenFolders = new Set<number>();
+
+  const statusListeners = new Set<(status: IndexStatus) => void>();
+  const changeListeners = new Set<(change: LibraryChange) => void>();
+  let windowTheme: "light" | "dark" | null = null;
+
+  const libraryFolderOfItem = (item: MockItem) => folders.get(item.folderId)!.libraryFolderId;
+  let present = new Set<string>();
+  const refreshPresent = () => {
+    present = new Set(libraryFolders.map((folder) => folder.path));
+  };
+  refreshPresent();
+  const isPresent = (item: MockItem) => present.has(libraryPathOf.get(libraryFolderOfItem(item)) ?? "");
+  const isShown = (item: MockItem) => read.has(item.id) && !recycled.has(item.id) && isPresent(item);
+  const shownItems = () => library.items.filter(isShown);
+
+  function enqueue(libraryFolderPath: string) {
+    const ids = library.items
+      .filter((item) => libraryPathOf.get(libraryFolderOfItem(item)) === libraryFolderPath && !read.has(item.id))
+      .map((item) => item.id);
+    queue = [...queue, ...ids];
+  }
+
+  if (!firstRun) {
+    // Everything is read but the older part of D:\Photos, which indexing is at.
+    const photos = library.items.filter((item) => libraryFolderOfItem(item) === 1);
+    const readCount = Math.round(photos.length * 0.68);
+    for (const item of library.items) {
+      if (libraryFolderOfItem(item) !== 1) {
+        read.add(item.id);
+      }
+    }
+    photos.forEach((item, index) => {
+      if (index < readCount) {
+        read.add(item.id);
+      } else {
+        queue.push(item.id);
+      }
+    });
+    thumbnailsDone = Math.max(0, read.size - 140);
+  }
+
+  const answer = <T>(make: () => T): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const run = () => {
+        try {
+          resolve(make());
+        } catch (error) {
+          reject(error);
+        }
+      };
+      if (delayMs > 0) {
+        setTimeout(run, delayMs);
+      } else {
+        queueMicrotask(run);
+      }
+    });
+
+  function status(): IndexStatus {
+    const total = library.items.filter((item) => isPresent(item) && !recycled.has(item.id)).length;
+    const readCount = shownItems().length;
+    const thumbnails = Math.min(thumbnailsDone, readCount);
+    const pending = queue.filter((id) => !recycled.has(id) && isPresent(items.get(id)!));
+    const rescanning = libraryFolders.some((folder) => folder.rescanUntil > Date.now());
+    let state: IndexStatus["state"] = "idle";
+    if (paused && (pending.length > 0 || thumbnails < total)) {
+      state = "paused";
+    } else if (rescanning) {
+      state = "scanning";
+    } else if (pending.length > 0) {
+      state = "reading";
+    } else if (thumbnails < total) {
+      state = "thumbnails";
+    }
+    const next = pending[0] === undefined ? null : items.get(pending[0]!)!;
+    return {
+      state,
+      itemsTotal: total,
+      itemsRead: readCount,
+      thumbnailsTotal: total,
+      thumbnailsDone: thumbnails,
+      currentFolder:
+        state === "reading" || state === "paused"
+          ? next
+            ? folders.get(next.folderId)!.path
+            : null
+          : state === "scanning"
+            ? (libraryFolders.find((folder) => folder.rescanUntil > Date.now())?.path ?? null)
+            : null,
+      pausedReason: state === "paused" ? "user" : null,
+    };
+  }
+
+  const emitStatus = () => {
+    const snapshot = status();
+    for (const listener of statusListeners) {
+      listener({ ...snapshot });
+    }
+  };
+  const emitChange = (change: LibraryChange) => {
+    for (const listener of changeListeners) {
+      listener({ ...change });
+    }
+  };
+
+  let tickCount = 0;
+  const timer =
+    options.tick === false
+      ? null
+      : setInterval(() => {
+          tickCount += 1;
+          if (paused) {
+            return;
+          }
+          const before = queue.length;
+          let readNow = 0;
+          while (queue.length > 0 && readNow < READ_PER_TICK) {
+            const id = queue.shift()!;
+            if (!recycled.has(id)) {
+              read.add(id);
+              readNow += 1;
+            }
+          }
+          if (readNow > 0 || before > 0) {
+            thumbnailsDone = Math.max(thumbnailsDone, read.size - 140);
+            if (tickCount % 4 === 0 || queue.length === 0) {
+              emitChange({ items: true, albums: true, folders: true });
+            }
+            emitStatus();
+            return;
+          }
+          const total = status().thumbnailsTotal;
+          if (thumbnailsDone < total) {
+            thumbnailsDone = Math.min(total, thumbnailsDone + THUMBNAILS_PER_TICK);
+            emitStatus();
+            return;
+          }
+          if (libraryFolders.some((folder) => folder.rescanUntil > 0 && folder.rescanUntil <= Date.now())) {
+            for (const folder of libraryFolders) {
+              folder.rescanUntil = 0;
+            }
+            emitChange({ items: false, albums: false, folders: true });
+            emitStatus();
+          }
+        }, TICK_MS);
+
+  function folderInfo(folder: LibraryFolderState): LibraryFolderInfo {
+    const inFolder = library.items.filter(
+      (item) => libraryPathOf.get(libraryFolderOfItem(item)) === folder.path && !recycled.has(item.id),
+    );
+    const shown = inFolder.filter((item) => read.has(item.id));
+    const subfolders = new Set<string>([folder.path]);
+    for (const item of shown) {
+      let path = folders.get(item.folderId)!.path;
+      while (path.length > folder.path.length) {
+        subfolders.add(path);
+        path = path.slice(0, path.lastIndexOf("\\"));
+      }
+    }
+    const indexing = shown.length < inFolder.length || folder.rescanUntil > Date.now();
+    return {
+      id: folder.id,
+      path: folder.path,
+      itemCount: shown.length,
+      folderCount: subfolders.size,
+      state: indexing ? "indexing" : "upToDate",
+      progress: indexing && inFolder.length > 0 ? shown.length / inFolder.length : null,
+    };
+  }
+
+  function dayRange(list: readonly MockItem[]): { firstDay: string | null; lastDay: string | null } {
+    let firstDay: string | null = null;
+    let lastDay: string | null = null;
+    for (const item of list) {
+      const day = item.takenLocal.slice(0, 10);
+      if (firstDay === null || day < firstDay) {
+        firstDay = day;
+      }
+      if (lastDay === null || day > lastDay) {
+        lastDay = day;
+      }
+    }
+    return { firstDay, lastDay };
+  }
+
+  function newest(list: readonly MockItem[]): MockItem | null {
+    let best: MockItem | null = null;
+    for (const item of list) {
+      if (!best || item.takenLocal > best.takenLocal) {
+        best = item;
+      }
+    }
+    return best;
+  }
+
+  function ownSummary(album: OwnAlbum): AlbumSummary {
+    const members = album.itemIds.map((id) => items.get(id)!).filter((item) => item && isShown(item));
+    const cover = newest(members);
+    return {
+      kind: "own",
+      id: album.id,
+      name: album.name,
+      itemCount: members.length,
+      ...dayRange(members),
+      coverItemId: cover?.id ?? null,
+      coverStamp: cover?.stamp ?? null,
+      path: null,
+      parentPath: null,
+      changedAt: album.changedAt,
+      hidden: false,
+    };
+  }
+
+  function folderSummaries(): AlbumSummary[] {
+    if (!settings.folderAlbums) {
+      return [];
+    }
+    const byFolder = new Map<number, MockItem[]>();
+    for (const item of shownItems()) {
+      const list = byFolder.get(item.folderId) ?? [];
+      list.push(item);
+      byFolder.set(item.folderId, list);
+    }
+    const summaries: AlbumSummary[] = [];
+    for (const folder of library.folders) {
+      const members = byFolder.get(folder.id);
+      if (!members) {
+        continue;
+      }
+      const cover = newest(members);
+      summaries.push({
+        kind: "folder",
+        id: folder.id,
+        name: folder.name,
+        itemCount: members.length,
+        ...dayRange(members),
+        coverItemId: cover?.id ?? null,
+        coverStamp: cover?.stamp ?? null,
+        path: folder.path,
+        parentPath: folder.parentPath,
+        changedAt: null,
+        hidden: hiddenFolders.has(folder.id),
+      });
+    }
+    return summaries;
+  }
+
+  function ownAlbum(albumId: number): OwnAlbum {
+    return ownAlbums.get(albumId) ?? fail("notFound", `no album ${albumId}`);
+  }
+
+  function touch(album: OwnAlbum) {
+    album.changedAt = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  }
+
+  const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+  function timeline(query: TimelineQuery): Timeline {
+    let list = shownItems();
+    const album = query.album;
+    if (album?.kind === "own") {
+      const members = new Set(ownAlbum(album.id).itemIds);
+      list = list.filter((item) => members.has(item.id));
+    } else if (album?.kind === "folder") {
+      list = list.filter((item) => item.folderId === album.id);
+    }
+    if (query.show !== "all") {
+      const kind = query.show === "videos" ? "video" : "photo";
+      list = list.filter((item) => item.kind === kind);
+    }
+    const direction = query.order === "asc" ? 1 : -1;
+    const key = (item: MockItem): string | number => {
+      switch (query.sort) {
+        case "taken":
+          return item.takenLocal;
+        case "modified":
+          return item.modifiedAt;
+        case "added":
+          return item.addedAt;
+        case "size":
+          return item.sizeBytes;
+        case "name":
+          return item.fileName;
+      }
+    };
+    list.sort((a, b) => {
+      const left = key(a);
+      const right = key(b);
+      const compared =
+        typeof left === "number" && typeof right === "number"
+          ? left - right
+          : query.sort === "name"
+            ? collator.compare(String(left), String(right))
+            : String(left) < String(right)
+              ? -1
+              : String(left) > String(right)
+                ? 1
+                : 0;
+      return compared * direction || (a.id - b.id) * direction;
+    });
+
+    const grouped = query.sort === "taken" || query.sort === "modified" || query.sort === "added";
+    const entry = (item: MockItem, minute: number): TimelineEntry => [
+      item.id,
+      Math.round(item.aspect * 1000),
+      item.kind === "video" ? 1 : 0,
+      item.durationMs,
+      minute,
+      item.stamp,
+    ];
+    const takenMinute = (item: MockItem) =>
+      Number(item.takenLocal.slice(11, 13)) * 60 + Number(item.takenLocal.slice(14, 16));
+    if (!grouped) {
+      return {
+        total: list.length,
+        grouped: false,
+        groups: list.length > 0 ? [{ day: null, items: list.map((item) => entry(item, takenMinute(item))) }] : [],
+      };
+    }
+    const groups: TimelineGroup[] = [];
+    let current: TimelineGroup | null = null;
+    for (const item of list) {
+      let day: string;
+      let minute: number;
+      if (query.sort === "taken") {
+        day = item.takenLocal.slice(0, 10);
+        minute = takenMinute(item);
+      } else {
+        ({ day, minute } = localDayAndMinute(query.sort === "modified" ? item.modifiedAt : item.addedAt));
+      }
+      if (!current || current.day !== day) {
+        current = { day, items: [] };
+        groups.push(current);
+      }
+      current.items.push(entry(item, minute));
+    }
+    return { total: list.length, grouped: true, groups };
+  }
+
+  function details(id: number): ItemDetails {
+    const item = items.get(id);
+    if (!item || recycled.has(id)) {
+      fail("notFound", `no item ${id}`);
+    }
+    const folder = folders.get(item.folderId)!;
+    const albums: AlbumLink[] = [];
+    if (settings.folderAlbums) {
+      albums.push({ kind: "folder", id: folder.id, name: folder.name });
+    }
+    for (const album of ownAlbums.values()) {
+      if (album.itemIds.includes(id)) {
+        albums.push({ kind: "own", id: album.id, name: album.name });
+      }
+    }
+    return {
+      id: item.id,
+      kind: item.kind,
+      fileName: item.fileName,
+      path: `${folder.path}\\${item.fileName}`,
+      folderPath: folder.path,
+      sizeBytes: item.sizeBytes,
+      width: item.width,
+      height: item.height,
+      durationMs: item.kind === "video" ? item.durationMs : null,
+      format: item.format,
+      takenLocal: item.takenLocal,
+      takenOffsetMinutes: item.takenOffsetMinutes,
+      takenSource: item.takenSource,
+      modifiedAt: item.modifiedAt,
+      addedAt: item.addedAt,
+      camera: item.camera ? { ...item.camera } : null,
+      location: item.location ? { ...item.location } : null,
+      albums,
+      viewable: item.viewable,
+      stamp: item.stamp,
+    };
+  }
+
+  function countFolder(path: string): FolderCount {
+    const known = library.libraryFolders.find((folder) => folder.path.toLowerCase() === path.toLowerCase());
+    if (known) {
+      const inFolder = library.items.filter((item) => libraryFolderOfItem(item) === known.id);
+      const subfolders = new Set<string>([known.path]);
+      for (const item of inFolder) {
+        let folderPath = folders.get(item.folderId)!.path;
+        while (folderPath.length > known.path.length) {
+          subfolders.add(folderPath);
+          folderPath = folderPath.slice(0, folderPath.lastIndexOf("\\"));
+        }
+      }
+      return { files: inFolder.length, folders: subfolders.size };
+    }
+    if (path === ONE_DRIVE_PICTURES) {
+      return { files: 1204, folders: 7 };
+    }
+    const seed = hash(path);
+    return { files: 40 + (seed % 1800), folders: 1 + (seed % 9) };
+  }
+
+  const suggestedFolders = (): SuggestedFolder[] => {
+    const names = KNOWN_FOLDER_NAMES[language];
+    return [
+      { kind: "pictures", path: "C:\\Users\\Anna\\Pictures", displayName: names.pictures },
+      { kind: "videos", path: "C:\\Users\\Anna\\Videos", displayName: names.videos },
+      { kind: "oneDrivePictures", path: ONE_DRIVE_PICTURES, displayName: `OneDrive · ${names.pictures}` },
+    ];
+  };
+
+  const urlOf = (item: MockItem, original: boolean) =>
+    original && item.clip ? `/videos/${item.clip}.webm` : `/photos/${item.photo}.jpg`;
+
+  const backend: MockBackend = {
+    get windowTheme() {
+      return windowTheme;
+    },
+    dispose() {
+      if (timer !== null) {
+        clearInterval(timer);
+      }
+      statusListeners.clear();
+      changeListeners.clear();
+    },
+
+    systemInfo: () =>
+      answer<SystemInfo>(() => ({
+        version: "0.1.0",
+        platform: "windows",
+        uiLanguages: [...WINDOWS_LANGUAGES[language].ui],
+        regionLocale: WINDOWS_LANGUAGES[language].region,
+        dataDir: DATA_DIR,
+        suggestedFolders: suggestedFolders(),
+      })),
+
+    settings: () => answer(() => ({ ...settings })),
+    setSettings: (patch) =>
+      answer(() => {
+        const folderAlbumsBefore = settings.folderAlbums;
+        settings = { ...settings, ...patch };
+        if (settings.folderAlbums !== folderAlbumsBefore) {
+          setTimeout(() => emitChange({ items: false, albums: true, folders: false }), 0);
+        }
+        return { ...settings };
+      }),
+
+    libraryFolders: () => answer(() => libraryFolders.map(folderInfo)),
+    pickFolder: () => answer(() => (settings.firstRunDone ? "D:\\Camera uploads" : "D:\\Photos")),
+    addLibraryFolders: (newPaths) =>
+      answer(() => {
+        for (const path of newPaths) {
+          if (libraryFolders.some((folder) => folder.path.toLowerCase() === path.toLowerCase())) {
+            continue;
+          }
+          const known = library.libraryFolders.find((folder) => folder.path.toLowerCase() === path.toLowerCase());
+          libraryFolders.push({ id: known?.id ?? nextLibraryFolderId++, path: known?.path ?? path, rescanUntil: 0 });
+          refreshPresent();
+          if (known) {
+            enqueue(known.path);
+          }
+        }
+        setTimeout(() => {
+          emitChange({ items: true, albums: true, folders: true });
+          emitStatus();
+        }, 0);
+        return libraryFolders.map(folderInfo);
+      }),
+    removeLibraryFolder: (id) =>
+      answer(() => {
+        if (!libraryFolders.some((folder) => folder.id === id)) {
+          fail("notFound", `no library folder ${id}`);
+        }
+        libraryFolders = libraryFolders.filter((folder) => folder.id !== id);
+        refreshPresent();
+        setTimeout(() => {
+          emitChange({ items: true, albums: true, folders: true });
+          emitStatus();
+        }, 0);
+      }),
+    rescanLibraryFolder: (id) =>
+      answer(() => {
+        for (const folder of libraryFolders) {
+          if (id === null || folder.id === id) {
+            folder.rescanUntil = Date.now() + 2_500;
+          }
+        }
+        setTimeout(() => {
+          emitChange({ items: false, albums: false, folders: true });
+          emitStatus();
+        }, 0);
+      }),
+    countFolder: (path) =>
+      new Promise((resolve) => setTimeout(() => resolve(countFolder(path)), delayMs > 0 ? 450 + (hash(path) % 500) : 0)),
+
+    indexStatus: () => answer(status),
+    pauseIndexing: (shouldPause) =>
+      answer(() => {
+        paused = shouldPause;
+        setTimeout(emitStatus, 0);
+        return status();
+      }),
+
+    timeline: (query) => answer(() => timeline(query)),
+    itemDetails: (id) => answer(() => details(id)),
+
+    albums: () =>
+      answer<AlbumList>(() => ({
+        own: [...ownAlbums.values()].map(ownSummary),
+        folders: folderSummaries(),
+      })),
+    createAlbum: (name, itemIds) =>
+      answer(() => {
+        const album: OwnAlbum = { id: nextAlbumId++, name, itemIds: [...new Set(itemIds)], changedAt: "" };
+        touch(album);
+        ownAlbums.set(album.id, album);
+        setTimeout(() => emitChange({ items: false, albums: true, folders: false }), 0);
+        return ownSummary(album);
+      }),
+    addToAlbum: (albumId, itemIds) =>
+      answer(() => {
+        const album = ownAlbum(albumId);
+        const members = new Set(album.itemIds);
+        for (const id of itemIds) {
+          if (!members.has(id)) {
+            album.itemIds.push(id);
+            members.add(id);
+          }
+        }
+        touch(album);
+        setTimeout(() => emitChange({ items: false, albums: true, folders: false }), 0);
+        return ownSummary(album);
+      }),
+    removeFromAlbum: (albumId, itemIds) =>
+      answer(() => {
+        const album = ownAlbum(albumId);
+        const removed = new Set(itemIds);
+        album.itemIds = album.itemIds.filter((id) => !removed.has(id));
+        touch(album);
+        setTimeout(() => emitChange({ items: true, albums: true, folders: false }), 0);
+      }),
+    renameAlbum: (albumId, name) =>
+      answer(() => {
+        const album = ownAlbum(albumId);
+        album.name = name;
+        touch(album);
+        setTimeout(() => emitChange({ items: false, albums: true, folders: false }), 0);
+        return ownSummary(album);
+      }),
+    deleteAlbum: (albumId) =>
+      answer(() => {
+        ownAlbum(albumId);
+        ownAlbums.delete(albumId);
+        setTimeout(() => emitChange({ items: false, albums: true, folders: false }), 0);
+      }),
+    hideFolderAlbum: (folderId, hidden) =>
+      answer(() => {
+        if (!folders.has(folderId)) {
+          fail("notFound", `no folder album ${folderId}`);
+        }
+        if (hidden) {
+          hiddenFolders.add(folderId);
+        } else {
+          hiddenFolders.delete(folderId);
+        }
+        setTimeout(() => emitChange({ items: false, albums: true, folders: false }), 0);
+      }),
+
+    copyTo: (itemIds) => answer(() => ({ copied: itemIds.length, failed: 0, destination: "D:\\Export" })),
+    moveToRecycleBin: (itemIds) =>
+      answer(() => {
+        let moved = 0;
+        for (const id of itemIds) {
+          if (items.has(id) && !recycled.has(id)) {
+            recycled.add(id);
+            moved += 1;
+          }
+        }
+        setTimeout(() => {
+          emitChange({ items: true, albums: true, folders: true });
+          emitStatus();
+        }, 0);
+        return moved;
+      }),
+    revealInExplorer: (itemId) =>
+      answer(() => {
+        if (!items.has(itemId)) {
+          fail("notFound", `no item ${itemId}`);
+        }
+      }),
+    openInDefaultApp: (itemId) =>
+      answer(() => {
+        if (!items.has(itemId)) {
+          fail("notFound", `no item ${itemId}`);
+        }
+      }),
+
+    thumbnailCache: () =>
+      answer<CacheInfo>(() => {
+        const done = status().thumbnailsDone;
+        return { bytes: done * 118_000, thumbnails: done, path: `${DATA_DIR}\\thumbnails.sqlite` };
+      }),
+    clearThumbnails: () =>
+      answer(() => {
+        thumbnailsDone = 0;
+        setTimeout(emitStatus, 0);
+      }),
+    openDataFolder: () => answer(() => undefined),
+    openLicenses: () => answer(() => undefined),
+
+    showWindow: () => answer(() => undefined),
+    setWindowTheme: (theme) =>
+      answer(() => {
+        windowTheme = theme;
+      }),
+
+    thumbnailUrl: (id: number, _stamp: number, _size: ThumbnailSize) => {
+      const item = items.get(id);
+      return item ? urlOf(item, false) : "";
+    },
+    originalUrl: (path: string) => {
+      const item = paths.get(path);
+      return item ? urlOf(item, true) : "";
+    },
+
+    onIndexStatus: (listener) => {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    },
+    onLibraryChanged: (listener) => {
+      changeListeners.add(listener);
+      return () => changeListeners.delete(listener);
+    },
+  };
+  return backend;
+}

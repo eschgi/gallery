@@ -1,0 +1,340 @@
+//! The files Gallery shows: the names it takes, what their content is, and listing a folder as the scan sees it.
+
+use std::fs::{self, Metadata};
+use std::io;
+use std::path::Path;
+
+use crate::model::ItemKind;
+use crate::time;
+
+const PHOTO_EXTENSIONS: &[&str] = &[
+    "jpg", "jpeg", "jpe", "jfif", "png", "gif", "webp", "avif", "bmp", "heic", "heif", "hif", "tif", "tiff",
+];
+
+/// Raw files, shown through the system's codecs.
+const RAW_EXTENSIONS: &[&str] = &[
+    "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw", "x3f", "3fr",
+    "iiq", "erf", "kdc", "dcr", "mrw", "rwl", "raw",
+];
+
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "m4v", "mov", "qt", "3gp", "3g2", "webm", "mkv", "avi", "wmv", "asf", "mts", "m2ts", "mpg", "mpeg",
+];
+
+/// Whether a file is a photo or a video, by its extension; `None` for any other file.
+pub(crate) fn kind_of(name: &str) -> Option<ItemKind> {
+    let extension = extension(name);
+    if PHOTO_EXTENSIONS.contains(&extension.as_str()) || RAW_EXTENSIONS.contains(&extension.as_str()) {
+        Some(ItemKind::Photo)
+    } else if VIDEO_EXTENSIONS.contains(&extension.as_str()) {
+        Some(ItemKind::Video)
+    } else {
+        None
+    }
+}
+
+/// The extension in lowercase, without its dot; empty when there is none.
+pub(crate) fn extension(name: &str) -> String {
+    match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => extension.to_ascii_lowercase(),
+        _ => String::new(),
+    }
+}
+
+/// A file's format as the details show it, by its extension alone (before the file is read).
+pub(crate) fn format_by_extension(name: &str) -> String {
+    let extension = extension(name);
+    let format = match extension.as_str() {
+        "jpg" | "jpeg" | "jpe" | "jfif" => "JPEG",
+        "png" => "PNG",
+        "gif" => "GIF",
+        "webp" => "WebP",
+        "avif" => "AVIF",
+        "bmp" => "BMP",
+        "heic" => "HEIC",
+        "heif" | "hif" => "HEIF",
+        "tif" | "tiff" => "TIFF",
+        "mp4" => "MP4",
+        "m4v" => "M4V",
+        "mov" | "qt" => "MOV",
+        "3gp" | "3g2" => "3GP",
+        "webm" => "WebM",
+        "mkv" => "MKV",
+        "avi" => "AVI",
+        "wmv" | "asf" => "WMV",
+        "mts" | "m2ts" => "MTS",
+        "mpg" | "mpeg" => "MPEG",
+        _ => return extension.to_ascii_uppercase(),
+    };
+    format.to_string()
+}
+
+/// A file's format by its first bytes, where they tell; else by its extension.
+pub(crate) fn format_by_content(head: &[u8], name: &str) -> String {
+    let extension = extension(name);
+    let starts = |prefix: &[u8]| head.starts_with(prefix);
+    let at = |offset: usize, bytes: &[u8]| head.get(offset..offset + bytes.len()) == Some(bytes);
+    let format = if starts(&[0xFF, 0xD8, 0xFF]) {
+        "JPEG"
+    } else if starts(b"\x89PNG\r\n\x1a\n") {
+        "PNG"
+    } else if starts(b"GIF87a") || starts(b"GIF89a") {
+        "GIF"
+    } else if starts(b"RIFF") && at(8, b"WEBP") {
+        "WebP"
+    } else if starts(b"RIFF") && at(8, b"AVI ") {
+        "AVI"
+    } else if starts(b"BM") && extension == "bmp" {
+        "BMP"
+    } else if starts(b"II*\0") || starts(b"MM\0*") || starts(b"IIRO") || starts(b"IIRS") || starts(b"IIU\0") {
+        if RAW_EXTENSIONS.contains(&extension.as_str()) {
+            return extension.to_ascii_uppercase();
+        }
+        "TIFF"
+    } else if starts(b"FUJIFILMCCD-RAW") {
+        "RAF"
+    } else if at(4, b"ftyp") {
+        return iso_format(head);
+    } else if [b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot"].iter().any(|kind| at(4, *kind)) {
+        "MOV"
+    } else if starts(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        if head.windows(4).any(|window| window == b"webm") { "WebM" } else { "MKV" }
+    } else if starts(&[0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11]) {
+        "WMV"
+    } else if starts(&[0x00, 0x00, 0x01, 0xBA]) || starts(&[0x00, 0x00, 0x01, 0xB3]) {
+        "MPEG"
+    } else {
+        return format_by_extension(name);
+    };
+    format.to_string()
+}
+
+/// The format of an ISO base media file by its `ftyp` box: its major brand, and its compatible brands for HEIF.
+fn iso_format(head: &[u8]) -> String {
+    let size = head.get(0..4).map_or(0, |bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+    let end = usize::try_from(size).unwrap_or(usize::MAX).min(head.len());
+    let major = head.get(8..12).unwrap_or_default();
+    let compatible: Vec<&[u8]> = head.get(16..end).unwrap_or_default().chunks_exact(4).collect();
+    let has = |brand: &[u8]| major == brand || compatible.contains(&brand);
+    let format = match major {
+        b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" => "HEIC",
+        b"avif" | b"avis" => "AVIF",
+        b"mif1" | b"msf1" | b"MiHE" | b"miaf" => {
+            if has(b"avif") {
+                "AVIF"
+            } else if has(b"heic") || has(b"heix") {
+                "HEIC"
+            } else {
+                "HEIF"
+            }
+        }
+        b"crx " => "CR3",
+        b"qt  " => "MOV",
+        b"M4V " | b"M4VH" | b"M4VP" => "M4V",
+        brand if brand.starts_with(b"3g") => "3GP",
+        _ => "MP4",
+    };
+    format.to_string()
+}
+
+pub(crate) fn mime_type(format: &str) -> &'static str {
+    match format {
+        "JPEG" => "image/jpeg",
+        "PNG" => "image/png",
+        "GIF" => "image/gif",
+        "WebP" => "image/webp",
+        "AVIF" => "image/avif",
+        "BMP" => "image/bmp",
+        "HEIC" => "image/heic",
+        "HEIF" => "image/heif",
+        "TIFF" => "image/tiff",
+        "DNG" => "image/x-adobe-dng",
+        "CR2" | "CR3" | "CRW" => "image/x-canon-raw",
+        "NEF" | "NRW" => "image/x-nikon-nef",
+        "ARW" | "SRF" | "SR2" => "image/x-sony-arw",
+        "MP4" => "video/mp4",
+        "M4V" => "video/x-m4v",
+        "MOV" => "video/quicktime",
+        "3GP" => "video/3gpp",
+        "WebM" => "video/webm",
+        "MKV" => "video/x-matroska",
+        "AVI" => "video/x-msvideo",
+        "WMV" => "video/x-ms-wmv",
+        "MTS" => "video/mp2t",
+        "MPEG" => "video/mpeg",
+        _ if RAW_EXTENSIONS.contains(&format.to_ascii_lowercase().as_str()) => "image/x-raw",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Whether the WebView shows the original itself.
+pub(crate) fn is_viewable(format: &str) -> bool {
+    matches!(format, "JPEG" | "PNG" | "GIF" | "WebP" | "AVIF" | "BMP" | "MP4" | "MOV" | "M4V" | "WebM")
+}
+
+/// Whether the format is an ISO base media video, whose metadata `bmff` reads.
+pub(crate) fn is_iso_video(format: &str) -> bool {
+    matches!(format, "MP4" | "MOV" | "M4V" | "3GP")
+}
+
+pub(crate) fn is_heif(format: &str) -> bool {
+    matches!(format, "HEIC" | "HEIF" | "AVIF")
+}
+
+/// Whether the scan goes into a folder: not Windows' own (`$RECYCLE.BIN`, `System Volume Information`), not one whose
+/// name starts with a dot, and not a NAS's thumbnails or recycle bin (`@eaDir`, `#recycle`, `#snapshot`).
+pub(crate) fn folder_is_scanned(name: &str) -> bool {
+    !(name.starts_with('.')
+        || name.eq_ignore_ascii_case("$RECYCLE.BIN")
+        || name.eq_ignore_ascii_case("System Volume Information")
+        || name.eq_ignore_ascii_case("@eaDir")
+        || name.eq_ignore_ascii_case("#recycle")
+        || name.eq_ignore_ascii_case("#snapshot"))
+}
+
+/// A photo or video file found in a folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ListedFile {
+    pub name: String,
+    pub kind: ItemKind,
+    pub size: u64,
+    pub modified_ms: i64,
+    /// Kept online only (OneDrive): reading it would download it.
+    pub offline: bool,
+}
+
+/// What a folder holds, as far as Gallery cares: its photo and video files and the folders the scan goes into.
+#[derive(Debug, Default)]
+pub(crate) struct Listing {
+    pub files: Vec<ListedFile>,
+    pub folders: Vec<String>,
+}
+
+/// Lists a folder. Links and junctions are not followed, names starting with a dot (`._IMG_1234.JPG` from a Mac) and
+/// empty files are left out, and so are names that are not valid Unicode.
+pub(crate) fn list(dir: &Path) -> io::Result<Listing> {
+    let mut listing = Listing::default();
+    for entry in fs::read_dir(dir)? {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
+        if file_type.is_dir() {
+            if folder_is_scanned(&name) {
+                listing.folders.push(name);
+            }
+            continue;
+        }
+        if !file_type.is_file() || name.starts_with('.') {
+            continue;
+        }
+        let Some(kind) = kind_of(&name) else {
+            continue;
+        };
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if metadata.len() == 0 {
+            continue;
+        }
+        listing.files.push(ListedFile {
+            name,
+            kind,
+            size: metadata.len(),
+            modified_ms: metadata.modified().map(time::system_time_ms).unwrap_or(0),
+            offline: is_offline(&metadata),
+        });
+    }
+    Ok(listing)
+}
+
+#[cfg(windows)]
+fn is_offline(metadata: &Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
+    const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x4_0000;
+    const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
+    metadata.file_attributes()
+        & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
+        != 0
+}
+
+#[cfg(not(windows))]
+fn is_offline(_metadata: &Metadata) -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_photos_and_videos_by_their_extension() {
+        assert_eq!(kind_of("IMG_0001.JPG"), Some(ItemKind::Photo));
+        assert_eq!(kind_of("DSC_1.nef"), Some(ItemKind::Photo));
+        assert_eq!(kind_of("clip.MOV"), Some(ItemKind::Video));
+        assert_eq!(kind_of("notes.txt"), None);
+        assert_eq!(kind_of("jpg"), None);
+        assert_eq!(kind_of(".jpg"), None);
+    }
+
+    #[test]
+    fn tells_the_format_by_the_content() {
+        assert_eq!(format_by_content(&[0xFF, 0xD8, 0xFF, 0xE1], "a.png"), "JPEG");
+        assert_eq!(format_by_content(b"\x89PNG\r\n\x1a\n....", "a.png"), "PNG");
+        assert_eq!(format_by_content(b"RIFF\0\0\0\0WEBPVP8 ", "a.webp"), "WebP");
+        assert_eq!(format_by_content(b"II*\0\x08\0\0\0", "a.nef"), "NEF");
+        assert_eq!(format_by_content(b"II*\0\x08\0\0\0", "a.tif"), "TIFF");
+        assert_eq!(format_by_content(b"\0\0\0\x18ftypheic\0\0\0\0mif1heic", "a.heic"), "HEIC");
+        assert_eq!(format_by_content(b"\0\0\0\x18ftypmif1\0\0\0\0mif1heic", "a.jpg"), "HEIC");
+        assert_eq!(format_by_content(b"\0\0\0\x18ftypmif1\0\0\0\0mif1avif", "a.avif"), "AVIF");
+        assert_eq!(format_by_content(b"\0\0\0\x14ftypqt  \0\0\0\0qt  ", "a.mov"), "MOV");
+        assert_eq!(format_by_content(b"\0\0\0\x18ftypisom\0\0\0\0isomiso2", "a.mov"), "MP4");
+        assert_eq!(format_by_content(b"\0\0\0\x08wide\0\0\0\0mdat", "a.mov"), "MOV");
+        assert_eq!(format_by_content(b"nothing known", "a.heic"), "HEIC");
+        assert_eq!(format_by_content(b"", "a.Cr2"), "CR2");
+    }
+
+    #[test]
+    fn viewable_formats() {
+        assert!(is_viewable("JPEG"));
+        assert!(is_viewable("MOV"));
+        assert!(!is_viewable("HEIC"));
+        assert!(!is_viewable("NEF"));
+    }
+
+    #[test]
+    fn leaves_out_system_and_hidden_folders() {
+        assert!(folder_is_scanned("2026-11 Alps weekend"));
+        assert!(!folder_is_scanned("$RECYCLE.BIN"));
+        assert!(!folder_is_scanned("System Volume Information"));
+        assert!(!folder_is_scanned(".thumbnails"));
+        assert!(!folder_is_scanned("@eaDir"));
+    }
+
+    #[test]
+    fn lists_photos_videos_and_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        fs::write(dir.path().join("b.mp4"), b"x").unwrap();
+        fs::write(dir.path().join("c.txt"), b"x").unwrap();
+        fs::write(dir.path().join("._a.jpg"), b"x").unwrap();
+        fs::write(dir.path().join("empty.jpg"), b"").unwrap();
+        fs::create_dir(dir.path().join("sub")).unwrap();
+        fs::create_dir(dir.path().join(".hidden")).unwrap();
+        let mut listing = list(dir.path()).unwrap();
+        listing.files.sort_by(|a, b| a.name.cmp(&b.name));
+        let names: Vec<&str> = listing.files.iter().map(|file| file.name.as_str()).collect();
+        assert_eq!(names, ["a.jpg", "b.mp4"]);
+        assert_eq!(listing.files[1].kind, ItemKind::Video);
+        assert_eq!(listing.folders, ["sub"]);
+    }
+}

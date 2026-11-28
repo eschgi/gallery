@@ -1,0 +1,110 @@
+//! The settings, kept in the library's database as one JSON value per setting, by the name the UI knows it by. A
+//! setting not stored, or stored with a value this version cannot read, takes its default.
+
+use rusqlite::{Connection, params};
+use serde_json::{Map, Value};
+
+use crate::error::{Error, Result};
+use crate::model::{Settings, SettingsPatch};
+
+pub(crate) fn load(connection: &Connection) -> Result<Settings> {
+    let mut statement = connection.prepare_cached("select key, value from setting")?;
+    let stored: Vec<(String, String)> =
+        statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let mut values = defaults();
+    for (key, text) in stored {
+        let Ok(value) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        if !values.contains_key(&key) {
+            continue;
+        }
+        let mut trial = values.clone();
+        trial.insert(key, value);
+        if serde_json::from_value::<Settings>(Value::Object(trial.clone())).is_ok() {
+            values = trial;
+        }
+    }
+    serde_json::from_value(Value::Object(values)).map_err(|error| Error::Other(error.to_string()))
+}
+
+/// Stores what the patch sets and returns all the settings.
+pub(crate) fn update(connection: &Connection, patch: &SettingsPatch) -> Result<Settings> {
+    if let Some(size) = patch.thumbnail_size
+        && !(1..=5).contains(&size)
+    {
+        return Err(Error::Invalid(format!("thumbnail size {size}: it is 1 to 5")));
+    }
+    let Value::Object(changes) = serde_json::to_value(patch).map_err(|error| Error::Other(error.to_string()))? else {
+        return Err(Error::Other("a settings patch is an object".into()));
+    };
+    let transaction = connection.unchecked_transaction()?;
+    {
+        let mut statement = transaction.prepare_cached(
+            "insert into setting (key, value) values (?1, ?2) on conflict (key) do update set value = excluded.value",
+        )?;
+        for (key, value) in changes {
+            if !value.is_null() {
+                statement.execute(params![key, value.to_string()])?;
+            }
+        }
+    }
+    transaction.commit()?;
+    load(connection)
+}
+
+fn defaults() -> Map<String, Value> {
+    match serde_json::to_value(Settings::default()) {
+        Ok(Value::Object(values)) => values,
+        _ => Map::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{Db, Kind};
+    use crate::model::SortField;
+
+    #[test]
+    fn defaults_until_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("library.sqlite"), Kind::Library).unwrap();
+        let connection = db.get().unwrap();
+        assert_eq!(load(&connection).unwrap(), Settings::default());
+        let patch = SettingsPatch {
+            theme: Some("midnight".into()),
+            sort: Some(SortField::Name),
+            folder_albums: Some(false),
+            ..SettingsPatch::default()
+        };
+        let settings = update(&connection, &patch).unwrap();
+        assert_eq!(settings.theme, "midnight");
+        assert_eq!(settings.sort, SortField::Name);
+        assert!(!settings.folder_albums);
+        assert_eq!(settings.accent, "blue");
+        assert_eq!(load(&connection).unwrap(), settings);
+    }
+
+    #[test]
+    fn a_value_it_cannot_read_takes_the_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("library.sqlite"), Kind::Library).unwrap();
+        let connection = db.get().unwrap();
+        connection.execute("insert into setting (key, value) values ('sort', '\"color\"')", []).unwrap();
+        connection.execute("insert into setting (key, value) values ('accent', '\"teal\"')", []).unwrap();
+        connection.execute("insert into setting (key, value) values ('unknown', '1')", []).unwrap();
+        let settings = load(&connection).unwrap();
+        assert_eq!(settings.sort, SortField::Taken);
+        assert_eq!(settings.accent, "teal");
+    }
+
+    #[test]
+    fn refuses_a_thumbnail_size_out_of_range() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("library.sqlite"), Kind::Library).unwrap();
+        let connection = db.get().unwrap();
+        let patch = SettingsPatch { thumbnail_size: Some(9), ..SettingsPatch::default() };
+        assert!(matches!(update(&connection, &patch), Err(Error::Invalid(_))));
+    }
+}
