@@ -54,34 +54,34 @@ export function errorText(t: Dictionary, error: unknown): string {
 interface SettingsValue {
   settings: Settings;
   update(patch: SettingsPatch): void;
+  /** What the last save failed with, for a toast to say. */
+  failure: unknown;
 }
 
 const SettingsContext = createContext<SettingsValue | null>(null);
 
-export function SettingsProvider({
-  initial,
-  onError,
-  children,
-}: {
-  initial: Settings;
-  onError?: (error: unknown) => void;
-  children: ReactNode;
-}) {
+export function SettingsProvider({ initial, children }: { initial: Settings; children: ReactNode }) {
   const backend = useBackend();
   const [settings, setSettings] = useState(initial);
-  const errorRef = useRef(onError);
-  errorRef.current = onError;
+  const [failure, setFailure] = useState<unknown>(null);
+  const latest = useRef(0);
   const update = useCallback(
     (patch: SettingsPatch) => {
+      const request = ++latest.current;
       setSettings((current) => ({ ...current, ...patch }));
       backend.setSettings(patch).then(
-        (saved) => setSettings((current) => ({ ...current, ...saved, ...patch })),
-        (error: unknown) => errorRef.current?.(error),
+        (saved) => {
+          // A later change is already on the screen; its own answer will follow.
+          if (request === latest.current) {
+            setSettings(saved);
+          }
+        },
+        (error: unknown) => setFailure(error),
       );
     },
     [backend],
   );
-  const value = useMemo(() => ({ settings, update }), [settings, update]);
+  const value = useMemo(() => ({ settings, update, failure }), [settings, update, failure]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 

@@ -92,7 +92,8 @@ mod tests {
 
     #[test]
     fn case_and_accents_ignored_at_first() {
-        assert_eq!(sorted(&["Zug.jpg", "über.jpg", "Apfel.jpg", "Uhr.jpg"]), ["Apfel.jpg", "Uhr.jpg", "über.jpg", "Zug.jpg"]);
+        // `über` sorts as `uber`, before `Uhr`.
+        assert_eq!(sorted(&["Zug.jpg", "über.jpg", "Apfel.jpg", "Uhr.jpg"]), ["Apfel.jpg", "über.jpg", "Uhr.jpg", "Zug.jpg"]);
         assert_eq!(sorted(&["b.jpg", "A.jpg", "a.jpg"]), ["A.jpg", "a.jpg", "b.jpg"]);
         assert_eq!(sorted(&["Straße.jpg", "Strasse.jpg"]), ["Strasse.jpg", "Straße.jpg"]);
     }

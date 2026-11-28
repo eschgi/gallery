@@ -165,11 +165,11 @@ impl Indexer {
         !self.lock().jobs.is_empty()
     }
 
-    /// Waits until there is something to do, or for at most `timeout`.
-    fn wait(&self, timeout: Duration) {
+    /// Waits until it is woken, or for at most `timeout`; with `for_jobs`, also until something is queued.
+    fn wait(&self, timeout: Duration, for_jobs: bool) {
         let mut state = self.lock();
         let deadline = Instant::now() + timeout;
-        while state.jobs.is_empty() && !state.woken && !self.stopping() {
+        while (!for_jobs || state.jobs.is_empty()) && !state.woken && !self.stopping() {
             let now = Instant::now();
             if now >= deadline {
                 break;
@@ -257,7 +257,8 @@ pub(crate) fn run(inner: &Inner) {
                     status.paused_reason = Some(reason);
                     status.current_folder = None;
                 });
-                inner.indexer.wait(Duration::from_secs(10));
+                // Paused, what is queued waits too; resuming wakes the thread, and the battery is looked at again.
+                inner.indexer.wait(Duration::from_secs(10), false);
             }
             Ok(Step::Idle) => {
                 let _ = refresh_counts(inner, &library);
@@ -271,12 +272,12 @@ pub(crate) fn run(inner: &Inner) {
                     missing_checked = Instant::now();
                     look_for_missing(inner, &library);
                 }
-                inner.indexer.wait(MISSING_CHECK);
+                inner.indexer.wait(MISSING_CHECK, true);
             }
             Err(error) => {
                 log::error!("indexing: {error}");
                 changes.flush(inner, true);
-                inner.indexer.wait(Duration::from_secs(5));
+                inner.indexer.wait(Duration::from_secs(5), false);
             }
         }
     }

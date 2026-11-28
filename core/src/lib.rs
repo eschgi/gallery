@@ -629,6 +629,7 @@ impl Library {
             .library
             .get()?
             .execute("update item set thumbnail_state = 0 where thumbnail_state != 0", params![])?;
+        self.inner.status_changed(|status| status.thumbnails_done = 0);
         self.inner.indexer.wake();
         Ok(())
     }
