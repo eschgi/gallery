@@ -31,12 +31,14 @@ the repository; what was decided is written down here.
   grouped under their parent folder (*D:\Photos\2026 · 10 albums*), each cover marked *Folder*. A card has the cover,
   the name, the items and the span. An album only lists items: the files stay where they are, and deleting an album of
   one's own keeps every file. A search that finds nothing says so and offers *Clear the search*.
-- **First start**: *Welcome to Gallery*; the folders to show (Pictures, Videos, OneDrive's Pictures and any other), each
+- **First start**: *Welcome to Gallery*, in Windows' language, with *English | Deutsch | Italiano* to switch; the
+  folders to show (Pictures, Videos, OneDrive's Pictures and any other, known folders by Windows' names for them), each
   with its files and folders counted through all its subfolders; *Make an album of each folder* and *Watch these
   folders*, both on; *Start*. Browsing starts at once while indexing runs.
 - **Settings**: *Library* (each folder with its items, its folders and its state, *Read again*, *Remove*, *Add a folder*;
   *Albums from folders*; *Watch the folders*; *Pause on battery*), *Thumbnails* (their size and place, *Open the folder*,
-  *Make them again*), *Appearance* (theme and accent), *About* (the version, *Open source licenses*).
+  *Make them again*), *Appearance* (theme and accent), *Language* (*Same as Windows*, English, Deutsch, Italiano), *About*
+  (the version, *Open source licenses*).
 
 ## Selecting and keys
 
@@ -47,7 +49,7 @@ the repository; what was decided is written down here.
 | Click an item | opens it in the viewer; while something is selected, selects or deselects it instead |
 | Shift-click | selects every item between the last one clicked and this one |
 | Ctrl+A, Esc | selects everything; clears the selection (in the viewer: back to the timeline) |
-| Ctrl+K | goes to *Search albums*; in its list ↑ ↓ choose, Enter opens, Esc closes |
+| Ctrl+K | goes to *Search albums* (the German UI writes *Strg K*, as German keyboards do); in its list ↑ ↓ choose, Enter opens, Esc closes |
 | ← →, Home, End | the previous, next, first and last item in the viewer |
 | I | shows or hides the details |
 | Delete | moves the selection, or the item shown, to the Recycle Bin, after asking |
@@ -90,21 +92,40 @@ Charcoal's mid grey is the neutral ground photo editors use to judge colour.
   circle is filled the same way.
 - Inter is the type, bundled; figures are tabular. Icons are Lucide's, 2 px strokes.
 
+## Languages
+
+English, German and Italian (`architecture.md`, *Languages*). *Language* in Settings lists *Same as Windows* with the
+language it comes to, then *English*, *Deutsch* and *Italiano*, each in its own language, with its name in the language
+shown beside it (*Italiano · Italienisch*). The first start offers the three as a switch above its heading. Dates,
+numbers and plurals follow the language and Windows' region: *Samstag, 28. November* and *18.207 Elemente*; *Sabato 28
+novembre* and *18.207 elementi*; *Saturday 28 November* and *18,207 items*. A day or month heading starts with a capital
+in every language, though Italian writes its weekdays and months small inside a sentence.
+
 ## Words
 
-| On the screen | Means |
-| --- | --- |
-| item, *9 items*, *9 selected* | a photo or a video |
-| date taken, *Taken* | the date from the item's own data (`docs/architecture.md`), with where it came from |
-| date modified, date added | the file's last change; when Gallery first found it |
-| library folder, *Add a folder* | a folder Gallery shows, with its subfolders |
-| album, *New album*, *Add to album* | a list of items; the files stay where they are |
-| *My albums* | the albums made in Gallery |
-| *From folders*, *Folder* | the albums found by themselves: each a folder with photos or videos, named after it |
-| *Move to the Recycle Bin* | delete: the file can be put back from the Recycle Bin |
-| *Show in Explorer* | opens the folder with the file selected (*Show in Finder* on a Mac) |
-| *Open in the default app* | opens the file in the program Windows opens it with |
+| English | Deutsch | Italiano | Means |
+| --- | --- | --- | --- |
+| item, *9 items*, *9 selected* | Element, *9 Elemente*, *9 ausgewählt* | elemento, *9 elementi*, *9 selezionati* | a photo or a video |
+| date taken, *Taken* | Aufnahmedatum, *Aufnahme* | data acquisizione, *Acquisizione* | the date from the item's own data (`docs/architecture.md`), with where it came from |
+| date modified, date added | Änderungsdatum, hinzugefügt am | ultima modifica, data di aggiunta | the file's last change; when Gallery first found it |
+| *Timeline* | *Zeitachse* | *Cronologia* | the home page |
+| library, library folder, *Add a folder* | Bibliothek, Ordner, *Ordner hinzufügen* | raccolta, cartella, *Aggiungi una cartella* | the folders Gallery shows, with their subfolders |
+| album, *New album*, *Add to album* | Album, *Neues Album*, *Zum Album hinzufügen* | album, *Nuovo album*, *Aggiungi all’album* | a list of items; the files stay where they are |
+| *My albums* | *Meine Alben* | *I miei album* | the albums made in Gallery |
+| *From folders*, *Folder* | *Aus Ordnern*, *Ordner* | *Dalle cartelle*, *Cartella* | the albums found by themselves: each a folder with photos or videos, named after it |
+| *Search albums* | *Alben suchen* | *Cerca album* | the search in the sidebar |
+| *Copy to…* | *Kopieren nach…* | *Copia in…* | copies the selection into a folder |
+| *Move to the Recycle Bin* | *In den Papierkorb verschieben* | *Sposta nel Cestino* | delete: the file can be put back from the Recycle Bin |
+| *Show in Explorer* | *Im Explorer anzeigen* | *Mostra in Esplora file* | opens the folder with the file selected (*Show in Finder* on a Mac) |
+| *Open in the default app* | *In der Standard-App öffnen* | *Apri nell’app predefinita* | opens the file in the program Windows opens it with |
+| *Indexing*, *Up to date* | *Indizierung*, *Aktuell* | *Indicizzazione*, *Aggiornata* | the library's state |
+| *Same as Windows* | *Wie Windows* | *Come Windows* | follows Windows' choice (theme, language) |
 
+The themes are *Graphit*, *Onyx*, *Anthrazit*, *Mitternacht* and *Papier* in German and *Grafite*, *Onice*,
+*Antracite*, *Mezzanotte* and *Carta* in Italian; the accents *Blau*, *Violett*, *Petrol*, *Limette*, *Bernstein* and
+*Rosé*, and *Blu*, *Viola*, *Verde acqua*, *Lime*, *Ambra* and *Rosa*.
+
+- German addresses the user as *Sie*, Italian as *tu*, as Windows does in each.
 - A heading names a state (*Up to date*, *Indexing*), a button its action (*Add a folder*, *Make them again*), a
   sentence what is so and what to do.
 - Nothing the app cannot know: *Files kept only online are left out until they are on this PC*, not a guess at why.

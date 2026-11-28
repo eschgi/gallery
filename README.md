@@ -19,6 +19,8 @@ are and never changes a file.
 - **Background indexing** of the chosen folders and all their subfolders, with thumbnails made on the fly and kept in
   one file, the newest and what is on screen first; new files and folders show up by themselves.
 - **Themes**: Graphite, Onyx, Charcoal, Midnight and Paper, or the same as Windows, each in six accent colours.
+- **English, German and Italian**, as Windows speaks or as chosen in Settings, with dates and numbers written as Windows'
+  region writes them.
 - **Private**: no account, no cloud, no network requests at all.
 
 ## How it is built

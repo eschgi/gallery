@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 Gallery is a simple viewer for the photos and videos in its user's own folders, for Windows first and macOS and Linux
-later: a timeline grouped by day where one click selects a whole day, albums, and a viewer with each item's details. It
-reads the files where they are and changes none of them. It is a Tauri 2 app: a Rust core (scanning, metadata, SQLite,
+later, in English, German and Italian: a timeline grouped by day where one click selects a whole day, albums, and a
+viewer with each item's details. It reads the files where they are and changes none of them. It is a Tauri 2 app: a Rust core (scanning, metadata, SQLite,
 thumbnails) under a React UI in the system's WebView, installed from a ZIP with a PowerShell script.
 
 **Status: design.** The stack and the architecture are decided in `docs/architecture.md`, the screens in `docs/ui.md`,
@@ -48,6 +48,9 @@ the installation in `docs/installation.md`. There is no code yet; the layout bel
 - **Themes** come from the tokens in `docs/ui.md`; the accent is chosen apart from the theme and marks only the primary
   action, the selection, the active page and focus.
 - **The UI's words** follow the table in `docs/ui.md`; no pop-up the browser draws (select, date picker): the app's own.
+- **Three languages**: every word the UI shows comes from its dictionaries in English, German and Italian
+  (`docs/architecture.md`, *Languages*), and a new string lands in all three in the same change. Dates, numbers and
+  plurals go through `Intl`, never by hand; the core returns codes and ISO values, never sentences.
 - **PowerShell** scripts run in Windows PowerShell 5.1 and PowerShell 7, are ASCII or UTF-8 with a BOM, and end lines
   with CRLF (`.gitattributes`).
 - **Rust**: `cargo fmt` (`rustfmt.toml`: `max_width = 120`) and `cargo clippy` clean. **TypeScript**: strict, ESLint

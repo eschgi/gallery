@@ -20,6 +20,7 @@ This page records the decisions made before the first line of code. The screens 
 | Thumbnails | `image` and `fast_image_resize`; the Windows Shell for the rest | Common formats decoded in Rust; HEIC, RAW and videos by the codecs Windows has, so none are shipped. |
 | Watching | `notify` | New, changed and deleted files show up by themselves. |
 | Deleting | `trash` | Delete means the Recycle Bin, never gone. |
+| Languages | Typed dictionaries and the WebView's `Intl` | English, German and Italian without a library: TypeScript holds the three to the same keys, and `Intl` writes dates, numbers and plurals as each language and region does. |
 | Install | A ZIP with `Gallery.exe` and `install.ps1` | No admin rights and no installer framework; an update is the new ZIP's `install.ps1`. |
 
 ### What else was weighed
@@ -87,8 +88,8 @@ showed it: an evening photo taken in New York stays on its day when the library 
   files added there or removed join or leave it, and a renamed or moved folder is an album under its new name. Items get
   into it only by being copied into the folder (*Copy to…*), so *Add to album* offers the albums of one's own alone.
   Settings switches them off as a whole, and each one can be hidden.
-- **Search** finds albums by their name, their folder's path and their months and years: a substring, whatever its
-  case, those matched by name first. SQLite's `LIKE` answers at once over some thousand albums; FTS5 is there should the
+- **Search** finds albums by their name, their folder's path and their months and years as the language shown writes
+  them: a substring, whatever its case and accents (*uber* finds *Über*), those matched by name first. SQLite's `LIKE` answers at once over some thousand albums; FTS5 is there should the
   file names of items become searchable too.
 
 ### The database
@@ -162,6 +163,31 @@ beside `Gallery.exe`, everything is kept in `data\` beside it instead, for a USB
 
 Gallery makes no network requests: no telemetry, no update check unless one is added and switched on, no map tiles (a
 location opens in the browser when asked).
+
+## Languages
+
+Gallery speaks English, German and Italian.
+
+- **The choice.** *Same as Windows*, the default, takes Windows' display language when it is German or Italian and
+  English otherwise; Settings (*Language*) and the first start can choose one of the three instead. A change applies at
+  once, without a restart, and is kept in the database's settings.
+- **The words** live in one dictionary per language in `ui/src/i18n/`: `en.ts` is the source, and `de.ts` and `it.ts` are
+  typed by it, so a key missing or left over in either fails `npm run typecheck`. A string that holds a number is a
+  function that picks its plural through `Intl.PluralRules`; no sentence is put together from translated pieces in a
+  component. German addresses the user as *Sie* and Italian as *tu*, as Windows does in each; Windows' own parts keep
+  Windows' names (*Explorer*, *Papierkorb*, *Esplora file*, *Cestino*), and so do its known folders (*Pictures* shows as
+  *Bilder* and *Immagini*, from the Shell's display name).
+- **Dates and numbers** go through `Intl` (`DateTimeFormat` with `formatRange`, `NumberFormat`, `PluralRules`,
+  `DisplayNames`) in a locale made of the language and Windows' region: German in Switzerland is `de-CH` and writes
+  *18’207*, in Germany `de-DE` and *18.207*. The core hands the UI ISO dates and plain numbers, never formatted text.
+- **The core speaks no language.** Errors and states reach the UI as codes (`ReadError::Unsupported`,
+  `IndexState::Paused`), which the UI puts into words.
+- **What stays as it is**: file and folder names, and with them the names of albums from folders; the names users give
+  their albums; camera makes and models; the name *Gallery*.
+- **Sorting by name** follows Windows: case and accents ignored at first and numbers by their value, as Explorer sorts
+  (`CompareStringEx` with `SORT_DIGITSASNUMBERS`).
+- **Checks.** A test runs every dictionary function with 0, 1, 2 and 1,000 to catch a wrong plural, and the key screens
+  are captured in all three languages for review, where German's longer words find a button too narrow.
 
 ## Builds and releases
 

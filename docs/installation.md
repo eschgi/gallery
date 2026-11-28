@@ -12,7 +12,7 @@ profile. This page is the design the scripts in `packaging/` will follow.
 | `Gallery.exe` | the app, with its UI inside it |
 | `install.ps1` | installs it for the current user, or updates an installed one |
 | `uninstall.ps1` | removes it |
-| `README.txt` | how to install, in three lines |
+| `README.txt` | how to install, in three lines, in English, German and Italian |
 | `LICENSES.txt` | the open-source components it ships and their licenses |
 
 ## Installing
@@ -57,6 +57,9 @@ then kept in a `data` folder beside it, and nothing is written to the profile or
 ## Rules for the scripts
 
 - They run in Windows PowerShell 5.1, which every Windows 10 and 11 has, and in PowerShell 7.
+- They speak English, German or Italian, as Windows does for the user: their sentences live beside them in
+  `en-US\install.psd1`, `de-DE\install.psd1` and `it-IT\install.psd1`, read with `Import-LocalizedData`, which falls back
+  to English for any other language.
 - ASCII only, or UTF-8 with a BOM: Windows PowerShell 5.1 reads UTF-8 without a BOM in the ANSI code page and garbles
   every other character. CRLF line endings (`.gitattributes`).
 - They change nothing outside the install directory, the two shortcuts and the one registry key, and say what they do.
