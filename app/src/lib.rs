@@ -4,6 +4,7 @@
 mod commands;
 mod data_dir;
 mod error;
+mod navigation;
 mod platform;
 mod startup;
 mod system_info;
@@ -145,6 +146,7 @@ fn setup(app: &mut tauri::App, data_dir: PathBuf) -> Result<(), Box<dyn std::err
         .find(|window| window.label == "main")
         .ok_or("tauri.conf.json declares no window `main`")?
         .clone();
+    let dev_url = app.config().build.dev_url.clone();
     let window = WebviewWindowBuilder::from_config(app.handle(), &window_config)?
         // The WebView keeps its cache and storage beside the library, so that a portable Gallery writes nothing to the
         // profile and an uninstall that removes the data leaves nothing behind.
@@ -153,6 +155,9 @@ fn setup(app: &mut tauri::App, data_dir: PathBuf) -> Result<(), Box<dyn std::err
         // them for reloading.
         .browser_accelerator_keys(cfg!(debug_assertions))
         .general_autofill_enabled(false)
+        // The window shows Gallery's own pages alone; a map link opens in the browser.
+        .on_navigation(move |url| navigation::navigation(url, dev_url.as_ref()))
+        .on_new_window(navigation::new_window)
         .build()?;
 
     std::thread::Builder::new()

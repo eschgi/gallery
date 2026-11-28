@@ -163,9 +163,13 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
 - **Dialogs.** The folder pickers are `rfd`'s, over the window, in Windows' own language.
 - **Capabilities.** The WebView gets these commands, the events and two calls on its window (`show`, `setTheme`), and
   nothing else: no file system, dialog or shell of its own (`app/capabilities/main.json`).
-- **The window** has Windows' own title bar and buttons, dark or light with the theme. It starts hidden and is shown
-  once the UI has drawn, so that no white page flashes; should the UI never get there, it shows itself after five
-  seconds.
+- **The window** has Windows' own title bar and buttons, dark or light with the theme, or following Windows while the
+  theme does (a forced light or dark would set the WebView's `prefers-color-scheme` too). It starts hidden and is shown
+  once the UI has put its first screen in the page, so that no white page flashes: from the effect that follows the
+  first render, not from an animation frame, which a hidden window never draws. Should the UI never get there, the
+  window shows itself after five seconds.
+- **Navigation.** The window shows Gallery's own pages alone; a location's OpenStreetMap page opens in the system's
+  browser, and any other navigation or new window is refused (`app/src/navigation.rs`).
 
 ### The timeline
 
