@@ -100,6 +100,7 @@ export function makeDe(f: Formatter): Dictionary {
     fromDays: (count) => (one(count) ? `aus ${n(count)} Tag` : `aus ${n(count)} Tagen`),
     addToAlbum: "Zum Album hinzufügen",
     copyTo: "Kopieren nach…",
+    moveTo: "Verschieben nach…",
     showInExplorer: "Im Explorer anzeigen",
     moveToRecycleBin: "In den Papierkorb verschieben",
     removeFromAlbum: "Aus dem Album entfernen",
@@ -111,7 +112,7 @@ export function makeDe(f: Formatter): Dictionary {
     noneOfYours: (query) => `Keines Ihrer Alben passt zu „${query}“`,
     untitledAlbum: "Unbenanntes Album",
     noAlbumsYet: "Sie haben noch keine eigenen Alben.",
-    folderHint: "Alben aus Ordnern folgen ihrem Ordner: Mit „Kopieren nach…“ kommen Elemente hinein.",
+    folderHint: "Alben aus Ordnern folgen ihrem Ordner: Mit „Kopieren nach…“ und „Verschieben nach…“ kommen Elemente hinein.",
 
     added: (count, album) => `${items(count)} zu „${album}“ hinzugefügt`,
     openAlbum: "Album öffnen",
@@ -119,6 +120,15 @@ export function makeDe(f: Formatter): Dictionary {
     copied: (count, destination) => `${items(count)} nach ${destination} kopiert`,
     copyFailed: (count) =>
       one(count) ? `${n(count)} konnte nicht kopiert werden` : `${n(count)} konnten nicht kopiert werden`,
+    moved: (count, destination) => `${items(count)} nach ${destination} verschoben`,
+    moveFailed: (count) =>
+      one(count) ? `${n(count)} konnte nicht verschoben werden` : `${n(count)} konnten nicht verschoben werden`,
+    movedAlreadyThere: (count) => (one(count) ? `${n(count)} war schon dort` : `${n(count)} waren schon dort`),
+    alreadyIn: (destination) => `Schon in ${destination}`,
+    movedOutside: (count) =>
+      one(count)
+        ? "Der Ordner gehört nicht zur Bibliothek, darum zeigt Gallery es nicht mehr."
+        : "Der Ordner gehört nicht zur Bibliothek, darum zeigt Gallery sie nicht mehr.",
     recycled: (count) => `${items(count)} in den Papierkorb verschoben`,
     removedFrom: (count, album) => `${items(count)} aus „${album}“ entfernt`,
     pathCopied: "Pfad kopiert",

@@ -50,6 +50,7 @@ export const tauriBackend: Backend = {
   hideFolderAlbum: (folderId, hidden) => invoke("hide_folder_album", { folderId, hidden }),
 
   copyTo: (itemIds) => invoke("copy_to", { itemIds }),
+  moveTo: (itemIds) => invoke("move_to", { itemIds }),
   moveToRecycleBin: (itemIds) => invoke("move_to_recycle_bin", { itemIds }),
   revealInExplorer: (itemId) => invoke("reveal_in_explorer", { itemId }),
   openInDefaultApp: (itemId) => invoke("open_in_default_app", { itemId }),

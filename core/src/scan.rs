@@ -407,6 +407,23 @@ fn folder_id(transaction: &Transaction<'_>, library_folder_id: i64, relative: &s
     Ok(id)
 }
 
+/// The row of a folder items were moved into, made with those of the folders it is in when they are missing.
+pub(crate) fn folder_row(
+    transaction: &Transaction<'_>,
+    library_folder_id: i64,
+    root: &Path,
+    relative: &str,
+) -> Result<i64> {
+    ensure_folder(
+        transaction,
+        library_folder_id,
+        root,
+        relative,
+        &mut HashMap::new(),
+        &mut Outcome::default(),
+    )
+}
+
 /// The folder's row, made with those of the folders it is in when they are missing.
 fn ensure_folder(
     transaction: &Transaction<'_>,

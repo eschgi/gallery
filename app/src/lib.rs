@@ -96,6 +96,7 @@ pub fn run() {
             commands::delete_album,
             commands::hide_folder_album,
             commands::copy_to,
+            commands::move_to,
             commands::move_to_recycle_bin,
             commands::reveal_in_explorer,
             commands::open_in_default_app,

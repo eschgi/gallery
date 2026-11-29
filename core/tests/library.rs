@@ -676,6 +676,164 @@ fn copying_never_overwrites() {
     );
 }
 
+/// The id of the item whose file is at `path`.
+fn id_at(library: &Library, path: &Path) -> i64 {
+    timeline_ids(library)
+        .into_iter()
+        .find(|id| library.item_path(*id).unwrap() == path)
+        .unwrap_or_else(|| panic!("no item at {}", path.display()))
+}
+
+#[test]
+fn moving_keeps_items_in_their_albums_and_never_replaces_a_file() {
+    let test = TestLibrary::new();
+    no_watching(&test);
+    let photos = test.folder("Photos");
+    let (inbox, trip) = (photos.join("Inbox"), photos.join("Trip"));
+    photo_taken(&inbox.join("a.jpg"), "2026:01:01 10:00:00", 64, 48);
+    photo_taken(&inbox.join("b.jpg"), "2026:01:02 10:00:00", 64, 48);
+    photo_taken(&trip.join("a.jpg"), "2026:01:03 10:00:00", 32, 24);
+    test.library.start();
+    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
+    test.wait_until_idle();
+    let library = &test.library;
+    let a = id_at(library, &inbox.join("a.jpg"));
+    let b = id_at(library, &inbox.join("b.jpg"));
+    let trip_a = id_at(library, &trip.join("a.jpg"));
+    library.create_album("Mine", &[a]).unwrap();
+    let (a_bytes, trip_a_bytes) = (
+        fs::read(inbox.join("a.jpg")).unwrap(),
+        fs::read(trip.join("a.jpg")).unwrap(),
+    );
+
+    let report = library.move_items(&[a, b, 99_999], &trip).unwrap();
+    assert_eq!(
+        (report.moved, report.failed, report.already_there, report.in_library),
+        (2, 1, 0, true)
+    );
+    assert_eq!(report.destination, trip.to_string_lossy());
+    // Nothing is replaced: the a.jpg moved takes the next free name.
+    assert_eq!(fs::read(trip.join("a.jpg")).unwrap(), trip_a_bytes);
+    assert_eq!(fs::read(trip.join("a (2).jpg")).unwrap(), a_bytes);
+    assert!(trip.join("b.jpg").exists());
+    assert!(!inbox.join("a.jpg").exists() && !inbox.join("b.jpg").exists());
+    // The same items, where their files are now, at once; and still in their album.
+    assert_eq!(library.item_path(a).unwrap(), trip.join("a (2).jpg"));
+    assert_eq!(library.item_path(b).unwrap(), trip.join("b.jpg"));
+    assert_eq!(library.item_path(trip_a).unwrap(), trip.join("a.jpg"));
+    let (mut ids, mut expected) = (timeline_ids(library), vec![a, b, trip_a]);
+    ids.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(ids, expected);
+    assert_eq!(library.albums().unwrap().own[0].item_count, 1);
+    test.wait_until_idle();
+    let folders = library.albums().unwrap().folders;
+    assert!(
+        folders
+            .iter()
+            .any(|album| album.name == "Trip" && album.item_count == 3)
+    );
+    assert!(!folders.iter().any(|album| album.name == "Inbox"));
+    assert_eq!(file_names(library, &[a]), ["a (2).jpg"]);
+
+    // An item already in the folder stays where it is.
+    let again = library.move_items(&[b], &trip).unwrap();
+    assert_eq!((again.moved, again.already_there), (0, 1));
+    assert!(trip.join("b.jpg").exists());
+
+    // Into a folder the library does not know yet, which then is an album of its own.
+    let new = photos.join("2026").join("New");
+    fs::create_dir_all(&new).unwrap();
+    assert_eq!(library.move_items(&[b], &new).unwrap().moved, 1);
+    assert_eq!(library.item_path(b).unwrap(), new.join("b.jpg"));
+    test.wait_until_idle();
+    assert!(
+        library
+            .albums()
+            .unwrap()
+            .folders
+            .iter()
+            .any(|album| album.name == "New" && album.item_count == 1)
+    );
+}
+
+#[test]
+fn moving_while_the_library_makes_thumbnails_loses_nothing() {
+    let test = TestLibrary::new();
+    let photos = test.folder("Photos");
+    let (inbox, sorted) = (photos.join("Inbox"), photos.join("Sorted"));
+    // Large PNGs, which no decoder reads at a reduced scale: the thumbnails take a while.
+    for n in 0..48 {
+        write_png(&inbox.join(format!("IMG_{n}.png")), 1200, 900);
+    }
+    fs::create_dir_all(&sorted).unwrap();
+    test.library.start();
+    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
+    let library = &test.library;
+    // Once they are read, while their thumbnails are being made; and the folders are watched.
+    assert!(wait_for(30, || {
+        let status = library.status();
+        status.items_total == 48 && status.items_read == 48
+    }));
+    let ids = timeline_ids(library);
+    let (moving, _) = ids.split_at(24);
+    assert_eq!(library.move_items(moving, &sorted).unwrap().moved, 24);
+    test.wait_until_idle();
+
+    let (mut before, mut after) = (ids.clone(), timeline_ids(library));
+    before.sort_unstable();
+    after.sort_unstable();
+    assert_eq!(after, before, "the same items, none lost and none twice");
+    for &id in &ids {
+        let details = library.item_details(id).unwrap();
+        assert_eq!(details.width, Some(1200), "{} was read", details.file_name);
+        assert!(
+            library.thumbnail(id, ThumbnailSize::Grid).unwrap().is_some(),
+            "{} has its thumbnail",
+            details.path
+        );
+    }
+    for &id in moving {
+        let details = library.item_details(id).unwrap();
+        assert_eq!(Path::new(&details.path).parent(), Some(sorted.as_path()));
+    }
+}
+
+#[test]
+fn moving_out_of_the_library_lets_items_go() {
+    let test = TestLibrary::new();
+    no_watching(&test);
+    let photos = test.folder("Photos");
+    photo_taken(&photos.join("a.jpg"), "2026:01:01 10:00:00", 64, 48);
+    photo_taken(&photos.join("b.jpg"), "2026:01:02 10:00:00", 64, 48);
+    let elsewhere = test.folder("Elsewhere");
+    test.library.start();
+    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
+    test.wait_until_idle();
+    let library = &test.library;
+    let (a, b) = (id_of(library, "a.jpg"), id_of(library, "b.jpg"));
+    library.create_album("Both", &[a, b]).unwrap();
+
+    let report = library.move_items(&[a], &elsewhere).unwrap();
+    assert_eq!((report.moved, report.in_library), (1, false));
+    assert!(elsewhere.join("a.jpg").exists() && !photos.join("a.jpg").exists());
+    assert_eq!(timeline_ids(library), [b]);
+    assert_eq!(library.albums().unwrap().own[0].item_count, 1);
+    assert!(matches!(
+        library.thumbnail(a, ThumbnailSize::Grid),
+        Err(Error::NotFound(_))
+    ));
+    // A folder the scan leaves out is outside the library too.
+    let hidden = photos.join(".hidden");
+    fs::create_dir_all(&hidden).unwrap();
+    assert!(!library.move_items(&[b], &hidden).unwrap().in_library);
+    assert!(timeline_ids(library).is_empty());
+    assert!(matches!(
+        library.move_items(&[b], &photos.join("nowhere")),
+        Err(Error::NotFound(_))
+    ));
+}
+
 #[test]
 fn the_recycle_bin_takes_files_and_the_library_lets_them_go() {
     let test = TestLibrary::new();

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use gallery_core::{
     AlbumList, AlbumSummary, CacheInfo, CopyReport, FolderCount, IndexStatus, ItemDetails, Library, LibraryFolderInfo,
-    ReceiveState, ReceiveStatus, Settings, SettingsPatch, SystemInfo, Timeline, TimelineQuery,
+    MoveReport, ReceiveState, ReceiveStatus, Settings, SettingsPatch, SystemInfo, Timeline, TimelineQuery,
 };
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
@@ -185,6 +185,21 @@ pub async fn copy_to(
         return Ok(None);
     };
     with_library(&state, move |library| library.copy_items(&item_ids, &destination))
+        .await
+        .map(Some)
+}
+
+/// Asks for a folder and moves the items into it; `None` when the user cancels the picker.
+#[tauri::command]
+pub async fn move_to(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    item_ids: Vec<i64>,
+) -> CommandResult<Option<MoveReport>> {
+    let Some(destination) = pick_a_folder(&window).await else {
+        return Ok(None);
+    };
+    with_library(&state, move |library| library.move_items(&item_ids, &destination))
         .await
         .map(Some)
 }

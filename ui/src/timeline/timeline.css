@@ -274,30 +274,29 @@
   pointer-events: none;
 }
 
-/* The selection's actions name themselves; on a narrow window their icons stand alone. */
+/* The selection's actions name themselves; where their names do not fit (TimelineView's useCompactActions marks the
+   bar data-compact), their icons stand alone, named in their tooltips. */
 
 .btn-collapsible svg {
   display: none;
 }
 
-@media (max-width: 1240px) {
-  .btn-collapsible {
-    width: 36px;
-    padding: 0;
-  }
+[data-compact] .btn-collapsible {
+  width: 36px;
+  padding: 0;
+}
 
-  .btn-collapsible svg {
-    display: block;
-  }
+[data-compact] .btn-collapsible svg {
+  display: block;
+}
 
-  .btn-collapsible .btn-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
+[data-compact] .btn-collapsible .btn-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* The top bar's controls */

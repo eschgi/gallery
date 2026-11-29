@@ -64,6 +64,9 @@ pub(crate) struct Indexer {
     user_paused: AtomicBool,
     /// Thumbnails the UI is waiting for now; the background ones wait for them.
     pub(crate) on_demand: AtomicUsize,
+    /// Held while the thread scans, reads a batch or makes a batch of thumbnails, and while items are moved: a move
+    /// never falls in the middle of one, which would find a file gone from where it listed it.
+    files: Mutex<()>,
 }
 
 impl Indexer {
@@ -80,11 +83,17 @@ impl Indexer {
             stop: AtomicBool::new(false),
             user_paused: AtomicBool::new(false),
             on_demand: AtomicUsize::new(0),
+            files: Mutex::new(()),
         }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Waits for the step the thread is in, and keeps it from starting another until dropped.
+    pub(crate) fn hold_files(&self) -> MutexGuard<'_, ()> {
+        self.files.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub(crate) fn status(&self) -> IndexStatus {
@@ -464,7 +473,11 @@ fn run_jobs(
         let folder = path.to_string_lossy().into_owned();
         inner.status_changed(|status| status.current_folder = Some(folder));
     };
-    let outcome = scan::scan(library, &scopes, &inner.indexer.stop, &mut on_folder);
+    let outcome = {
+        // No move comes between listing a folder and writing down what it holds.
+        let _files = inner.indexer.hold_files();
+        scan::scan(library, &scopes, &inner.indexer.stop, &mut on_folder)
+    };
     inner.indexer.set_scanning(BTreeSet::new());
     let outcome = outcome?;
     thumbnails::delete_items(thumbnail_db, &outcome.removed_items)?;
@@ -554,7 +567,9 @@ enum Read {
     Failed(&'static str),
 }
 
+/// Reads a batch of items' metadata. No move comes between the query that picks them and what they read is written.
 fn read_batch(inner: &Inner, library: &mut Connection, workers: usize, changes: &mut Changes) -> Result<bool> {
+    let _files = inner.indexer.hold_files();
     let batch: Vec<ToRead> = {
         let mut statement = library.prepare_cached(
             "select i.id, i.stamp, i.relative_path, l.path, i.file_name, i.kind, i.modified_at
@@ -702,7 +717,9 @@ pub(crate) fn aspect_milli(width: u32, height: u32) -> u32 {
     u32::try_from(aspect).unwrap_or(u32::MAX).clamp(50, 20_000)
 }
 
+/// Makes a batch of thumbnails. No move comes between the query that picks the items and what was made is written.
 fn thumbnail_batch(inner: &Inner, library: &mut Connection, workers: usize, changes: &mut Changes) -> Result<bool> {
+    let _files = inner.indexer.hold_files();
     let batch: Vec<(i64, i64)> = {
         let mut statement = library.prepare_cached(
             "select id, stamp from item where thumbnail_state = 0 and read_state != 0 and offline = 0

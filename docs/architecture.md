@@ -2,8 +2,9 @@
 
 Gallery shows the photos and videos in the folders its user chooses: a timeline grouped by day, albums, and a viewer
 with each item's details. It reads the files where they are and changes none of them; only an operation the user asks
-for (copy to a folder, move to the Recycle Bin) touches the disk, and receiving from a phone, which puts the files the
-phone sends into the upload folder as new ones. It runs on Windows first; macOS and Linux follow from the same code.
+for (copy or move to a folder, move to the Recycle Bin) touches the disk, and receiving from a phone, which puts the
+files the phone sends into the upload folder as new ones. It runs on Windows first; macOS and Linux follow from the same
+code.
 
 This page records the decisions and how the code carries them out. The screens are in [`ui.md`](ui.md), installing in
 [`installation.md`](installation.md).
@@ -68,6 +69,15 @@ sessions).
   read, as reading it would download it. It is read once it is on the PC.
 - **Reading** takes the metadata first, a few kilobytes of the file, the newest files first; the thumbnail is made
   later, in a queue.
+- **Moving** (*Move to…*, `Library::move_items`) puts items' files into a folder the user chose, under their names or
+  numbered where one is taken (`IMG_1 (2).jpg`), never replacing a file: on the same drive a rename, which keeps
+  everything about the file; across drives a copy with its modified time, flushed to the disk before the original goes
+  (when the original cannot go, the copy goes instead). Into a library folder, an item keeps its row at once, so its
+  albums, its date added and its thumbnails stay with it, and the folder it is in now becomes its album; moved
+  anywhere else, or into a folder the scan skips, it leaves the library. An item already in that folder stays. A move
+  never falls into the indexer's work: the indexer holds a lock while it scans, reads a batch or makes a batch of
+  thumbnails, and a move waits for it, as each would otherwise find a file gone from where it listed it. A thumbnail
+  asked for that cannot be made because its file has just moved is not kept as a failure.
 
 ### The date taken
 
@@ -96,8 +106,9 @@ showed it: an evening photo taken in New York stays on its day when the library 
   itself included, that holds at least one photo or video directly in it is an album, named after the folder (`2026-11
   Alps weekend`) and shown under its parent folder (`D:\Photos\2026`); a folder that holds only other folders is none.
   Such an album follows its folder: files added there or removed join or leave it, and a renamed or moved folder is an
-  album under its new name. Items get into it only by being copied into the folder (*Copy to…*), so *Add to album*
-  offers the albums of one's own alone. Settings switches them off as a whole, and each one can be hidden.
+  album under its new name. Items get into it only by being copied or moved into the folder (*Copy to…*, *Move to…*), so
+  *Add to album* offers the albums of one's own alone. Settings switches them off as a whole, and each one can be
+  hidden.
 - **Search** finds albums by their name, their folder's path and their months and years as the language shown writes
   them: a substring, whatever its case and accents (*uber* finds *Über*), those matched by name first. The UI searches
   the list `albums` gives, at once over some thousand albums; SQLite's FTS5 is there should the file names of items

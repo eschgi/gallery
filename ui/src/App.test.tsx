@@ -70,6 +70,24 @@ describe("the timeline", () => {
   });
 });
 
+describe("moving", () => {
+  it("moves the selection into a folder, says where, and that they are there already", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: "Select all 9 items of Saturday 28 November" }));
+    await user.click(screen.getByRole("button", { name: "Move to…" }));
+    expect(await screen.findByText("Moved 9 items to C:\\Users\\Anna\\Pictures\\Sorted")).toBeInTheDocument();
+    expect(screen.queryByText("9 selected")).not.toBeInTheDocument();
+    // Still in the library: the folder they are in now is an album of its own.
+    const albums = await mock.albums();
+    expect(albums.folders.find((album) => album.name === "Sorted")?.itemCount).toBe(9);
+
+    await user.click(await screen.findByRole("button", { name: "Select all 9 items of Saturday 28 November" }));
+    await user.click(screen.getByRole("button", { name: "Move to…" }));
+    expect(await screen.findByText("Already in C:\\Users\\Anna\\Pictures\\Sorted")).toBeInTheDocument();
+  });
+});
+
 describe("settings", () => {
   it("switches the language at once", async () => {
     const user = userEvent.setup();

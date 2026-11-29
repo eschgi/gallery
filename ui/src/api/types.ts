@@ -184,6 +184,18 @@ export interface CopyReport {
   destination: string;
 }
 
+/** What *Move to…* did. */
+export interface MoveReport {
+  moved: number;
+  /** Files that could not be moved (gone, in use, or not allowed). */
+  failed: number;
+  /** Items already in the folder, left where they are. */
+  alreadyThere: number;
+  /** Whether the folder is in the library. Moved anywhere else, the items left it. */
+  inLibrary: boolean;
+  destination: string;
+}
+
 export interface CacheInfo {
   bytes: number;
   thumbnails: number;

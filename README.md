@@ -1,8 +1,8 @@
 # Gallery
 
 A simple viewer for the photos and videos on your PC: everything in one timeline, grouped by day, newest first. One
-click on a day selects all of it, to put it into an album or copy it somewhere. Gallery reads your folders where they
-are and never changes a file.
+click on a day selects all of it, to put it into an album, copy it or move it somewhere. Gallery reads your folders
+where they are and changes a file only when you ask: copied, moved or put in the Recycle Bin.
 
 ![The timeline](docs/screenshots/timeline.jpg)
 
@@ -10,8 +10,9 @@ are and never changes a file.
 
 - **Timeline**: photos and videos in justified rows under their day, sorted by the date they were taken (from their
   EXIF or QuickTime data), or by date modified, date added, name or size. A scrubber jumps through the years.
-- **Select a day with one click**, or single items, a range, or everything; then add them to an album, copy them to a
-  folder, show them in Explorer or move them to the Recycle Bin.
+- **Select a day with one click**, or single items, a range, or everything; then add them to an album, copy or move
+  them to a folder, show them in Explorer or move them to the Recycle Bin. Moved within your folders, they keep their
+  albums.
 - **Albums**: your own, and one for each folder with photos or videos, found by themselves. A search finds them by
   name, folder or date when there are many. No album moves a file.
 - **Viewer** for photos and videos, with the details: when it was taken and where that date came from, the camera, the

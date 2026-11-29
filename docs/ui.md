@@ -17,12 +17,16 @@ stay out of the repository; what was decided is written down here.
 - **Searching albums**: typing in *Search albums* lists the albums whose name, folder or dates match, those matched by
   name first, the match marked, with *Show all* to the Albums page; on the Albums page it filters the page itself.
 - **A selection** turns the top bar into the selection's: ✕, *9 selected · from Saturday, 28 November*, then *Add to
-  album*, *Slideshow*, *Copy to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a popover:
-  *Find or name an album*, then *New album* (named after the day when one day is selected, or after what was typed),
-  then the user's own albums, the most recently changed first. Albums from folders are not offered: they follow their
-  folder, and *Copy to…* puts items into one. Adding confirms in a toast with *Open album*. Below 1240 px of width
-  *Slideshow*, *Copy to…*, *Show in Explorer* and *Remove from album* become icons named in their tooltips, so that
-  German fits a window of 960 px. *Show in Explorer* with several items selected shows the first.
+  album*, *Slideshow*, *Copy to…*, *Move to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a
+  popover: *Find or name an album*, then *New album* (named after the day when one day is selected, or after what was
+  typed), then the user's own albums, the most recently changed first. Albums from folders are not offered: they follow
+  their folder, and *Copy to…* or *Move to…* puts items into one. Adding confirms in a toast with *Open album*. *Move
+  to…* asks for a folder and says in a toast what it did: *Moved 9 items to D:\Photos\Sorted*, with how many were there
+  already or could not be moved, and, for a folder outside the library, that Gallery no longer shows them. Where the
+  actions' names do not fit beside the count (a narrow window, a long language, *Remove from album* on an album's page),
+  *Slideshow*, *Copy to…*, *Move to…*, *Show in Explorer* and *Remove from album* become icons named in their tooltips,
+  measured rather than at a fixed width, so that German fits a window of 960 px. *Show in Explorer* with several items
+  selected shows the first.
 - **Sort and show**: Date taken (from the item's own data), Date modified, Date added, Name, File size, in the order the
   field suggests: *Newest first* or *Oldest first* for the dates, *A to Z* or *Z to A* for the name (which starts at A),
   *Largest first* or *Smallest first* for the size (which starts at the largest). The dates group the timeline into
@@ -168,6 +172,7 @@ in every language, though Italian writes its weekdays and months small inside a 
 | *From folders*, *Folder* | *Aus Ordnern*, *Ordner* | *Dalle cartelle*, *Cartella* | the albums found by themselves: each a folder with photos or videos, named after it |
 | *Search albums* | *Alben suchen* | *Cerca album* | the search in the sidebar |
 | *Copy to…* | *Kopieren nach…* | *Copia in…* | copies the selection into a folder |
+| *Move to…* | *Verschieben nach…* | *Sposta in…* | moves the selection's files into a folder, as Explorer's *Move to* |
 | *Move to the Recycle Bin* | *In den Papierkorb verschieben* | *Sposta nel Cestino* | delete: the file can be put back from the Recycle Bin |
 | *Show in Explorer* | *Im Explorer anzeigen* | *Mostra in Esplora file* | opens the folder with the file selected (*Show in Finder* on a Mac) |
 | *Open in the default app* | *In der Standard-App öffnen* | *Apri nell’app predefinita* | opens the file in the program Windows opens it with |

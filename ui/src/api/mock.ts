@@ -7,7 +7,7 @@
 // ?password=1 (mockReceive.ts).
 
 import type { Backend, ThumbnailSize } from "./backend";
-import { generateLibrary, type MockItem, type MockLanguage, type MockLibrary } from "./mockLibrary";
+import { generateLibrary, type MockFolder, type MockItem, type MockLanguage, type MockLibrary } from "./mockLibrary";
 import { createMockReceiving } from "./mockReceive";
 import type {
   AlbumLink,
@@ -192,6 +192,25 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     paths.set(`${folders.get(item.folderId)!.path}\\${item.fileName}`, item);
   }
   const libraryPathOf = new Map(library.libraryFolders.map((folder) => [folder.id, folder.path]));
+  /** The folder the mock's picker chooses for *Move to…*: Pictures\Sorted, a folder of the library, made at the first move. */
+  const sortedFolder = (): MockFolder => {
+    const pictures = library.libraryFolders.find((folder) => folder.path.endsWith("\\Pictures"))!;
+    const path = `${pictures.path}\\Sorted`;
+    const known = library.folders.find((folder) => folder.path === path);
+    if (known) {
+      return known;
+    }
+    const folder: MockFolder = {
+      id: Math.max(...library.folders.map((each) => each.id)) + 1,
+      libraryFolderId: pictures.id,
+      path,
+      parentPath: pictures.path,
+      name: "Sorted",
+    };
+    library.folders.push(folder);
+    folders.set(folder.id, folder);
+    return folder;
+  };
 
   let settings: Settings = {
     theme: "graphite",
@@ -799,6 +818,30 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       }),
 
     copyTo: (itemIds) => answer(() => ({ copied: itemIds.length, failed: 0, destination: "D:\\Export" })),
+    moveTo: (itemIds) =>
+      answer(() => {
+        const destination = sortedFolder();
+        let moved = 0;
+        let alreadyThere = 0;
+        let failed = 0;
+        for (const id of itemIds) {
+          const item = items.get(id);
+          if (!item || recycled.has(id)) {
+            failed += 1;
+          } else if (item.folderId === destination.id) {
+            alreadyThere += 1;
+          } else {
+            paths.delete(`${folders.get(item.folderId)!.path}\\${item.fileName}`);
+            item.folderId = destination.id;
+            paths.set(`${destination.path}\\${item.fileName}`, item);
+            moved += 1;
+          }
+        }
+        if (moved > 0) {
+          setTimeout(() => emitChange({ items: true, albums: true, folders: true }), 0);
+        }
+        return { moved, failed, alreadyThere, inLibrary: true, destination: destination.path };
+      }),
     moveToRecycleBin: (itemIds) =>
       answer(() => {
         let moved = 0;

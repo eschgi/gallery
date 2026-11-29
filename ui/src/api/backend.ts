@@ -11,6 +11,7 @@ import type {
   ItemDetails,
   LibraryChange,
   LibraryFolderInfo,
+  MoveReport,
   ReceiveStatus,
   Settings,
   SettingsPatch,
@@ -52,6 +53,8 @@ export interface Backend {
 
   /** Asks for a folder and copies the items into it; null when the user cancels the picker. */
   copyTo(itemIds: number[]): Promise<CopyReport | null>;
+  /** Asks for a folder and moves the items into it; null when the user cancels the picker. */
+  moveTo(itemIds: number[]): Promise<MoveReport | null>;
   /** Returns how many were moved. */
   moveToRecycleBin(itemIds: number[]): Promise<number>;
   revealInExplorer(itemId: number): Promise<void>;

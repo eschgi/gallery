@@ -100,6 +100,7 @@ export function makeIt(f: Formatter): Dictionary {
     fromDays: (count) => pick(count, `da ${n(count)} giorno`, `da ${n(count)} giorni`, `da ${n(count)} di giorni`),
     addToAlbum: "Aggiungi all’album",
     copyTo: "Copia in…",
+    moveTo: "Sposta in…",
     showInExplorer: "Mostra in Esplora file",
     moveToRecycleBin: "Sposta nel Cestino",
     removeFromAlbum: "Rimuovi dall’album",
@@ -111,7 +112,7 @@ export function makeIt(f: Formatter): Dictionary {
     noneOfYours: (query) => `Nessuno dei tuoi album corrisponde a “${query}”`,
     untitledAlbum: "Album senza nome",
     noAlbumsYet: "Non hai ancora album tuoi.",
-    folderHint: "Gli album dalle cartelle seguono la loro cartella: con “Copia in…” vi si aggiungono elementi.",
+    folderHint: "Gli album dalle cartelle seguono la loro cartella: con “Copia in…” e “Sposta in…” vi si aggiungono elementi.",
 
     added: (count, album) =>
       pick(count, `${items(count)} aggiunto a “${album}”`, `${items(count)} aggiunti a “${album}”`),
@@ -121,6 +122,16 @@ export function makeIt(f: Formatter): Dictionary {
       pick(count, `${items(count)} copiato in ${destination}`, `${items(count)} copiati in ${destination}`),
     copyFailed: (count) =>
       pick(count, `${n(count)} non è stato copiato`, `${n(count)} non sono stati copiati`),
+    moved: (count, destination) =>
+      pick(count, `${items(count)} spostato in ${destination}`, `${items(count)} spostati in ${destination}`),
+    moveFailed: (count) =>
+      pick(count, `${n(count)} non è stato spostato`, `${n(count)} non sono stati spostati`),
+    movedAlreadyThere: (count) => pick(count, `${n(count)} era già lì`, `${n(count)} erano già lì`),
+    alreadyIn: (destination) => `Già in ${destination}`,
+    movedOutside: (count) =>
+      one(count)
+        ? "La cartella non fa parte della raccolta, quindi Gallery non lo mostra più."
+        : "La cartella non fa parte della raccolta, quindi Gallery non li mostra più.",
     recycled: (count) =>
       pick(count, `${items(count)} spostato nel Cestino`, `${items(count)} spostati nel Cestino`),
     removedFrom: (count, album) =>

@@ -370,6 +370,20 @@ pub struct CopyReport {
     pub destination: String,
 }
 
+/// What *Move to…* did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveReport {
+    pub moved: u32,
+    /// Files that could not be moved (gone, in use, or not allowed).
+    pub failed: u32,
+    /// Items already in the folder, left where they are.
+    pub already_there: u32,
+    /// Whether the folder is in the library. Moved anywhere else, the items left it.
+    pub in_library: bool,
+    pub destination: String,
+}
+
 /// The thumbnails' database.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

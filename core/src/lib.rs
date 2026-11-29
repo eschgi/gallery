@@ -2,7 +2,8 @@
 //!
 //! The library keeps the folders the user chose, the items found in them and all their subfolders, the albums and the
 //! thumbnails, in two SQLite databases in its data folder (`docs/architecture.md`). It reads files and never writes
-//! them: only [`Library::copy_items`] and [`Library::move_to_recycle_bin`] touch the disk, when the user asks.
+//! them: only [`Library::copy_items`], [`Library::move_items`], [`Library::move_to_recycle_bin`] and receiving from a
+//! phone touch the disk, when the user asks.
 //!
 //! [`Library`] is the whole API the app uses. It is cheap to clone, and every method may be called from any thread.
 
@@ -35,7 +36,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 pub use error::{Error, ErrorCode, Result};
 pub use model::*;
@@ -205,6 +206,10 @@ impl Inner {
             );
             None
         });
+        if made.is_none() && !item.path.exists() {
+            // Moved meanwhile, or gone: no failure is kept that would stand for the file where it is now.
+            return Ok(None);
+        }
         let bytes = made.map(|made| made.bytes).unwrap_or_default();
         thumbnails::store(&connection, item.id, size, item.stamp, &bytes)?;
         Ok(non_empty(bytes))
@@ -247,6 +252,88 @@ impl Inner {
             transaction.commit()?;
         }
         thumbnails::delete_items(&*self.thumbnails.get()?, ids)
+    }
+
+    /// Where a folder is in the library: its library folder and its path below it. `None` outside every library
+    /// folder, and in a folder the scan leaves out (`$RECYCLE.BIN`, a folder whose name starts with a dot).
+    fn place_of(&self, folder: &Path) -> Result<Option<(folders::LibraryFolder, String)>> {
+        let library_folders = folders::all(&*self.library.get()?)?;
+        let Some(library_folder) = library_folders
+            .into_iter()
+            .filter(|library_folder| folders::contains(&library_folder.path, folder))
+            .max_by_key(|library_folder| library_folder.path.components().count())
+        else {
+            return Ok(None);
+        };
+        let Some(relative) = folders::relative(&library_folder.path, folder) else {
+            return Ok(None);
+        };
+        if relative
+            .split('/')
+            .any(|name| !name.is_empty() && !files::folder_is_scanned(name))
+        {
+            return Ok(None);
+        }
+        Ok(Some((library_folder, relative)))
+    }
+
+    /// Writes down where moved items' files are now (item, file before, file now): in a library folder an item keeps
+    /// its row, with its albums, its date added and its thumbnails; anywhere else it leaves the library.
+    fn record_moves(
+        &self,
+        moved: &[(i64, PathBuf, PathBuf)],
+        place: Option<&(folders::LibraryFolder, String)>,
+    ) -> Result<()> {
+        if moved.is_empty() {
+            return Ok(());
+        }
+        let Some((library_folder, relative_dir)) = place else {
+            let ids: Vec<i64> = moved.iter().map(|(id, _, _)| *id).collect();
+            return self.remove_items(&ids);
+        };
+        let mut replaced = Vec::new();
+        {
+            let mut connection = self.library.get()?;
+            let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let folder_id = scan::folder_row(&transaction, library_folder.id, &library_folder.path, relative_dir)?;
+            {
+                let mut stale = transaction.prepare_cached(
+                    "select id from item where library_folder_id = ?1 and relative_path = ?2 and id != ?3",
+                )?;
+                let mut remove = transaction.prepare_cached("delete from item where id = ?1")?;
+                let mut update = transaction.prepare_cached(
+                    "update item set library_folder_id = ?2, folder_id = ?3, relative_path = ?4, file_name = ?5,
+                         name_key = ?6, pending_read = case when file_name = ?5 then pending_read else 1 end
+                     where id = ?1",
+                )?;
+                for (id, _, target) in moved {
+                    let name = target
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let relative_path = folders::join(relative_dir, &name);
+                    // A row still at that path is a file gone without the library seeing it: the name was free.
+                    let gone: Vec<i64> = stale
+                        .query_map(params![library_folder.id, relative_path, id], |row| row.get(0))?
+                        .collect::<rusqlite::Result<_>>()?;
+                    for gone in gone {
+                        remove.execute([gone])?;
+                        replaced.push(gone);
+                    }
+                    // A new name may carry another date in it, so the item is read again.
+                    update.execute(params![
+                        id,
+                        library_folder.id,
+                        folder_id,
+                        relative_path,
+                        name,
+                        names::name_key(&name)
+                    ])?;
+                }
+            }
+            transaction.commit()?;
+        }
+        thumbnails::delete_items(&*self.thumbnails.get()?, &replaced)
     }
 }
 
@@ -580,6 +667,68 @@ impl Library {
         let copies: Vec<PathBuf> = copies.iter().filter_map(|copy| folders::normalize(copy).ok()).collect();
         if !copies.is_empty() {
             self.inner.indexer.queue_paths(copies);
+        }
+        Ok(report)
+    }
+
+    /// Moves items' files into a folder under their names, or ` (2)`, ` (3)` where a name is taken: nothing is
+    /// replaced. Into a library folder an item keeps its albums, its date added and its thumbnails; moved anywhere else
+    /// it leaves the library. An item already in that folder stays where it is.
+    pub fn move_items(&self, item_ids: &[i64], destination: &Path) -> Result<MoveReport> {
+        if !destination.is_dir() {
+            return Err(Error::NotFound(format!("folder {}", destination.display())));
+        }
+        let destination = folders::normalize(destination)?;
+        let mut report = MoveReport {
+            moved: 0,
+            failed: 0,
+            already_there: 0,
+            in_library: false,
+            destination: destination.to_string_lossy().into_owned(),
+        };
+        let place = self.inner.place_of(&destination)?;
+        report.in_library = place.is_some();
+        let moved = {
+            // Not in the middle of the indexer's scan, reading or thumbnails: each would find a file gone from where it
+            // was listed.
+            let _files = self.inner.indexer.hold_files();
+            let mut moved: Vec<(i64, PathBuf, PathBuf)> = Vec::new();
+            for (id, path) in self.inner.item_paths(item_ids)? {
+                let Some(path) = path else {
+                    report.failed += 1;
+                    continue;
+                };
+                if path
+                    .parent()
+                    .is_some_and(|folder| folders::key(folder) == folders::key(&destination))
+                {
+                    report.already_there += 1;
+                    continue;
+                }
+                match operations::move_file(&path, &destination) {
+                    Ok(target) => moved.push((id, path, target)),
+                    Err(error) => {
+                        log::warn!(
+                            "could not move {} to {}: {error}",
+                            path.display(),
+                            destination.display()
+                        );
+                        report.failed += 1;
+                    }
+                }
+            }
+            // The files have moved: a database that cannot follow is put right by the scan below.
+            if let Err(error) = self.inner.record_moves(&moved, place.as_ref()) {
+                log::error!("the library could not follow {} moved files: {error}", moved.len());
+            }
+            moved
+        };
+        report.moved = u32::try_from(moved.len()).unwrap_or(u32::MAX);
+        if !moved.is_empty() {
+            // Both ends are scanned too: what a row cannot know, as a file kept online only that arrived downloaded.
+            let paths = moved.into_iter().flat_map(|(_, from, to)| [from, to]).collect();
+            self.inner.indexer.queue_paths(paths);
+            self.inner.changed(true, true, true);
         }
         Ok(report)
     }

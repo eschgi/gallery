@@ -43,9 +43,10 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
   `node --test .claude/hooks/confirm-risky-git-commands.test.mjs`.
 
 ## Rules
-- **Files are read, never written.** Only an operation the user asked for touches the disk: copying to a folder, moving
-  to the Recycle Bin (never deleting outright), and receiving from a phone, which puts what it sends into the upload
-  folder as new files, never over one. No metadata is written back into a file.
+- **Files are read, never written.** Only an operation the user asked for touches the disk: copying or moving to a
+  folder (never replacing a file), moving to the Recycle Bin (never deleting outright), and receiving from a phone,
+  which puts what it sends into the upload folder as new files, never over one. No metadata is written back into a
+  file.
 - **The date taken has one home**: one module of `core/` holds its rules, tested with real sample files, and every view
   reads `taken_day` and `taken_local` from the database rather than working a date out again.
 - **No network requests** from the app: no telemetry, no fetched fonts or map tiles. While *Receive* is on, it answers

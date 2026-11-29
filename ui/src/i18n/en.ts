@@ -103,6 +103,7 @@ export function makeEn(f: Formatter) {
     fromDays: (count: number) => (one(count) ? `from ${n(count)} day` : `from ${n(count)} days`),
     addToAlbum: "Add to album",
     copyTo: "Copy to…",
+    moveTo: "Move to…",
     showInExplorer: "Show in Explorer",
     moveToRecycleBin: "Move to the Recycle Bin",
     removeFromAlbum: "Remove from album",
@@ -115,7 +116,7 @@ export function makeEn(f: Formatter) {
     noneOfYours: (query: string) => `None of your albums matches “${query}”`,
     untitledAlbum: "Untitled album",
     noAlbumsYet: "You have no albums of your own yet.",
-    folderHint: "Albums from folders follow their folder: Copy to… puts items into one.",
+    folderHint: "Albums from folders follow their folder: Copy to… and Move to… put items into one.",
 
     // Confirmations
     added: (count: number, album: string) => `Added ${items(count)} to ${album}`,
@@ -123,6 +124,14 @@ export function makeEn(f: Formatter) {
     dismiss: "Dismiss",
     copied: (count: number, destination: string) => `Copied ${items(count)} to ${destination}`,
     copyFailed: (count: number) => `${n(count)} could not be copied`,
+    moved: (count: number, destination: string) => `Moved ${items(count)} to ${destination}`,
+    moveFailed: (count: number) => `${n(count)} could not be moved`,
+    movedAlreadyThere: (count: number) => `${n(count)} already there`,
+    alreadyIn: (destination: string) => `Already in ${destination}`,
+    movedOutside: (count: number): string =>
+      one(count)
+        ? "That folder is not in the library, so Gallery no longer shows it."
+        : "That folder is not in the library, so Gallery no longer shows them.",
     recycled: (count: number) => `Moved ${items(count)} to the Recycle Bin`,
     removedFrom: (count: number, album: string) => `Removed ${items(count)} from ${album}`,
     pathCopied: "Copied the path",

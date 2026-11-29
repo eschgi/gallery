@@ -13,9 +13,11 @@ paths:
 - The schema is `src/db/library/*.sql` and `src/db/thumbnails/*.sql`, applied in order and counted by
   `PRAGMA user_version`. Until the first release `001_initial.sql` changes in place; after it, a change is a new
   numbered file, and one that shipped is never edited.
-- Files are read, never written: only `copy_items` (into the folder the user chose, never overwriting),
-  `move_to_recycle_bin` (the `trash` crate) and receiving (`src/receive/finish.rs`, what a phone sends, into the upload
-  folder as new files, renamed without ever replacing one) touch the disk.
+- Files are read, never written: only `copy_items` (into the folder the user chose, never overwriting), `move_items`
+  (renamed into it without replacing a file, or copied, flushed and the original removed across drives; the item keeps
+  its row, and waits for the indexer's step through `Indexer::hold_files`), `move_to_recycle_bin` (the `trash` crate)
+  and receiving (`src/receive/finish.rs`, what a phone sends, into the upload folder as new files, renamed without ever
+  replacing one) touch the disk.
 - Receiving is `src/receive/`: the tus protocol (`tus.rs`, after tus-rs: the data file's size is the offset, a PATCH
   that fails keeps nothing), the HTTP server and its guard (`server.rs`: private peers, `Host`, `Origin`, sessions, the
   password, the limits), finishing (`finish.rs`) and what lasts in `<data>\receiving` (`sessions.rs`, `received.rs`,

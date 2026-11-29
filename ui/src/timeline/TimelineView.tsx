@@ -1,7 +1,7 @@
 // A timeline with its top bar, its selection, its viewer and its slideshow: the home page, and an album's page with the
 // album's items.
 
-import { BookMinus, ChevronDown, Copy, FolderOpen, MonitorPlay, Trash, X } from "lucide-react";
+import { BookMinus, ChevronDown, Copy, FolderInput, FolderOpen, MonitorPlay, Trash, X } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AlbumRef, AlbumSummary, TimelineEntry } from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
@@ -22,8 +22,53 @@ import { Viewer } from "../viewer/Viewer";
 import { AlbumPicker } from "./AlbumPicker";
 import { ShowControl, SizeControl, SortControl } from "./HeaderControls";
 import { daysOf, entryOf, inOrder, useTimelineModel, type TimelineModel } from "./model";
+import { moveMessage } from "./moveMessage";
 import { TimelineGrid, type GridHandlers } from "./TimelineGrid";
 import "./timeline.css";
+
+/**
+ * Lets the header's actions name themselves while they fit beside its title, and stand as icons named in their
+ * tooltips when they do not: in a narrow window, in a long language, with one more action on an album's page. It marks
+ * the header `data-compact`, measured with the names shown: again whenever what it says changes, and once it is as
+ * wide as the names needed.
+ */
+function useCompactActions(header: HTMLElement | null) {
+  useLayoutEffect(() => {
+    if (!header) {
+      return undefined;
+    }
+    let needed = 0;
+    const fit = () => {
+      if (header.hasAttribute("data-compact")) {
+        if (header.clientWidth < needed) {
+          return;
+        }
+        header.removeAttribute("data-compact");
+      }
+      // The actions never shrink: what does not fit either spills out of the header or squeezes its title.
+      const title = header.querySelector<HTMLElement>(".selection-title, .page-title");
+      const short = Math.max(header.scrollWidth - header.clientWidth, title ? title.scrollWidth - title.clientWidth : 0);
+      if (short > 1) {
+        needed = header.clientWidth + short;
+        header.setAttribute("data-compact", "");
+      }
+    };
+    const measureAgain = () => {
+      header.removeAttribute("data-compact");
+      fit();
+    };
+    measureAgain();
+    // Its words and actions (the count, the day, the language, an album's own action), not the mark it is given.
+    const changes = new MutationObserver(measureAgain);
+    changes.observe(header, { childList: true, subtree: true, characterData: true });
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    sizes?.observe(header);
+    return () => {
+      changes.disconnect();
+      sizes?.disconnect();
+    };
+  }, [header]);
+}
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA");
@@ -160,6 +205,20 @@ export function TimelineView({
     }
   };
 
+  const move = (ids: number[]) => {
+    backend.moveTo(ids).then((report) => {
+      if (!report) {
+        return;
+      }
+      toast.show({ message: moveMessage(t, report), tone: report.failed > 0 ? "error" : "info" });
+      if (report.moved > 0) {
+        clear();
+        library.itemsChanged();
+        library.reloadAlbums();
+      }
+    }, fail);
+  };
+
   const recycle = (ids: number[]) => {
     setRecycleIds(null);
     backend.moveToRecycleBin(ids).then((moved) => {
@@ -238,10 +297,12 @@ export function TimelineView({
     days.length === 1 ? f.dateLong(days[0]!) : days.length > 1 ? f.dayRange(days[0]!, days[days.length - 1]!) : t.untitledAlbum;
   const selectionFrom =
     days.length === 1 ? t.fromDay(f.dayInSentence(days[0]!, currentYear)) : days.length > 1 ? t.fromDays(days.length) : null;
+  const [headerBar, setHeaderBar] = useState<HTMLElement | null>(null);
+  useCompactActions(headerBar);
 
   const header =
     selection.size > 0 ? (
-      <header className="page-header page-header-selecting">
+      <header ref={setHeaderBar} className="page-header page-header-selecting">
         <button type="button" className="icon-btn" aria-label={t.clearSelection} title={t.clearSelection} onClick={clear}>
           <X size={20} strokeWidth={2} aria-hidden />
         </button>
@@ -308,6 +369,10 @@ export function TimelineView({
             <Copy size={18} strokeWidth={2} aria-hidden />
             <span className="btn-label">{t.copyTo}</span>
           </button>
+          <button type="button" className="btn btn-ghost btn-collapsible" title={t.moveTo} onClick={() => move(selectedIds)}>
+            <FolderInput size={18} strokeWidth={2} aria-hidden />
+            <span className="btn-label">{t.moveTo}</span>
+          </button>
           <button
             type="button"
             className="btn btn-ghost btn-collapsible"
@@ -334,7 +399,7 @@ export function TimelineView({
         </div>
       </header>
     ) : (
-      <header className="page-header">
+      <header ref={setHeaderBar} className="page-header">
         <div className="page-title">{title(model ? model.timeline.total : null)}</div>
         <div className="page-controls">
           {model && model.order.length > 0 && (
