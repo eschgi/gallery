@@ -15,7 +15,7 @@ request (`.github/workflows/build.yml`).
 | `uninstall.ps1` | removes it |
 | `en\install.psd1`, `de\install.psd1`, `it\install.psd1` | the two scripts' words in English, German and Italian |
 | `README.txt` | how to install, in three lines, in English, German and Italian |
-| `LICENSES.txt` | the open-source components it ships and their licenses |
+| `LICENSES.txt` | Gallery's own license (MIT), then the open-source components it ships and their licenses |
 
 Beside it, `Gallery-<version>-windows-x64.zip.sha256` holds its SHA-256 checksum.
 
@@ -91,9 +91,10 @@ cargo install cargo-about --locked --features cli
 ```
 
 `package.ps1` builds the program (`npx tauri build --no-bundle` in `app/`, which builds the UI first), lists the
-licenses (`packaging/licenses/licenses.mjs`: the Rust crates through cargo-about, with the licenses `about.toml` accepts,
-the UI's npm packages from `package-lock.json`, and Inter), checks that the scripts and their words have the encodings
-and line ends Windows PowerShell 5.1 needs, and zips the lot. `-SkipBuild` takes a program already built.
+licenses (`packaging/licenses/licenses.mjs`: Gallery's own `LICENSE`, the Rust crates through cargo-about, with the
+licenses `about.toml` accepts, the UI's npm packages from `package-lock.json`, and Inter), checks that the scripts and
+their words have the encodings and line ends Windows PowerShell 5.1 needs, and zips the lot. `-SkipBuild` takes a
+program already built.
 
 ## Rules for the scripts
 

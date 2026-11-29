@@ -30,4 +30,4 @@ Italiano
 Portatile, per una chiavetta USB: metti un file vuoto chiamato "portable" accanto a Gallery.exe e avvia Gallery.exe.
 La raccolta e le miniature restano allora in una cartella "data" accanto, e non viene installato nulla.
 
-The open-source components Gallery ships and their licenses: LICENSES.txt.
+Gallery is under the MIT License; its text and the licenses of the open-source components it ships are in LICENSES.txt.

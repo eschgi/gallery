@@ -69,3 +69,8 @@ npx tauri dev                   # in app/: the app itself
   thumbnails and the timeline work.
 - [docs/ui.md](docs/ui.md): the screens, the keys, the themes and the words.
 - [docs/installation.md](docs/installation.md): the ZIP, what `install.ps1` does, and building the ZIP.
+
+## License
+
+Gallery is under the [MIT License](LICENSE), Copyright (c) 2026 Stefan Eschgfäller. The release ZIP carries it in
+`LICENSES.txt`, followed by the open-source components Gallery ships and their licenses.

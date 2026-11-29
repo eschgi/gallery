@@ -2,6 +2,7 @@
   "name": "gallery-ui",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Gallery's UI: the timeline, the viewer, albums and settings, in the app's WebView; and the page a phone sends from.",
   "type": "module",
   "scripts": {
