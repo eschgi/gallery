@@ -19,6 +19,8 @@ paths:
   `licenses/licenses.mjs` does not accept: taking one in is a decision, not a fix. The npm packages listed are those the
   UI's builds hold (`ui/dist-packages`), not every package the lockfile reaches; a package without a license file gives
   its README's license section when that holds the whole text.
+- A running Gallery is ended with `Gallery.exe --quit`, never by closing its window, which only hides it in the
+  notification area; what has not ended 15 seconds later is stopped by force.
 - CI (`.github/workflows/build.yml`) parses the scripts in both PowerShells, builds the ZIP, installs it with 5.1,
-  starts `Gallery.exe` with `GALLERY_DATA_DIR` and uninstalls it with 7: a change to what is installed changes those
-  checks with it.
+  starts `Gallery.exe` with `GALLERY_DATA_DIR`, ends it with `--quit` and uninstalls it with 7: a change to what is
+  installed changes those checks with it.

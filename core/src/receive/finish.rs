@@ -80,7 +80,9 @@ fn place(data: &Path, target: &Path) -> io::Result<()> {
     match platform::rename_no_replace(data, target) {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
             let temporary = target.with_file_name(format!(".{}.gallery-copy", super::tus::random_id()?));
-            let copied = fs::copy(data, &temporary).and_then(|_| File::open(&temporary)?.sync_all());
+            // Flushed through a handle that may write: Windows flushes no file opened only to read.
+            let copied =
+                fs::copy(data, &temporary).and_then(|_| File::options().write(true).open(&temporary)?.sync_all());
             if let Err(error) = copied {
                 let _ = fs::remove_file(&temporary);
                 return Err(error);

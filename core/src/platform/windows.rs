@@ -31,12 +31,13 @@ use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInst
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, IBindCtx};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::UI::Shell::{
-    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_RESIZETOFIT,
+    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_RESIZETOFIT, SIIGBF_THUMBNAILONLY,
 };
 use windows::core::GUID;
 use windows::core::PCWSTR;
 
-/// The Shell's thumbnail of a file, as Explorer shows it, at most `max_edge` on its long edge.
+/// The Shell's thumbnail of a file, as Explorer shows it, at most `max_edge` on its long edge. Only a thumbnail: where
+/// the Shell has none (no codec, a damaged file), it would give the file type's icon, which is no picture of the item.
 pub fn shell_thumbnail(path: &Path, max_edge: u32) -> Option<image::RgbaImage> {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
     let edge = i32::try_from(max_edge).ok()?;
@@ -48,7 +49,10 @@ pub fn shell_thumbnail(path: &Path, max_edge: u32) -> Option<image::RgbaImage> {
         let factory: IShellItemImageFactory =
             SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None::<&IBindCtx>).ok()?;
         let bitmap = factory
-            .GetImage(SIZE { cx: edge, cy: edge }, SIIGBF_RESIZETOFIT | SIIGBF_BIGGERSIZEOK)
+            .GetImage(
+                SIZE { cx: edge, cy: edge },
+                SIIGBF_RESIZETOFIT | SIIGBF_BIGGERSIZEOK | SIIGBF_THUMBNAILONLY,
+            )
             .ok()?;
         let image = read_bitmap(bitmap);
         let _ = DeleteObject(HGDIOBJ(bitmap.0));
@@ -100,8 +104,8 @@ unsafe fn read_bitmap(bitmap: HBITMAP) -> Option<image::RgbaImage> {
         return None;
     }
     // GDI gives BGRA. Most thumbnails leave the alpha at 0 although they are opaque: then it is made opaque.
-    let opaque = pixels.chunks_exact(4).all(|pixel| pixel[3] == 0);
-    for pixel in pixels.chunks_exact_mut(4) {
+    let opaque = pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0);
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
         if opaque {
             pixel[3] = 255;

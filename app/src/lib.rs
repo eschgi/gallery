@@ -34,11 +34,19 @@ const RECEIVE_STATUS_EVENT: &str = "receive-status";
 /// The window was closed the first time while Gallery stays in the notification area: the UI says so, once.
 const CLOSE_REQUESTED_EVENT: &str = "close-requested";
 
+/// The argument `install.ps1` and `uninstall.ps1` start Gallery with to end the one running: closing its window only
+/// hides it in the notification area.
+const QUIT_ARGUMENT: &str = "--quit";
 /// How long the window waits for the UI to show it (`showWindow`) before it shows itself, so that a UI that failed to
 /// start still shows something rather than nothing at all.
 const SHOW_WINDOW_FALLBACK: Duration = Duration::from_secs(5);
 
 pub fn run() {
+    let context = tauri::generate_context!();
+    if asks_to_quit(std::env::args().skip(1)) {
+        quit_running_gallery(context);
+        return;
+    }
     let data_dir = match data_dir::resolve() {
         Ok(data_dir) => data_dir,
         Err(error) => {
@@ -52,8 +60,13 @@ pub fn run() {
     // are allowed.
     if !cfg!(debug_assertions) {
         builder = builder.plugin(tauri_plugin_single_instance::init(
-            |app, _arguments, _working_directory| {
-                show_main_window(app);
+            |app, arguments, _working_directory| {
+                if asks_to_quit(arguments.into_iter().skip(1)) {
+                    log::info!("Gallery was asked to quit");
+                    app.exit(0);
+                } else {
+                    show_main_window(app);
+                }
             },
         ));
     }
@@ -107,7 +120,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!());
+        .build(context);
 
     match app {
         Ok(app) => app.run(|app, event| {
@@ -122,6 +135,26 @@ pub fn run() {
             log::error!("Gallery could not start: {error}");
             startup::report_failure(&error.to_string(), Some(&data_dir));
         }
+    }
+}
+
+/// Whether Gallery was started to end the one running (`--quit`) rather than to show it.
+fn asks_to_quit(mut arguments: impl Iterator<Item = String>) -> bool {
+    arguments.any(|argument| argument == QUIT_ARGUMENT)
+}
+
+/// `Gallery.exe --quit`: with a Gallery running, the single instance hands it the arguments while `build` sets up the
+/// plugins, and ends this process there, before it opens a window or the library; with none running, there is nothing
+/// to end. A development build runs no single instance, so it has nobody to ask.
+fn quit_running_gallery(context: tauri::Context<tauri::Wry>) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    if let Err(error) = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
+        .build(context)
+    {
+        eprintln!("Gallery could not ask the one running to quit: {error}");
     }
 }
 
@@ -323,5 +356,22 @@ pub(crate) fn show_main_window(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn arguments(list: &[&str]) -> impl Iterator<Item = String> {
+        list.iter().map(|argument| argument.to_string())
+    }
+
+    #[test]
+    fn quits_only_when_asked_to() {
+        assert!(asks_to_quit(arguments(&["--quit"])));
+        assert!(asks_to_quit(arguments(&["--verbose", "--quit"])));
+        assert!(!asks_to_quit(arguments(&[])));
+        assert!(!asks_to_quit(arguments(&["--quiet", "C:\\Pictures\\--quit"])));
     }
 }

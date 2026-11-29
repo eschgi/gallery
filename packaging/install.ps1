@@ -148,7 +148,9 @@ function Close-Gallery([string] $Directory) {
     if ($running.Count -eq 0) { return }
     Write-Host $Messages.Running
     if (-not (Read-Answer $Messages.CloseIt)) { throw ($Messages.StillRunning -f 'install.ps1') }
-    foreach ($process in $running) { [void] $process.CloseMainWindow() }
+    # Closing its window only hides Gallery in the notification area: --quit asks the one running to end.
+    $program = Join-Path $Directory 'Gallery.exe'
+    try { Start-Process -FilePath $program -ArgumentList '--quit' -Wait } catch { Write-Verbose $_ }
     $deadline = (Get-Date).AddSeconds(15)
     while (@(Get-GalleryProcess $Directory).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
     $left = @(Get-GalleryProcess $Directory)

@@ -161,7 +161,15 @@ jobs:
           if (Test-Path $log) { Get-Content $log }
           if ($gallery.HasExited) { throw "Gallery.exe ended with exit code $($gallery.ExitCode)" }
           if (-not (Test-Path (Join-Path $data 'library.sqlite'))) { throw 'Gallery.exe made no library.sqlite' }
-          Stop-Process -Id $gallery.Id -Force
+
+          # Closing the window only hides it in the notification area; --quit, as install.ps1 and uninstall.ps1 run it,
+          # ends the Gallery running.
+          Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -ArgumentList '--quit' -Wait
+          if (-not $gallery.WaitForExit(15000)) {
+            Stop-Process -Id $gallery.Id -Force
+            throw 'Gallery.exe did not quit when asked to'
+          }
+          Write-Host 'Gallery quit when asked to.'
           Remove-Item Env:\GALLERY_DATA_DIR
 
           # PowerShell 7 uninstalls.

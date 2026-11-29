@@ -62,7 +62,8 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
   plurals go through `Intl`, never by hand; the core returns codes and ISO values, never sentences.
 - **PowerShell** scripts run in Windows PowerShell 5.1 and PowerShell 7, are ASCII or UTF-8 with a BOM, and end lines
   with CRLF (`.gitattributes`).
-- **Rust**: `cargo fmt` (`rustfmt.toml`: `max_width = 120`) and `cargo clippy -- -D warnings` clean, for Windows too.
+- **Rust**: `cargo fmt` (`rustfmt.toml`: `max_width = 120`) and `cargo clippy -- -D warnings` clean, for Windows too,
+  with the latest stable Rust, which CI lints with: an older clippy misses its new lints.
   **TypeScript** 7: strict, and oxlint clean (`ui/.oxlintrc.json`), as typescript-eslint does not run on TypeScript 7.
   Tests sit beside the code they test.
 - Definition of done: what was touched builds, its tests pass, and no unrelated file is modified.

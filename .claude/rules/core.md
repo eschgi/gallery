@@ -21,11 +21,14 @@ paths:
   password, the limits), finishing (`finish.rs`) and what lasts in `<data>\receiving` (`sessions.rs`, `received.rs`,
   `store.rs`). It runs a tokio runtime of its own while it is on. `tests/receive.rs` drives the real server over
   loopback.
+- Windows neither cuts back a file opened to append nor flushes one opened only to read: a file to be cut or flushed is
+  opened to write (the data file at its offset).
 - The core speaks no language: a failure is an `Error` with its `ErrorCode`, a state an enum; the UI words them.
 - Windows' calls live in `src/platform/windows.rs` (the Shell's thumbnails, the power state, the network addresses and
   names through IP Helper and the Network List Manager, free space, a rename that never replaces), Linux's and macOS's in
-  `src/platform/unix.rs`, and `src/platform/mod.rs` chooses. The WLAN API is not used: it asks for the location since
-  Windows 11 24H2. Lint them for Windows:
+  `src/platform/unix.rs`, and `src/platform/mod.rs` chooses. The Shell is asked for thumbnails only
+  (`SIIGBF_THUMBNAILONLY`): otherwise a file it has none of gets its type's icon. The WLAN API is not used: it asks for
+  the location since Windows 11 24H2. Lint them for Windows:
   `cargo clippy -p gallery-core --target x86_64-pc-windows-gnu --all-targets -- -D warnings` (MinGW).
 - The tests write their files byte by byte (`tests/common/`), with no binary fixtures; `tests/performance.rs` holds a
   library of 100,000 items to its time limits, in a debug build too.

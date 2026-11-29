@@ -27,5 +27,7 @@ paths:
   `cargo clippy -p gallery --target x86_64-pc-windows-gnu --all-targets -- -D warnings` (MinGW); CI builds with MSVC.
 - The only words the app shows itself are `src/startup.rs`'s, when Gallery cannot start, and `src/words.rs`'s, the tray's
   menu and the upload folder's name, in English, German and Italian; everything else the UI words.
-- A development build keeps its data in `%LOCALAPPDATA%\Gallery Development` and allows a second instance; the variable
-  `GALLERY_DATA_DIR` names another data folder (`src/data_dir.rs`).
+- A release build runs a single instance: starting Gallery again shows the window, and `Gallery.exe --quit` (the
+  installation scripts' way, as closing the window only hides it) ends the one running before this process opens
+  anything. A development build keeps its data in `%LOCALAPPDATA%\Gallery Development` and allows a second instance; the
+  variable `GALLERY_DATA_DIR` names another data folder (`src/data_dir.rs`).

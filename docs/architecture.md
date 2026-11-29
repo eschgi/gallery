@@ -268,7 +268,8 @@ PC joins, or a Wi-Fi both are on. Nothing is installed on the phone and nothing 
 - **The notification area.** Gallery keeps an icon there (*Open Gallery*, *Receive from phone*, *Quit Gallery*); with
   *Stay in the notification area* on, closing the window hides it and Gallery goes on receiving and watching. The first
   time, the window says so before it hides. Starting Gallery again (the Start menu) brings the window back, through
-  the single instance. Where the system has no notification area, closing quits.
+  the single instance, and `Gallery.exe --quit`, which `install.ps1` and `uninstall.ps1` run, ends it. Where the system
+  has no notification area, closing quits.
 
 ## Languages
 

@@ -123,8 +123,8 @@ fn iso_format(head: &[u8]) -> String {
         .map_or(0, |bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
     let end = usize::try_from(size).unwrap_or(usize::MAX).min(head.len());
     let major = head.get(8..12).unwrap_or_default();
-    let compatible: Vec<&[u8]> = head.get(16..end).unwrap_or_default().chunks_exact(4).collect();
-    let has = |brand: &[u8]| major == brand || compatible.contains(&brand);
+    let (compatible, _) = head.get(16..end).unwrap_or_default().as_chunks::<4>();
+    let has = |brand: &[u8; 4]| major == brand || compatible.contains(brand);
     let format = match major {
         b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" => "HEIC",
         b"avif" | b"avis" => "AVIF",

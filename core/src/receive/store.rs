@@ -4,7 +4,7 @@
 //! started, and so whatever the file holds was received in order and may be built on after a crash.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io;
+use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -14,7 +14,7 @@ use bytes::Bytes;
 use http_body::Body;
 use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::Notify;
 
 use crate::model::DeviceKind;
@@ -211,7 +211,9 @@ impl Store {
         if content_length.is_some_and(|length| length > remaining) {
             return Err(AppendError::TooLong);
         }
-        let mut file = tokio::fs::OpenOptions::new().append(true).open(&record.data).await?;
+        // Written at the offset rather than opened to append: on Windows a file opened to append cannot be cut back.
+        let mut file = tokio::fs::OpenOptions::new().write(true).open(&record.data).await?;
+        file.seek(SeekFrom::Start(offset)).await?;
         match write_body(&mut file, held, body, remaining, idle, offset, progress).await {
             Ok(written) if content_length.is_none_or(|length| length == written) => {
                 file.sync_data().await?;

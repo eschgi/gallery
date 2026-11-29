@@ -33,7 +33,8 @@ Beside it, `Gallery-<version>-windows-x64.zip.sha256` holds its SHA-256 checksum
 - checks for 64-bit Windows 10 or 11 and for the WebView2 runtime (the `EdgeUpdate` client key
   `{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}` under `HKLM` or `HKCU`), which Windows 10 and 11 normally have; where it is
   missing, it says so and offers Microsoft's download page;
-- asks to close Gallery if it is running;
+- asks to close Gallery if it is running, and ends it with `Gallery.exe --quit` (closing its window would only hide it
+  in the notification area), by force if it has not ended 15 seconds later;
 - copies the files to `%LOCALAPPDATA%\Programs\Gallery` and unblocks them (`Unblock-File`), so that Windows does not stop
   a program it installed as one downloaded from the internet;
 - creates a Start menu shortcut, and a desktop shortcut with `-DesktopShortcut`;
@@ -60,11 +61,11 @@ Run the new ZIP's `install.ps1`. It replaces the program and keeps the library, 
 
 ## Uninstalling
 
-*Settings → Apps → Gallery → Uninstall*, or `uninstall.ps1`. It removes the program, its shortcuts and its entry under
-Apps, and asks whether to delete the library and the thumbnails too: `-RemoveData` deletes them without asking,
-`-KeepData` keeps them without asking, and `-Quiet` asks nothing and keeps them unless `-RemoveData` is given. Of the
-install directory it removes only the files `install.ps1` put there, and the directory once it is empty. The photos and
-videos themselves are never touched.
+*Settings → Apps → Gallery → Uninstall*, or `uninstall.ps1`. It ends a running Gallery as `install.ps1` does, removes
+the program, its shortcuts and its entry under Apps, and asks whether to delete the library and the thumbnails too:
+`-RemoveData` deletes them without asking, `-KeepData` keeps them without asking, and `-Quiet` asks nothing and keeps
+them unless `-RemoveData` is given. Of the install directory it removes only the files `install.ps1` put there, and the
+directory once it is empty. The photos and videos themselves are never touched.
 
 ## Portable
 
