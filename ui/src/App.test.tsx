@@ -68,6 +68,47 @@ describe("the timeline", () => {
     expect(await screen.findByText("Added 9 items to 28 November 2026")).toBeInTheDocument();
     expect(screen.queryByText("9 selected")).not.toBeInTheDocument();
   });
+
+  it("groups by month from the sort menu, and a month's circle selects the whole month", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    const shown = await mock.timeline({ sort: "taken", order: "desc", show: "all", album: null });
+    const november = shown.groups
+      .filter((group) => group.day?.startsWith("2026-11"))
+      .reduce((sum, group) => sum + group.items.length, 0);
+    expect(shown.groups.filter((group) => group.day?.startsWith("2026-11")).length).toBeGreaterThan(1);
+
+    await user.click(await screen.findByRole("button", { name: "Sort: Date taken, Newest first" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Month" }));
+
+    const month = await screen.findByRole("button", { name: `Select all ${november} items of November 2026` });
+    expect(screen.getByRole("heading", { name: "November 2026" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Saturday 28 November" })).not.toBeInTheDocument();
+    expect((await mock.settings()).groupBy).toBe("month");
+
+    await user.click(month);
+    expect(screen.getByText(`${november} selected`)).toBeInTheDocument();
+    expect(screen.getByText("from November 2026")).toBeInTheDocument();
+    expect(screen.getByText(`${november} items · ${november} selected`)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Add to album/ }));
+    const picker = screen.getByRole("dialog", { name: "Add to album" });
+    await user.click(within(picker).getByRole("option", { name: /^New album/ }));
+    expect(await screen.findByText(`Added ${november} items to November 2026`)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Sort: Date taken, Newest first" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Day" }));
+    expect(await screen.findByRole("heading", { name: "Saturday 28 November" })).toBeInTheDocument();
+  });
+
+  it("groups only while sorted by a date", async () => {
+    const user = userEvent.setup();
+    start({ settings: { groupBy: "month", sort: "name", order: "asc" } });
+    await user.click(await screen.findByRole("button", { name: "Sort: Name, A to Z" }));
+    expect(screen.getByRole("menuitemradio", { name: "Month" })).toBeDisabled();
+    expect(screen.getByRole("menuitemradio", { name: "Month" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("heading", { name: "November 2026" })).not.toBeInTheDocument();
+  });
 });
 
 describe("moving", () => {

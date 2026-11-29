@@ -90,13 +90,16 @@ export function makeDe(f: Formatter): Dictionary {
       largest: "Größte zuerst",
       smallest: "Kleinste zuerst",
     },
-    sortNote: "Die Daten gliedern die Zeitachse in Tage. Name und Größe zeigen ein einziges Raster.",
+    groupBy: "Gruppieren nach",
+    groupings: { day: "Tag", month: "Monat" },
+    sortNote: "Die Daten gliedern die Zeitachse in Tage oder Monate. Name und Größe zeigen ein einziges Raster.",
     sortLabel: (field, order) => `Sortierung: ${field}, ${order}`,
     thumbnailSize: "Miniaturgröße",
 
     clearSelection: "Auswahl aufheben",
     selected: (count) => `${n(count)} ausgewählt`,
     fromDay: (day) => `vom ${day}`,
+    fromMonth: (month) => `vom ${month}`,
     fromDays: (count) => (one(count) ? `aus ${n(count)} Tag` : `aus ${n(count)} Tagen`),
     addToAlbum: "Zum Album hinzufügen",
     copyTo: "Kopieren nach…",
@@ -142,12 +145,16 @@ export function makeDe(f: Formatter): Dictionary {
         : "Sie können sie aus dem Papierkorb wiederherstellen.",
     cancel: "Abbrechen",
 
-    dayCount: (count, selectedCount) =>
+    groupCount: (count, selectedCount) =>
       selectedCount > 0 ? `${items(count)} · ${n(selectedCount)} ausgewählt` : items(count),
     selectDay: (count, day) =>
       one(count) ? `Das Element vom ${day} auswählen` : `Alle ${n(count)} Elemente vom ${day} auswählen`,
     deselectDay: (count, day) =>
       one(count) ? `Das Element vom ${day} abwählen` : `Alle ${n(count)} Elemente vom ${day} abwählen`,
+    selectMonth: (count, month) =>
+      one(count) ? `Das Element vom ${month} auswählen` : `Alle ${n(count)} Elemente vom ${month} auswählen`,
+    deselectMonth: (count, month) =>
+      one(count) ? `Das Element vom ${month} abwählen` : `Alle ${n(count)} Elemente vom ${month} abwählen`,
     itemLabel: (kind, day, time) => (day ? `${thing(kind)} vom ${day}, ${time} Uhr` : `${thing(kind)}, ${time} Uhr`),
     selectItem: (kind, time) => `${thing(kind)} von ${time} Uhr auswählen`,
     deselectItem: (kind, time) => `${thing(kind)} von ${time} Uhr abwählen`,

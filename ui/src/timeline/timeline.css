@@ -45,6 +45,19 @@
   font-weight: 650;
 }
 
+/* Grouped by month, a month's heading carries its circle and its count, as a day's does. */
+.month[data-selectable] {
+  left: -6px;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 0 6px;
+}
+
+.month[data-selectable] h2 {
+  font-size: inherit;
+  white-space: nowrap;
+}
+
 .day {
   position: absolute;
   right: 0;
@@ -316,6 +329,10 @@
 
 .sort-menu {
   width: 300px;
+  /* Below the top bar, as tall as the window allows: in the smallest window, 600 px, the menu scrolls. */
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Add to album */

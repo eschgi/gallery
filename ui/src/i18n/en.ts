@@ -1,8 +1,17 @@
 // The UI's words in English: the source the German and Italian dictionaries are typed by. A string that holds a number
-// is a function that picks its plural through Intl.PluralRules (Formatter.plural); a day reaches a function as a
-// sentence writes it (Formatter.day).
+// is a function that picks its plural through Intl.PluralRules (Formatter.plural); a day or a month reaches a function
+// as a sentence writes it (Formatter.day, Formatter.month).
 
-import type { DeviceKind, ErrorCode, ItemKind, MissingCodec, NetworkKind, ReceiveState, TakenSource } from "../api/types";
+import type {
+  DeviceKind,
+  ErrorCode,
+  GroupBy,
+  ItemKind,
+  MissingCodec,
+  NetworkKind,
+  ReceiveState,
+  TakenSource,
+} from "../api/types";
 import type { Formatter } from "./format";
 
 function thing(kind: ItemKind): string {
@@ -92,7 +101,9 @@ export function makeEn(f: Formatter) {
       largest: "Largest first",
       smallest: "Smallest first",
     },
-    sortNote: "The dates group the timeline into days. Name and size show one grid.",
+    groupBy: "Group by",
+    groupings: { day: "Day", month: "Month" } satisfies Record<GroupBy, string>,
+    sortNote: "The dates group the timeline into days or months. Name and size show one grid.",
     sortLabel: (field: string, order: string) => `Sort: ${field}, ${order}`,
     thumbnailSize: "Thumbnail size",
 
@@ -100,6 +111,7 @@ export function makeEn(f: Formatter) {
     clearSelection: "Clear the selection",
     selected: (count: number) => `${n(count)} selected`,
     fromDay: (day: string) => `from ${day}`,
+    fromMonth: (month: string) => `from ${month}`,
     fromDays: (count: number) => (one(count) ? `from ${n(count)} day` : `from ${n(count)} days`),
     addToAlbum: "Add to album",
     copyTo: "Copy to…",
@@ -143,13 +155,18 @@ export function makeEn(f: Formatter) {
       one(count) ? "You can put it back from the Recycle Bin." : "You can put them back from the Recycle Bin.",
     cancel: "Cancel",
 
-    // Days and items
-    dayCount: (count: number, selectedCount: number) =>
+    // Days, months and items
+    /** Beside a day's or a month's heading. */
+    groupCount: (count: number, selectedCount: number) =>
       selectedCount > 0 ? `${items(count)} · ${n(selectedCount)} selected` : items(count),
     selectDay: (count: number, day: string) =>
       one(count) ? `Select the item of ${day}` : `Select all ${n(count)} items of ${day}`,
     deselectDay: (count: number, day: string) =>
       one(count) ? `Deselect the item of ${day}` : `Deselect all ${n(count)} items of ${day}`,
+    selectMonth: (count: number, month: string) =>
+      one(count) ? `Select the item of ${month}` : `Select all ${n(count)} items of ${month}`,
+    deselectMonth: (count: number, month: string) =>
+      one(count) ? `Deselect the item of ${month}` : `Deselect all ${n(count)} items of ${month}`,
     itemLabel: (kind: ItemKind, day: string | null, time: string) =>
       day ? `${kind === "video" ? "Video" : "Photo"} of ${day}, ${time}` : `${kind === "video" ? "Video" : "Photo"}, ${time}`,
     selectItem: (kind: ItemKind, time: string) => `Select the ${thing(kind)} of ${time}`,

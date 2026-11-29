@@ -295,6 +295,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     sort: "taken",
     order: "desc",
     show: "all",
+    groupBy: "day",
     firstRunDone: !firstRun,
     slideshowSeconds: 5,
     slideshowShuffle: false,

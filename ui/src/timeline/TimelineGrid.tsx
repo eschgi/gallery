@@ -1,15 +1,15 @@
-// The timeline's grid: months, days and their justified rows, of which only those near the viewport are in the page.
-// The view keeps its place when items arrive, the window is resized or the thumbnails change size: the item at the top
-// stays at the top.
+// The timeline's grid: months, days and their justified rows, or by month each month's rows under its heading, of
+// which only those near the viewport are in the page. The view keeps its place when items arrive, the window is
+// resized, the thumbnails change size or the grouping changes: the item at the top stays at the top.
 
 import { Check, Minus, Play } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import type { TimelineEntry } from "../api/types";
+import type { GroupBy, TimelineEntry } from "../api/types";
 import { useI18n } from "../i18n/i18n";
 import { firstBlockBelow, layoutTimeline, TIMELINE_METRICS, visibleBlocks, type TimelineLayout } from "../layout/justified";
 import { useBackend, useNavigation } from "../state/app";
-import { dayState, selectedCount, type Selection } from "../state/selection";
-import { kindOf, type TimelineModel } from "./model";
+import { groupState, selectedCount, type Selection } from "../state/selection";
+import { entryAt, kindOf, type TimelineModel } from "./model";
 import { Scrubber } from "./Scrubber";
 
 const OVERSCAN = 800;
@@ -18,7 +18,8 @@ const FALLBACK_WIDTH = 1100;
 const FALLBACK_HEIGHT = 840;
 
 export interface GridHandlers {
-  onToggleDay(group: number): void;
+  /** A day's or a month's circle, with its items. */
+  onToggleGroup(ids: readonly number[]): void;
   onOpen(id: number): void;
   onSelect(id: number, mode: "toggle" | "range"): void;
 }
@@ -106,10 +107,41 @@ const Tile = memo(function Tile({ entry, day, top, left, width, height, selected
   );
 });
 
+/** A day's or a month's circle: empty, a dash when part of it is selected, a tick when all of it is. */
+function GroupCheck({
+  ids,
+  selection,
+  selectLabel,
+  deselectLabel,
+  onToggle,
+}: {
+  ids: readonly number[];
+  selection: Selection;
+  selectLabel: string;
+  deselectLabel: string;
+  onToggle(ids: readonly number[]): void;
+}) {
+  const state = groupState(selection, ids);
+  return (
+    <button
+      type="button"
+      className="daycheck"
+      data-state={state}
+      aria-pressed={state === "all" ? true : state === "some" ? "mixed" : false}
+      aria-label={state === "all" ? deselectLabel : selectLabel}
+      onClick={() => onToggle(ids)}
+    >
+      <span className="daycheck-ring">
+        {state === "all" && <Check size={14} strokeWidth={3} aria-hidden />}
+        {state === "some" && <Minus size={14} strokeWidth={3} aria-hidden />}
+      </span>
+    </button>
+  );
+}
+
 function DayHeader({
   day,
   ids,
-  group,
   top,
   height,
   selection,
@@ -117,50 +149,70 @@ function DayHeader({
 }: {
   day: string;
   ids: readonly number[];
-  group: number;
   top: number;
   height: number;
   selection: Selection;
-  onToggle(group: number): void;
+  onToggle(ids: readonly number[]): void;
 }) {
   const { t, f } = useI18n();
-  const state = dayState(selection, ids);
-  const count = selectedCount(selection, ids);
   const daySentence = f.day(day);
   return (
     <div className="day" style={{ top, height }}>
-      <button
-        type="button"
-        className="daycheck"
-        data-state={state}
-        aria-pressed={state === "all" ? true : state === "some" ? "mixed" : false}
-        aria-label={state === "all" ? t.deselectDay(ids.length, daySentence) : t.selectDay(ids.length, daySentence)}
-        onClick={() => onToggle(group)}
-      >
-        <span className="daycheck-ring">
-          {state === "all" && <Check size={14} strokeWidth={3} aria-hidden />}
-          {state === "some" && <Minus size={14} strokeWidth={3} aria-hidden />}
-        </span>
-      </button>
+      <GroupCheck
+        ids={ids}
+        selection={selection}
+        selectLabel={t.selectDay(ids.length, daySentence)}
+        deselectLabel={t.deselectDay(ids.length, daySentence)}
+        onToggle={onToggle}
+      />
       <h3>{f.dayHeading(day)}</h3>
-      <span className="day-count">{t.dayCount(ids.length, count)}</span>
+      <span className="day-count">{t.groupCount(ids.length, selectedCount(selection, ids))}</span>
     </div>
   );
 }
 
+/** A month's heading when the timeline is grouped by month: its circle selects the whole month, as a day's does. */
+function MonthHeader({
+  month,
+  ids,
+  top,
+  height,
+  selection,
+  onToggle,
+}: {
+  month: string;
+  ids: readonly number[];
+  top: number;
+  height: number;
+  selection: Selection;
+  onToggle(ids: readonly number[]): void;
+}) {
+  const { t, f } = useI18n();
+  const monthSentence = f.month(month);
+  return (
+    <div className="month" data-selectable="" style={{ top, height }}>
+      <GroupCheck
+        ids={ids}
+        selection={selection}
+        selectLabel={t.selectMonth(ids.length, monthSentence)}
+        deselectLabel={t.deselectMonth(ids.length, monthSentence)}
+        onToggle={onToggle}
+      />
+      <h2>{f.monthHeading(month)}</h2>
+      <span className="day-count">{t.groupCount(ids.length, selectedCount(selection, ids))}</span>
+    </div>
+  );
+}
+
+/** The row that holds an item. */
 function rowBlockOf(layout: TimelineLayout, model: TimelineModel, itemId: number) {
-  const index = model.position.get(itemId);
-  if (index === undefined) {
+  const place = model.position.get(itemId);
+  if (place === undefined) {
     return null;
   }
-  const group = model.groupOf[index]!;
-  const inGroup = index - model.groupStart[group]!;
   for (const block of layout.blocks) {
-    if (block.kind === "row" && block.group === group) {
-      const last = block.tiles[block.tiles.length - 1]!;
-      if (inGroup >= block.tiles[0]!.index && inGroup <= last.index) {
-        return block;
-      }
+    if (block.kind === "row" && place >= block.tiles[0]!.index && place <= block.tiles[block.tiles.length - 1]!.index) {
+      return block;
     }
   }
   return null;
@@ -169,12 +221,15 @@ function rowBlockOf(layout: TimelineLayout, model: TimelineModel, itemId: number
 export function TimelineGrid({
   model,
   rowHeight,
+  groupBy,
   selection,
   memoryKey,
   handlers,
 }: {
   model: TimelineModel;
   rowHeight: number;
+  /** Days or months, while the sort is by a date. */
+  groupBy: GroupBy;
   selection: Selection;
   /** Where the view's place is kept while the user is elsewhere. */
   memoryKey: string;
@@ -188,6 +243,7 @@ export function TimelineGrid({
   const anchor = useRef<{ itemId: number; offset: number } | null>(scrollMemory.get(memoryKey) ?? null);
   const frame = useRef(0);
   const grouped = model.timeline.grouped;
+  const grouping = grouped ? groupBy : null;
 
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -213,13 +269,26 @@ export function TimelineGrid({
         width: viewport.width,
         rowHeight,
         gap: TIMELINE_METRICS.gap,
-        grouped,
+        groupBy: grouping,
         monthHeight: TIMELINE_METRICS.monthHeight,
         dayHeight: TIMELINE_METRICS.dayHeight,
         dayGap: TIMELINE_METRICS.dayGap,
       }),
-    [model, viewport.width, rowHeight, grouped],
+    [model, viewport.width, rowHeight, grouping],
   );
+
+  // By month, each month's items for its circle, by the place of its first.
+  const monthIds = useMemo(() => {
+    const ids = new Map<number, readonly number[]>();
+    if (grouping === "month") {
+      for (const block of layout.blocks) {
+        if (block.kind === "month") {
+          ids.set(block.first, model.order.slice(block.first, block.first + block.count));
+        }
+      }
+    }
+    return ids;
+  }, [layout, model, grouping]);
 
   const layoutRef = useRef(layout);
   const modelRef = useRef(model);
@@ -237,7 +306,7 @@ export function TimelineGrid({
     for (let index = firstBlockBelow(current.blocks, top); index < current.blocks.length; index += 1) {
       const block = current.blocks[index]!;
       if (block.kind === "row") {
-        const itemId = modelRef.current.groupIds[block.group]?.[block.tiles[0]!.index];
+        const itemId = modelRef.current.order[block.tiles[0]!.index];
         if (itemId !== undefined) {
           anchor.current = { itemId, offset: block.top - top };
         }
@@ -303,32 +372,44 @@ export function TimelineGrid({
         <div className="timeline-canvas" ref={canvas} style={{ height: layout.height }}>
           {blocks.map((block) => {
             if (block.kind === "month") {
-              return (
-                <MonthHeading key={`m${block.month}`} month={block.month} top={block.top} height={block.height} />
-              );
-            }
-            const group = model.timeline.groups[block.group]!;
-            if (block.kind === "day") {
-              return (
-                <DayHeader
-                  key={`d${group.day}`}
-                  day={group.day!}
-                  ids={model.groupIds[block.group]!}
-                  group={block.group}
+              return grouping === "month" ? (
+                <MonthHeader
+                  key={`m${block.month}`}
+                  month={block.month}
+                  ids={monthIds.get(block.first) ?? []}
                   top={block.top}
                   height={block.height}
                   selection={selection}
-                  onToggle={handlers.onToggleDay}
+                  onToggle={handlers.onToggleGroup}
+                />
+              ) : (
+                <MonthHeading key={`m${block.month}`} month={block.month} top={block.top} height={block.height} />
+              );
+            }
+            if (block.kind === "day") {
+              const day = model.timeline.groups[block.group]!.day!;
+              return (
+                <DayHeader
+                  key={`d${day}`}
+                  day={day}
+                  ids={model.groupIds[block.group]!}
+                  top={block.top}
+                  height={block.height}
+                  selection={selection}
+                  onToggle={handlers.onToggleGroup}
                 />
               );
             }
             return block.tiles.map((tile) => {
-              const entry = group.items[tile.index]!;
+              const entry = entryAt(model, tile.index);
+              if (!entry) {
+                return null;
+              }
               return (
                 <Tile
                   key={entry[0]}
                   entry={entry}
-                  day={group.day}
+                  day={model.timeline.groups[model.groupOf[tile.index]!]?.day ?? null}
                   top={block.top}
                   left={tile.left}
                   width={tile.width}

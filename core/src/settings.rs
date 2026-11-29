@@ -75,7 +75,7 @@ fn defaults() -> Map<String, Value> {
 mod tests {
     use super::*;
     use crate::db::{Db, Kind};
-    use crate::model::SortField;
+    use crate::model::{GroupBy, SortField};
 
     #[test]
     fn defaults_until_changed() {
@@ -114,6 +114,24 @@ mod tests {
         let settings = load(&connection).unwrap();
         assert_eq!(settings.sort, SortField::Taken);
         assert_eq!(settings.accent, "teal");
+    }
+
+    #[test]
+    fn groups_by_day_until_months_are_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("library.sqlite"), Kind::Library).unwrap();
+        let connection = db.get().unwrap();
+        assert_eq!(load(&connection).unwrap().group_by, GroupBy::Day);
+        let patch = SettingsPatch {
+            group_by: Some(GroupBy::Month),
+            ..SettingsPatch::default()
+        };
+        assert_eq!(update(&connection, &patch).unwrap().group_by, GroupBy::Month);
+        assert_eq!(load(&connection).unwrap().group_by, GroupBy::Month);
+        connection
+            .execute("update setting set value = '\"week\"' where key = 'groupBy'", [])
+            .unwrap();
+        assert_eq!(load(&connection).unwrap().group_by, GroupBy::Day);
     }
 
     #[test]

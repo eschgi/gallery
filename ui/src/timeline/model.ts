@@ -87,6 +87,24 @@ export function daysOf(model: TimelineModel, ids: Iterable<number>): string[] {
   return days.sort();
 }
 
+/**
+ * The month, `2026-11`, when the selection holds every item shown of it, on more than one day, and nothing else; else
+ * null. `days` are the selection's (daysOf), `selectedCount` how many of the shown items it holds.
+ */
+export function wholeMonthOf(model: TimelineModel, days: readonly string[], selectedCount: number): string | null {
+  const month = days[0]?.slice(0, 7);
+  if (!month || days.length < 2 || days.some((day) => !day.startsWith(month))) {
+    return null;
+  }
+  let count = 0;
+  for (const group of model.timeline.groups) {
+    if (group.day?.startsWith(month)) {
+      count += group.items.length;
+    }
+  }
+  return count === selectedCount ? month : null;
+}
+
 /** The selection in the order shown. */
 export function inOrder(model: TimelineModel, ids: ReadonlySet<number>): number[] {
   if (ids.size === 0) {

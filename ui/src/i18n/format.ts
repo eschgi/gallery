@@ -35,6 +35,8 @@ export interface Formatter {
   dayHeading(day: LocalDate): string;
   /** November 2026, for a heading. */
   monthHeading(month: string): string;
+  /** November 2026, as a sentence writes it (Italian: novembre 2026). */
+  month(month: string): string;
   /** 28 November 2026 */
   dateLong(day: LocalDate): string;
   /** 27–28 November 2026 */
@@ -196,6 +198,7 @@ export function createFormatter(language: Language, locale: string): Formatter {
     },
     dayHeading: (day) => capitalize(dayFormat.format(parseLocal(day))),
     monthHeading: (month) => capitalize(monthFormat.format(parseLocal(`${month.slice(0, 7)}-01`))),
+    month: (month) => monthFormat.format(parseLocal(`${month.slice(0, 7)}-01`)),
     dateLong: (day) => dateLongFormat.format(parseLocal(day)),
     dayRange: (first, last) => {
       const [from, to] = first <= last ? [first, last] : [last, first];

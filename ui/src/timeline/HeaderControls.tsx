@@ -1,8 +1,8 @@
-// The timeline's controls in its top bar: Show, the sort and the thumbnail size.
+// The timeline's controls in its top bar: Show, the sort with its grouping, and the thumbnail size.
 
 import { Check, ChevronDown, Grid2x2, Grid3x3 } from "lucide-react";
 import { useState } from "react";
-import type { ShowFilter, SortField, SortOrder } from "../api/types";
+import type { GroupBy, ShowFilter, SortField, SortOrder } from "../api/types";
 import { Popover } from "../components/Popover";
 import { useI18n } from "../i18n/i18n";
 import { useSettings } from "../state/app";
@@ -32,6 +32,7 @@ export function ShowControl() {
 }
 
 const FIELDS: readonly SortField[] = ["taken", "modified", "added", "name", "size"];
+const GROUPINGS: readonly GroupBy[] = ["day", "month"];
 
 type OrderKey = "newest" | "oldest" | "az" | "za" | "largest" | "smallest";
 
@@ -62,6 +63,8 @@ export function SortControl() {
   const [open, setOpen] = useState(false);
   const [descKey, ascKey] = orderKeys(settings.sort);
   const orderLabel = t.orders[settings.order === "desc" ? descKey : ascKey];
+  // Only the dates group; name and size show one grid, and the grouping waits for a date again.
+  const byDate = settings.sort !== "name" && settings.sort !== "size";
   return (
     <Popover
       open={open}
@@ -122,6 +125,27 @@ export function SortControl() {
           >
             <span className="menu-check">{settings.order === order && <Check size={16} strokeWidth={2.5} aria-hidden />}</span>
             <span className="menu-label">{t.orders[order === "desc" ? descKey : ascKey]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="menu-divider" />
+      <div className="menu-title">{t.groupBy}</div>
+      <div role="menu" aria-label={t.groupBy}>
+        {GROUPINGS.map((groupBy) => (
+          <button
+            key={groupBy}
+            type="button"
+            role="menuitemradio"
+            aria-checked={settings.groupBy === groupBy}
+            className="menu-item"
+            disabled={!byDate}
+            onClick={() => {
+              update({ groupBy });
+              setOpen(false);
+            }}
+          >
+            <span className="menu-check">{settings.groupBy === groupBy && <Check size={16} strokeWidth={2.5} aria-hidden />}</span>
+            <span className="menu-label">{t.groupings[groupBy]}</span>
           </button>
         ))}
       </div>

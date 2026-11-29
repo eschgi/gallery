@@ -62,6 +62,16 @@ pub enum ShowFilter {
     Videos,
 }
 
+/// How the timeline groups its items when sorted by a date: each day under its heading, or each month's days together
+/// under the month's. The core groups into days alone (`Timeline`); the UI runs a month's days together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum GroupBy {
+    #[default]
+    Day,
+    Month,
+}
+
 /// An album: one of the user's own, or one the scan found for a folder. JSON: `{ "kind": "own", "id": 3 }`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -227,6 +237,8 @@ pub struct Settings {
     pub sort: SortField,
     pub order: SortOrder,
     pub show: ShowFilter,
+    /// Days or months, while the sort is by a date.
+    pub group_by: GroupBy,
     /// The first start is done once the user pressed *Start*.
     pub first_run_done: bool,
     /// How long a slideshow shows a photo, in seconds (1 to 60; the UI offers 3, 5, 10 and 20).
@@ -262,6 +274,7 @@ impl Default for Settings {
             sort: SortField::Taken,
             order: SortOrder::Desc,
             show: ShowFilter::All,
+            group_by: GroupBy::Day,
             first_run_done: false,
             slideshow_seconds: 5,
             slideshow_shuffle: false,
@@ -290,6 +303,7 @@ pub struct SettingsPatch {
     pub sort: Option<SortField>,
     pub order: Option<SortOrder>,
     pub show: Option<ShowFilter>,
+    pub group_by: Option<GroupBy>,
     pub first_run_done: Option<bool>,
     pub slideshow_seconds: Option<u8>,
     pub slideshow_shuffle: Option<bool>,

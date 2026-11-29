@@ -8,9 +8,11 @@ stay out of the repository; what was decided is written down here.
 ## Screens
 
 - **Timeline**, the home page. Months with their days, newest first; each day a heading (*Saturday, 28 November · 9
-  items*) and its items in justified rows. The top bar has the title and the count, *Slideshow*, *Show* (All | Photos |
-  Videos), the sort and the thumbnail size; a year scrubber runs down the right edge. A video shows its length on its
-  thumbnail.
+  items*) and its items in justified rows. Grouped by month, for an overview, each month has one heading with its circle
+  and count (*November 2026 · 72 items*) and all its days' items run on in the same rows, without a heading or a
+  half-empty row for each day. The top bar has the title and the count, *Slideshow*, *Show* (All | Photos | Videos), the
+  sort (with *Group by*) and the thumbnail size; a year scrubber runs down the right edge. A video shows its length on
+  its thumbnail.
 - **Sidebar**: *Search albums* (Ctrl K), Timeline, Albums, From phone (with a green dot while Gallery receives), the
   recent albums, the library's state (*Indexing · 12,480 of 18,207 items*, the folder being read and a pause button, or
   *Up to date*), Settings.
@@ -18,7 +20,8 @@ stay out of the repository; what was decided is written down here.
   name first, the match marked, with *Show all* to the Albums page; on the Albums page it filters the page itself.
 - **A selection** turns the top bar into the selection's: ✕, *9 selected · from Saturday, 28 November*, then *Add to
   album*, *Slideshow*, *Copy to…*, *Move to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a
-  popover: *Find or name an album*, then *New album* (named after the day when one day is selected, or after what was
+  popover: *Find or name an album*, then *New album* (named after the day when one day is selected, after the month when
+  a whole month is, *November 2026*, which the top bar names too, *72 selected · from November 2026*, or after what was
   typed), then the user's own albums, the most recently changed first. Albums from folders are not offered: they follow
   their folder, and *Copy to…* or *Move to…* puts items into one. Adding confirms in a toast with *Open album*. *Move
   to…* asks for a folder and says in a toast what it did: *Moved 9 items to D:\Photos\Sorted*, with how many were there
@@ -30,7 +33,9 @@ stay out of the repository; what was decided is written down here.
 - **Sort and show**: Date taken (from the item's own data), Date modified, Date added, Name, File size, in the order the
   field suggests: *Newest first* or *Oldest first* for the dates, *A to Z* or *Z to A* for the name (which starts at A),
   *Largest first* or *Smallest first* for the size (which starts at the largest). The dates group the timeline into
-  days; name and size show one grid.
+  days, or into months under *Group by* (*Day* or *Month*, below the order in the same menu, kept as a setting and used
+  by albums too); name and size show one grid, and *Group by* waits, greyed, for a date. Switching between days and
+  months keeps the item at the top where it was.
 - **Viewer**, always on black. The top bar has the way back, the file name, the date and the item's place in its day
   (*4 of 9*), *Add to album*, *Slideshow* (from this item on), *Show in Explorer*, *Open in the default app*, *Move to
   the Recycle Bin*, *Full screen* and *Details*. Arrows to either side; the day's items in a strip below, a thumbnail
@@ -111,7 +116,7 @@ stay out of the repository; what was decided is written down here.
 
 | Input | Does |
 | --- | --- |
-| Click a day's circle | selects the whole day, or deselects it when all of it is selected; a dash shows a day partly selected |
+| Click a day's circle (a month's, grouped by month) | selects the whole day or month, or deselects it when all of it is selected; a dash shows one partly selected |
 | Click an item's circle | selects or deselects the item; the circle shows on hover, and on every item while something is selected |
 | Click an item | opens it in the viewer; while something is selected, selects or deselects it instead |
 | Shift-click | selects every item between the last one clicked and this one |
@@ -185,6 +190,7 @@ in every language, though Italian writes its weekdays and months small inside a 
 | date taken, *Taken* | Aufnahmedatum, *Aufnahme* | data acquisizione, *Acquisizione* | the date from the item's own data (`docs/architecture.md`), with where it came from |
 | date modified, date added | Änderungsdatum, hinzugefügt am | ultima modifica, data di aggiunta | the file's last change; when Gallery first found it |
 | *Timeline* | *Zeitachse* | *Cronologia* | the home page |
+| *Group by*, *Day*, *Month* | *Gruppieren nach*, *Tag*, *Monat* | *Raggruppa per*, *Giorno*, *Mese* | how the timeline groups its dates, in the sort menu |
 | library, library folder, *Add a folder* | Bibliothek, Ordner, *Ordner hinzufügen* | raccolta, cartella, *Aggiungi una cartella* | the folders Gallery shows, with their subfolders |
 | album, *New album*, *Add to album* | Album, *Neues Album*, *Zum Album hinzufügen* | album, *Nuovo album*, *Aggiungi all’album* | a list of items; the files stay where they are |
 | *My albums* | *Meine Alben* | *I miei album* | the albums made in Gallery |
