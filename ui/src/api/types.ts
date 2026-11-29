@@ -138,6 +138,13 @@ export interface Settings {
   /** How long a slideshow shows a photo, in seconds: 3, 5, 10 or 20. */
   slideshowSeconds: number;
   slideshowShuffle: boolean;
+  /** The folder files from a phone go into; empty until receiving first starts and makes the default one. */
+  receiveFolder: string;
+  receiveAtStart: boolean;
+  /** Closing the window leaves Gallery in the notification area, receiving and watching. */
+  stayInTray: boolean;
+  /** The window, closed the first time, said that Gallery stays in the notification area. */
+  closeHintShown: boolean;
 }
 
 export type SettingsPatch = Partial<Settings>;
@@ -216,4 +223,76 @@ export type ErrorCode = "notFound" | "invalid" | "database" | "io" | "decode" | 
 export interface CommandError {
   code: ErrorCode;
   message: string;
+}
+
+/* Receiving from a phone */
+
+export type DeviceKind = "iPhone" | "iPad" | "android" | "other";
+export type ReceiveState = "off" | "on" | "failed";
+export type ReceiveFailure = "portInUse" | "folder" | "other";
+export type NetworkKind = "wifi" | "ethernet" | "other";
+
+/** An address of this PC that a phone on the same network reaches, the likeliest one first. */
+export interface ReceiveAddress {
+  address: string;
+  /** What the phone opens: `http://172.20.10.4:27330`. */
+  url: string;
+  /** The Wi-Fi's name, a phone's hotspot's too, when the system tells it. */
+  network: string | null;
+  /** The adapter's name: WLAN, Ethernet. */
+  interface: string;
+  kind: NetworkKind;
+  /** Whether Windows treats the network as public, which its firewall asks about separately. */
+  public: boolean | null;
+}
+
+export interface SendingFile {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  receivedBytes: number;
+}
+
+/** A phone that sends now, with the batch it chose. */
+export interface SendingPhone {
+  id: string;
+  device: DeviceKind;
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
+  secondsLeft: number | null;
+  files: SendingFile[];
+}
+
+export interface ReceivedFile {
+  id: string;
+  /** Its name in the upload folder. */
+  name: string;
+  sizeBytes: number;
+  kind: ItemKind;
+  receivedAt: string;
+  device: DeviceKind;
+  /** The folder held this very file already: it was not kept twice. */
+  duplicate: boolean;
+  /** Its item, once the library has read it. */
+  itemId: number | null;
+  stamp: number | null;
+}
+
+export interface ReceiveStatus {
+  state: ReceiveState;
+  failure: ReceiveFailure | null;
+  port: number;
+  /** The upload folder. */
+  folder: string;
+  addresses: ReceiveAddress[];
+  /** Whether a phone gives a password before it sends. */
+  password: boolean;
+  computerName: string;
+  sending: SendingPhone[];
+  /** The latest files that arrived, the newest first. */
+  received: ReceivedFile[];
+  /** The files that arrived in the last week and were kept: those already there are not counted. */
+  receivedThisWeek: number;
 }

@@ -297,5 +297,86 @@ export function makeIt(f: Formatter): Dictionary {
     chooseAtLeastOne: "Scegli almeno una cartella.",
     dataNote: (directory) =>
       `Gallery conserva la raccolta e le miniature in ${directory}. L’indicizzazione avviene in background: puoi già sfogliare mentre lavora.`,
+
+    // Dal telefono
+    fromPhone: "Dal telefono",
+    receivingState: { on: "In ricezione", off: "Spenta", failed: "Non si è avviata" },
+    receive: "Ricevi",
+    receiveSwitch: "Ricevi foto e video dal telefono",
+    connectPhone: "Collega il telefono",
+    connectPhoneNote: "Una rete per entrambi, poi una scansione: nessun indirizzo da digitare.",
+    stepNetwork: "Metti il PC e il telefono sulla stessa rete",
+    stepNetworkDetail:
+      "Collega questo PC all’hotspot del telefono, oppure entrambi allo stesso Wi-Fi. Gallery trova da sé l’indirizzo del PC.",
+    networkKinds: { wifi: "Wi-Fi", ethernet: "Ethernet", other: "Rete" },
+    publicNetwork: "Windows la considera pubblica",
+    guestNetworkHint: "Una rete ospiti tiene separati i suoi dispositivi: usa il Wi-Fi principale.",
+    noNetwork:
+      "Questo PC non è su una rete che un telefono possa raggiungere. Collegalo all’hotspot del telefono o a un Wi-Fi.",
+    otherNetwork: "Altra rete",
+    networkForPhone: "Rete per il telefono",
+    stepScan: "Inquadra questo codice con la fotocamera del telefono",
+    stepScanDetail: "Apre la pagina di Gallery nel browser del telefono. Nessuna app da installare.",
+    noCamera: "Niente fotocamera? Nel browser del telefono:",
+    passwordOnce: "Il telefono chiede la password una volta.",
+    qrCodeLabel: "Codice che apre la pagina di Gallery sul telefono",
+    receivingIsOff: "La ricezione è spenta",
+    turnItOn: "Accendila",
+    stepChoose: "Scegli foto e video sul telefono",
+    stepChooseDetail:
+      "Arrivano così come sono, a piena dimensione, nella cartella a destra: nella cronologia e nell’album della cartella.",
+    safetyNote:
+      "Finché la ricezione è accesa, un telefono su questa rete può inviare qui foto e video, nient’altro: non vede nulla di questo PC, e nessun file qui viene mai sovrascritto. Su un Wi-Fi che condividi con altri, una password nelle Impostazioni tiene fuori i loro telefoni.",
+    safetyNotePassword:
+      "Finché la ricezione è accesa, un telefono che conosce la password può inviare qui foto e video, nient’altro: non vede nulla di questo PC, e nessun file qui viene mai sovrascritto.",
+    firewallNote:
+      "La prima volta su una rete, Windows chiede se Gallery può ricevere su di essa: scegli Consenti. Windows considera l’hotspot di un telefono una rete pubblica, quindi consenti anche le reti pubbliche.",
+    received: "Ricevuti",
+    receivedNote: "La cartella dei file ricevuti è una cartella della raccolta a sé.",
+    receivedThisWeek: (count) =>
+      count === 0
+        ? "Ancora niente ricevuto"
+        : pick(count, `${items(count)} ricevuto questa settimana`, `${items(count)} ricevuti questa settimana`),
+    changeFolder: "Cambia…",
+    devices: { iPhone: "iPhone", iPad: "iPad", android: "Telefono Android", other: "Un telefono" },
+    sendingOf: (done, total) => `invia ${n(done)} di ${n(total)}`,
+    bytesOf: (done, total) => `${done} di ${total}`,
+    timeLeft: (seconds) => {
+      const minutes = Math.round(seconds / 60);
+      return seconds < 60 ? "manca meno di un minuto" : one(minutes) ? "manca circa 1 minuto" : `mancano circa ${n(minutes)} minuti`;
+    },
+    receivedFile: "Ricevuto",
+    alreadyThere: "Già su questo PC",
+    nothingReceived: "Ciò che il telefono invia appare qui man mano che arriva.",
+    showInTimeline: "Mostra nella cronologia",
+    trayNote:
+      "Gallery continua a ricevere anche con la finestra chiusa: aspetta nell’area di notifica, e il menu Start riapre la sua finestra.",
+    receiveFailures: {
+      portInUse: (port) =>
+        `Un altro programma, o un secondo Gallery, usa la porta ${port}. Chiudilo, poi riaccendi la ricezione.`,
+      folder: "La cartella dei file ricevuti non si può creare né scrivere. Scegline un’altra.",
+      other: "La ricezione non si è avviata. Riaccendila.",
+    },
+    receiveAtStart: "Ricevi dal telefono all’avvio",
+    receiveAtStartDetail: "Altrimenti accendi la ricezione nella pagina Dal telefono.",
+    askPassword: "Chiedi una password",
+    askPasswordDetail: "Il telefono la chiede una volta, prima di inviare. Serve su un Wi-Fi che condividi con altri.",
+    password: "Password",
+    newPassword: "Nuova password",
+    passwordSet: "È impostata una password. Scrivine una nuova per cambiarla.",
+    showPassword: "Mostra",
+    hidePassword: "Nascondi",
+    savePassword: "Salva",
+    passwordSaved: "Ora i telefoni danno questa password una volta.",
+    passwordRemoved: "Ora i telefoni inviano senza password.",
+    windowCard: "Finestra",
+    windowNote: "Cosa fa Gallery quando chiudi la sua finestra.",
+    stayInTray: "Resta nell’area di notifica",
+    stayInTrayDetail: "Chiudendo la finestra, Gallery continua a ricevere e a seguire le cartelle. Lo chiudi dalla sua icona.",
+    closeHintTitle: "Gallery resta nell’area di notifica",
+    closeHintDetail:
+      "Continua a ricevere dal tuo telefono e a seguire le tue cartelle. La sua icona e il menu Start riaprono la finestra; Esci da Gallery, sulla sua icona, lo chiude.",
+    closeHintOk: "OK",
+    quitGallery: "Esci da Gallery",
   };
 }

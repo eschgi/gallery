@@ -2,7 +2,7 @@
 // is a function that picks its plural through Intl.PluralRules (Formatter.plural); a day reaches a function as a
 // sentence writes it (Formatter.day).
 
-import type { ErrorCode, ItemKind, TakenSource } from "../api/types";
+import type { DeviceKind, ErrorCode, ItemKind, NetworkKind, ReceiveState, TakenSource } from "../api/types";
 import type { Formatter } from "./format";
 
 function thing(kind: ItemKind): string {
@@ -294,6 +294,83 @@ export function makeEn(f: Formatter) {
     chooseAtLeastOne: "Choose at least one folder.",
     dataNote: (directory: string) =>
       `Gallery keeps its library and thumbnails in ${directory}. Indexing runs in the background: browse while it works.`,
+
+    // From phone
+    fromPhone: "From phone",
+    receivingState: { on: "Receiving", off: "Off", failed: "Could not start" } satisfies Record<ReceiveState, string>,
+    receive: "Receive",
+    receiveSwitch: "Receive photos and videos from the phone",
+    connectPhone: "Connect your phone",
+    connectPhoneNote: "One network for both, then a scan: no address to type.",
+    stepNetwork: "Put the PC and the phone on one network",
+    stepNetworkDetail:
+      "Connect this PC to the phone’s hotspot, or both to the same Wi-Fi. Gallery finds the PC’s address by itself.",
+    networkKinds: { wifi: "Wi-Fi", ethernet: "Ethernet", other: "Network" } satisfies Record<NetworkKind, string>,
+    publicNetwork: "Windows treats it as public",
+    guestNetworkHint: "A guest network keeps its devices apart: use the main Wi-Fi.",
+    noNetwork: "This PC is on no network a phone can reach. Connect it to the phone’s hotspot or to a Wi-Fi.",
+    otherNetwork: "Other network",
+    networkForPhone: "Network for the phone",
+    stepScan: "Scan this code with the phone’s camera",
+    stepScanDetail: "It opens Gallery’s page in the phone’s browser. No app to install.",
+    noCamera: "No camera? In the phone’s browser:",
+    passwordOnce: "The phone asks for the password once.",
+    qrCodeLabel: "Code that opens Gallery’s page on the phone",
+    receivingIsOff: "Receiving is off",
+    turnItOn: "Turn it on",
+    stepChoose: "Choose photos and videos on the phone",
+    stepChooseDetail:
+      "They arrive as they are, full size, in the folder on the right: in the timeline, and in the folder’s album.",
+    safetyNote:
+      "While Receive is on, a phone on this network can send photos and videos here, and nothing else: it sees nothing on this PC, and no file here is ever overwritten. On a Wi-Fi shared with others, a password in Settings keeps their phones out.",
+    safetyNotePassword:
+      "While Receive is on, a phone that knows the password can send photos and videos here, and nothing else: it sees nothing on this PC, and no file here is ever overwritten.",
+    firewallNote:
+      "The first time on a network, Windows asks whether Gallery may receive on it: choose Allow. Windows counts a phone’s hotspot as a public network, so allow public networks too.",
+    received: "Received",
+    receivedNote: "The upload folder is a library folder of its own.",
+    receivedThisWeek: (count: number) => (count === 0 ? "Nothing received yet" : `${items(count)} received this week`),
+    changeFolder: "Change…",
+    devices: { iPhone: "iPhone", iPad: "iPad", android: "Android phone", other: "A phone" } satisfies Record<DeviceKind, string>,
+    sendingOf: (done: number, total: number) => `sending ${n(done)} of ${n(total)}`,
+    bytesOf: (done: string, total: string) => `${done} of ${total}`,
+    timeLeft: (seconds: number) => {
+      const minutes = Math.round(seconds / 60);
+      return seconds < 60 ? "less than a minute left" : one(minutes) ? "about 1 minute left" : `about ${n(minutes)} minutes left`;
+    },
+    receivedFile: "Received",
+    alreadyThere: "Already on this PC",
+    nothingReceived: "What the phone sends shows up here as it arrives.",
+    showInTimeline: "Show in the timeline",
+    trayNote:
+      "Gallery keeps receiving while its window is closed: it waits in the notification area, and the Start menu brings its window back.",
+    receiveFailures: {
+      portInUse: (port: number) =>
+        `Another program, or a second Gallery, uses port ${port}. Close it, then turn Receive on again.`,
+      folder: "The upload folder cannot be made or written to. Choose another one.",
+      other: "Receiving could not start. Turn it on again.",
+    },
+    receiveAtStart: "Receive from the phone at start",
+    receiveAtStartDetail: "Otherwise turn receiving on on the page From phone.",
+    askPassword: "Ask for a password",
+    askPasswordDetail: "The phone asks for it once, before it sends. Use it on a Wi-Fi you share with others.",
+    password: "Password",
+    newPassword: "New password",
+    passwordSet: "A password is set. Type a new one to change it.",
+    showPassword: "Show",
+    hidePassword: "Hide",
+    savePassword: "Save",
+    passwordSaved: "Phones now give this password once.",
+    passwordRemoved: "Phones now send without a password.",
+    windowCard: "Window",
+    windowNote: "What Gallery does when you close its window.",
+    stayInTray: "Stay in the notification area",
+    stayInTrayDetail: "Closed, Gallery goes on receiving and watching the folders. Quit it from its icon.",
+    closeHintTitle: "Gallery stays in the notification area",
+    closeHintDetail:
+      "It goes on receiving from your phone and watching your folders. Its icon and the Start menu bring the window back; Quit Gallery, on its icon, ends it.",
+    closeHintOk: "OK",
+    quitGallery: "Quit Gallery",
   };
 }
 

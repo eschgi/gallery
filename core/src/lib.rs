@@ -19,6 +19,7 @@ mod indexer;
 mod metadata;
 mod names;
 mod operations;
+mod receive;
 mod scan;
 mod settings;
 mod taken;
@@ -38,6 +39,7 @@ use rusqlite::{OptionalExtension, params};
 
 pub use error::{Error, ErrorCode, Result};
 pub use model::*;
+pub use receive::{PageAsset, PageAssets, ReceiveSetup};
 
 use db::Db;
 use indexer::Indexer;
@@ -81,6 +83,8 @@ pub(crate) struct Inner {
     watcher: Mutex<Option<Watcher>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
     started: AtomicBool,
+    /// Receiving from phones, off until the app turns it on.
+    pub(crate) receiving: receive::Receiving,
 }
 
 /// An item as its thumbnail is made from it.
@@ -286,6 +290,7 @@ impl Library {
                 watcher: Mutex::new(None),
                 threads: Mutex::new(Vec::new()),
                 started: AtomicBool::new(false),
+                receiving: receive::Receiving::new(data_dir),
             }),
         })
     }
@@ -316,6 +321,7 @@ impl Library {
 
     /// Stops the background work, at exit.
     pub fn stop(&self) {
+        self.inner.receiving.stop();
         self.inner.indexer.stop();
         if let Some(watcher) = lock(&self.inner.watcher).take() {
             watcher.stop();
@@ -656,5 +662,100 @@ impl Library {
         self.inner.status_changed(|status| status.thumbnails_done = 0);
         self.inner.indexer.wake();
         Ok(())
+    }
+
+    /// Tells the library how to receive from phones: the port, the folder to use until the user chooses one, and the
+    /// phone's page. Nothing starts until [`Library::set_receiving`].
+    pub fn configure_receiving(&self, setup: ReceiveSetup) {
+        self.inner.receiving.configure(setup);
+    }
+
+    /// Receiving from phones as the page *From phone* shows it.
+    pub fn receive_status(&self) -> ReceiveStatus {
+        self.inner.receiving.status(&self.inner)
+    }
+
+    /// Starts or stops receiving from phones. Starting makes the upload folder when it is not there and makes it a
+    /// library folder unless one holds it already. A start that fails says why in the status it returns.
+    pub fn set_receiving(&self, on: bool) -> Result<ReceiveStatus> {
+        if on {
+            self.start_receiving()?;
+        } else {
+            self.inner.receiving.stop();
+            self.inner.receiving.set_failure(None);
+        }
+        let status = self.receive_status();
+        self.inner.emit(LibraryEvent::Receive(status.clone()));
+        Ok(status)
+    }
+
+    fn start_receiving(&self) -> Result<()> {
+        if self.inner.receiving.is_running() {
+            return Ok(());
+        }
+        let setup = self
+            .inner
+            .receiving
+            .setup()
+            .ok_or_else(|| Error::Invalid("receiving is not set up".into()))?;
+        let settings = self.inner.settings();
+        let chosen = if settings.receive_folder.is_empty() {
+            setup.default_folder.clone()
+        } else {
+            PathBuf::from(&settings.receive_folder)
+        };
+        if let Err(error) = fs::create_dir_all(&chosen) {
+            log::warn!("the upload folder {} cannot be made: {error}", chosen.display());
+            self.inner.receiving.set_failure(Some(ReceiveFailure::Folder));
+            return Ok(());
+        }
+        let folder = folders::normalize(&chosen)?;
+        if settings.receive_folder.is_empty() {
+            self.update_settings(SettingsPatch {
+                receive_folder: Some(folder.to_string_lossy().into_owned()),
+                ..SettingsPatch::default()
+            })?;
+        }
+        let covered = folders::all(&*self.inner.library.get()?)?
+            .iter()
+            .any(|library_folder| folders::contains(&library_folder.path, &folder));
+        if !covered {
+            self.add_library_folders(std::slice::from_ref(&folder))?;
+        }
+        // A failure is kept for the status; the call itself went as asked.
+        let _ = self.inner.receiving.start(&self.inner, folder, &setup);
+        Ok(())
+    }
+
+    /// Asks phones for a password before they send, or no longer with `None`. A new password asks every phone again.
+    pub fn set_receive_password(&self, password: Option<&str>) -> Result<ReceiveStatus> {
+        if password.is_some_and(|password| password.trim().is_empty()) {
+            return Err(Error::Invalid("a password is not empty".into()));
+        }
+        self.inner
+            .receiving
+            .persisted()?
+            .sessions
+            .set_password(password, receive::password::ITERATIONS)?;
+        let status = self.receive_status();
+        self.inner.emit(LibraryEvent::Receive(status.clone()));
+        Ok(status)
+    }
+
+    /// Chooses the upload folder. While receiving, the files that arrive from now on go there.
+    pub fn set_receive_folder(&self, folder: &Path) -> Result<ReceiveStatus> {
+        fs::create_dir_all(folder)?;
+        let folder = folders::normalize(folder)?;
+        self.update_settings(SettingsPatch {
+            receive_folder: Some(folder.to_string_lossy().into_owned()),
+            ..SettingsPatch::default()
+        })?;
+        if self.inner.receiving.is_running() {
+            self.inner.receiving.stop();
+            self.start_receiving()?;
+        }
+        let status = self.receive_status();
+        self.inner.emit(LibraryEvent::Receive(status.clone()));
+        Ok(status)
     }
 }

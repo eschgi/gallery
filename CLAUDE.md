@@ -2,9 +2,9 @@
 
 Gallery is a simple viewer for the photos and videos in its user's own folders, for Windows first and macOS and Linux
 later, in English, German and Italian: a timeline grouped by day where one click selects a whole day, albums, and a
-viewer with each item's details. It reads the files where they are and changes none of them. It is a Tauri 2 app: a
-Rust core (scanning, metadata, SQLite, thumbnails) under a React UI in the system's WebView, installed from a ZIP with
-a PowerShell script.
+viewer with each item's details; and what a phone on the same network sends, from its browser. It reads the files
+where they are and changes none of them. It is a Tauri 2 app: a Rust core (scanning, metadata, SQLite, thumbnails,
+receiving) under a React UI in the system's WebView, installed from a ZIP with a PowerShell script.
 
 **Status: 0.1, the first version.** The architecture is `docs/architecture.md`, the screens `docs/ui.md`, the
 installation `docs/installation.md`. Windows is the platform it ships for; on macOS and Linux it builds and runs, but
@@ -24,9 +24,12 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
 ## Repository layout
 - `Cargo.toml`: the workspace of `core/` and `app/`.
 - `core/`: `gallery-core`, the library without a UI: library folders, scanning and watching, metadata and the date
-  taken, the database, thumbnails. It builds and tests without a WebView.
-- `app/`: the Tauri app: its window, the commands and events the UI uses, the protocols that serve thumbnails and files.
-- `ui/`: the React UI (Vite, TypeScript): timeline, viewer, albums, settings.
+  taken, the database, thumbnails, and receiving from a phone (`src/receive/`: tus, its guard, finishing). It builds
+  and tests without a WebView.
+- `app/`: the Tauri app: its window, the commands and events the UI uses, the protocols that serve thumbnails and files,
+  its icon in the notification area.
+- `ui/`: the React UI (Vite, TypeScript): timeline, viewer, albums, From phone, settings; and the phone's page
+  (`ui/phone`, `ui/src/phone`), a build of its own that the app serves to the phone.
 - `packaging/`: `install.ps1`, `uninstall.ps1` and `package.ps1`, which puts the release ZIP together.
 - `docs/`: the decisions, for those who work on the code.
 
@@ -41,17 +44,21 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
 
 ## Rules
 - **Files are read, never written.** Only an operation the user asked for touches the disk: copying to a folder, moving
-  to the Recycle Bin (never deleting outright). No metadata is written back into a file.
+  to the Recycle Bin (never deleting outright), and receiving from a phone, which puts what it sends into the upload
+  folder as new files, never over one. No metadata is written back into a file.
 - **The date taken has one home**: one module of `core/` holds its rules, tested with real sample files, and every view
   reads `taken_day` and `taken_local` from the database rather than working a date out again.
-- **No network requests** from the app: no telemetry, no fetched fonts or map tiles.
+- **No network requests** from the app: no telemetry, no fetched fonts or map tiles. While *Receive* is on, it answers
+  on the local network: the phone's page and tus, to private addresses only (`docs/architecture.md`, *Receiving from a
+  phone*).
 - **The WebView gets only what it needs**: the app's commands through Tauri's capabilities, originals through the asset
   protocol scoped to the library folders. No file system or shell plugin for the UI.
 - **Themes** come from the tokens in `docs/ui.md`; the accent is chosen apart from the theme and marks only the primary
   action, the selection, the active page and focus.
 - **The UI's words** follow the table in `docs/ui.md`; no pop-up the browser draws (select, date picker): the app's own.
 - **Three languages**: every word the UI shows comes from its dictionaries in English, German and Italian
-  (`docs/architecture.md`, *Languages*), and a new string lands in all three in the same change. Dates, numbers and
+  (`docs/architecture.md`, *Languages*), the phone's page's from `ui/src/phone/words.ts` and the app's few from
+  `app/src/words.rs` and `app/src/startup.rs`; a new string lands in all three in the same change. Dates, numbers and
   plurals go through `Intl`, never by hand; the core returns codes and ISO values, never sentences.
 - **PowerShell** scripts run in Windows PowerShell 5.1 and PowerShell 7, are ASCII or UTF-8 with a BOM, and end lines
   with CRLF (`.gitattributes`).
@@ -69,6 +76,7 @@ cargo fmt --all --check
 npm ci                                         # once, at the root
 npm test; npm run lint; npm run typecheck; npm run build   # in ui/
 npm run dev:mock                               # in ui/: the UI in a browser on the mock backend, port 27320
+npm run dev:phone                              # in ui/: the phone's page, port 27322, sending to a dev build (27331)
 node scripts/screenshots.mjs <folder>          # in ui/: the key screens in three languages, on the mock
 npx tauri dev                                  # in app/: the app on its UI's dev server
 ./packaging/package.ps1                        # on Windows: Gallery.exe built and zipped (docs/installation.md)

@@ -4,7 +4,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Backend } from "./backend";
-import type { IndexStatus, LibraryChange } from "./types";
+import type { IndexStatus, LibraryChange, ReceiveStatus } from "./types";
 
 function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
   let stop: (() => void) | undefined;
@@ -66,6 +66,16 @@ export const tauriBackend: Backend = {
   thumbnailUrl: (id, stamp, size) => `${convertFileSrc(String(id), "thumb")}?size=${size}&v=${stamp}`,
   originalUrl: (path) => convertFileSrc(path),
 
+  receiveStatus: () => invoke("receive_status"),
+  setReceiving: (on) => invoke("set_receiving", { on }),
+  setReceivePassword: (password) => invoke("set_receive_password", { password }),
+  pickReceiveFolder: () => invoke("pick_receive_folder"),
+  openReceiveFolder: () => invoke("open_receive_folder"),
+  hideWindow: () => invoke("hide_window"),
+  quit: () => invoke("quit"),
+
   onIndexStatus: (listener) => subscribe<IndexStatus>("index-status", listener),
   onLibraryChanged: (listener) => subscribe<LibraryChange>("library-changed", listener),
+  onReceiveStatus: (listener) => subscribe<ReceiveStatus>("receive-status", listener),
+  onCloseRequested: (listener) => subscribe<null>("close-requested", () => listener()),
 };

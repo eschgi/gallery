@@ -13,11 +13,19 @@ paths:
 - The schema is `src/db/library/*.sql` and `src/db/thumbnails/*.sql`, applied in order and counted by
   `PRAGMA user_version`. Until the first release `001_initial.sql` changes in place; after it, a change is a new
   numbered file, and one that shipped is never edited.
-- Files are read, never written: only `copy_items` (into the folder the user chose, never overwriting) and
-  `move_to_recycle_bin` (the `trash` crate) touch the disk.
+- Files are read, never written: only `copy_items` (into the folder the user chose, never overwriting),
+  `move_to_recycle_bin` (the `trash` crate) and receiving (`src/receive/finish.rs`, what a phone sends, into the upload
+  folder as new files, renamed without ever replacing one) touch the disk.
+- Receiving is `src/receive/`: the tus protocol (`tus.rs`, after tus-rs: the data file's size is the offset, a PATCH
+  that fails keeps nothing), the HTTP server and its guard (`server.rs`: private peers, `Host`, `Origin`, sessions, the
+  password, the limits), finishing (`finish.rs`) and what lasts in `<data>\receiving` (`sessions.rs`, `received.rs`,
+  `store.rs`). It runs a tokio runtime of its own while it is on. `tests/receive.rs` drives the real server over
+  loopback.
 - The core speaks no language: a failure is an `Error` with its `ErrorCode`, a state an enum; the UI words them.
-- Windows' calls live in `src/platform/windows.rs` (the Shell's thumbnails, the power state), with the other platforms'
-  stand-ins in `src/platform/mod.rs`. Lint them for Windows:
+- Windows' calls live in `src/platform/windows.rs` (the Shell's thumbnails, the power state, the network addresses and
+  names through IP Helper and the Network List Manager, free space, a rename that never replaces), Linux's and macOS's in
+  `src/platform/unix.rs`, and `src/platform/mod.rs` chooses. The WLAN API is not used: it asks for the location since
+  Windows 11 24H2. Lint them for Windows:
   `cargo clippy -p gallery-core --target x86_64-pc-windows-gnu --all-targets -- -D warnings` (MinGW).
 - The tests write their files byte by byte (`tests/common/`), with no binary fixtures; `tests/performance.rs` holds a
   library of 100,000 items to its time limits, in a debug build too.

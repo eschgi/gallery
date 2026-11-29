@@ -25,6 +25,10 @@ paths:
   carried over a column break, animation frames that stop in a hidden window) as well as Chromium.
 - The timeline is laid out by `src/layout/justified.ts` from the items' aspect ratios and only the rows near the
   viewport are in the page: keep it so at 100,000 items.
+- The phone's page is a build of its own (`vite.phone.config.ts`, entry `phone/index.html`, code in `src/phone/`), with
+  its own dictionaries (`src/phone/words.ts`, by the phone's language) and Uppy as in Share; `npm run build` makes both
+  and writes what each holds of npm to `dist-packages/`, which the license list reads. It runs over plain HTTP on a home
+  network: no service worker, no wake lock, no `crypto.randomUUID`.
 - Tests sit beside the code (`*.test.ts`, `*.test.tsx`); `App.test.tsx` drives whole screens on the mock. The mock takes
   `?lang=de|it`, `?firstRun=1`, `?tick=0`, `?theme=` and `?accent=` for looking at a screen by hand, and
   `scripts/screenshots.mjs` captures the key screens.

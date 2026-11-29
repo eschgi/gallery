@@ -1,12 +1,14 @@
-// Settings: the library's folders and how they are followed, the thumbnails, the look, the language and the version.
+// Settings: the library's folders and how they are followed, receiving from a phone, what closing the window does, the
+// thumbnails, the look, the language and the version.
 
 import { Check, Folder, FolderPlus, RefreshCw, X } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Accent, CacheInfo, LibraryFolderInfo, ThemeChoice } from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
 import { LANGUAGES, resolveLanguage, type Language } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useLibrary, useSettings, useSystem, useToast } from "../state/app";
+import { useReceive } from "../state/receive";
 import { ACCENTS, asAccent, asThemeChoice, isDarkTheme, paintedTheme, THEME_CHOICES, usePrefersDark } from "../theme/theme";
 import "./settings.css";
 
@@ -118,6 +120,120 @@ function ThemePreview({ theme, accent }: { theme: Exclude<ThemeChoice, "system">
   );
 }
 
+/** Ask for a password: off by default; on, a field to set one, and to set a new one later. */
+function PasswordSetting({ fail }: { fail(error: unknown): void }) {
+  const backend = useBackend();
+  const { t } = useI18n();
+  const { status, set } = useReceive();
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [shown, setShown] = useState(false);
+  const has = status?.password ?? false;
+  const on = has || editing;
+
+  const turn = (wanted: boolean) => {
+    setValue("");
+    setEditing(wanted);
+    if (!wanted && has) {
+      backend.setReceivePassword(null).then((changed) => {
+        set(changed);
+        toast.show({ message: t.passwordRemoved });
+      }, fail);
+    }
+  };
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    const password = value.trim();
+    if (password === "") {
+      return;
+    }
+    backend.setReceivePassword(password).then((changed) => {
+      set(changed);
+      setEditing(false);
+      setValue("");
+      setShown(false);
+      toast.show({ message: t.passwordSaved });
+    }, fail);
+  };
+
+  return (
+    <>
+      <Switch label={t.askPassword} detail={t.askPasswordDetail} checked={on} onChange={turn} />
+      {on && (
+        <form className="password-row" onSubmit={save}>
+          <label className="field password-field">
+            <span className="visually-hidden">{has ? t.newPassword : t.password}</span>
+            <input
+              type={shown ? "text" : "password"}
+              value={value}
+              placeholder={has ? t.newPassword : t.password}
+              autoComplete="new-password"
+              spellCheck={false}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          </label>
+          <button type="button" className="btn btn-outline" onClick={() => setShown((current) => !current)}>
+            {shown ? t.hidePassword : t.showPassword}
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={value.trim() === ""}>
+            {t.savePassword}
+          </button>
+        </form>
+      )}
+      {has && !editing && value === "" && <p className="settings-note password-note">{t.passwordSet}</p>}
+    </>
+  );
+}
+
+/** Where files from a phone go, and how receiving starts. */
+function FromPhoneCard({ fail }: { fail(error: unknown): void }) {
+  const backend = useBackend();
+  const { t } = useI18n();
+  const { settings, update } = useSettings();
+  const { status, set } = useReceive();
+  const folder = status?.folder || settings.receiveFolder;
+  return (
+    <Card title={t.fromPhone} note={t.receivedNote}>
+      <div className="folder-row">
+        <span className="folder-tile">
+          <Folder size={18} strokeWidth={2} aria-hidden />
+        </span>
+        <div className="folder-text">
+          <span className="folder-path selectable">{folder}</span>
+          <span className="folder-detail">{t.receivedThisWeek(status?.receivedThisWeek ?? 0)}</span>
+        </div>
+      </div>
+      <div className="settings-actions">
+        <button type="button" className="btn btn-outline" onClick={() => void backend.openReceiveFolder().catch(fail)}>
+          {t.openTheFolder}
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={() =>
+            backend.pickReceiveFolder().then((changed) => {
+              if (changed) {
+                set(changed);
+              }
+            }, fail)
+          }
+        >
+          {t.changeFolder}
+        </button>
+      </div>
+      <div className="settings-divider" />
+      <Switch
+        label={t.receiveAtStart}
+        detail={t.receiveAtStartDetail}
+        checked={settings.receiveAtStart}
+        onChange={(value) => update({ receiveAtStart: value })}
+      />
+      <PasswordSetting fail={fail} />
+    </Card>
+  );
+}
+
 export function SettingsPage() {
   const backend = useBackend();
   const { t, f } = useI18n();
@@ -208,6 +324,17 @@ export function SettingsPage() {
               detail={t.pauseOnBatteryDetail}
               checked={settings.pauseOnBattery}
               onChange={(value) => update({ pauseOnBattery: value })}
+            />
+          </Card>
+
+          <FromPhoneCard fail={fail} />
+
+          <Card title={t.windowCard} note={t.windowNote}>
+            <Switch
+              label={t.stayInTray}
+              detail={t.stayInTrayDetail}
+              checked={settings.stayInTray}
+              onChange={(value) => update({ stayInTray: value })}
             />
           </Card>
 

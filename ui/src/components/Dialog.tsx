@@ -63,24 +63,30 @@ export function ConfirmDialog({
   title,
   detail,
   confirmLabel,
+  cancelLabel,
   danger,
   onConfirm,
   onCancel,
+  onDismiss,
 }: {
   title: string;
   detail?: string;
   confirmLabel: string;
+  /** The other button's words; Cancel when not given. */
+  cancelLabel?: string;
   danger?: boolean;
   onConfirm(): void;
   onCancel(): void;
+  /** Esc and a click beside the dialog, when they do other than the other button. */
+  onDismiss?(): void;
 }) {
   const { t } = useI18n();
   return (
-    <Dialog title={title} onCancel={onCancel} initialFocus="confirm">
+    <Dialog title={title} onCancel={onDismiss ?? onCancel} initialFocus="confirm">
       {detail && <p>{detail}</p>}
       <div className="dialog-actions">
         <button type="button" className="btn btn-ghost" onClick={onCancel}>
-          {t.cancel}
+          {cancelLabel ?? t.cancel}
         </button>
         <button type="button" className={danger ? "btn btn-danger" : "btn btn-primary"} data-confirm onClick={onConfirm}>
           {confirmLabel}

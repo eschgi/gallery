@@ -11,6 +11,7 @@ import type {
   ItemDetails,
   LibraryChange,
   LibraryFolderInfo,
+  ReceiveStatus,
   Settings,
   SettingsPatch,
   SystemInfo,
@@ -75,7 +76,23 @@ export interface Backend {
   /** The original file, for what the WebView shows itself (ItemDetails.viewable). */
   originalUrl(path: string): string;
 
+  /** Receiving from a phone, as the page From phone shows it. */
+  receiveStatus(): Promise<ReceiveStatus>;
+  /** Starts or stops receiving; a start that fails says why in the status. */
+  setReceiving(on: boolean): Promise<ReceiveStatus>;
+  /** A password phones give before they send, or none with null. */
+  setReceivePassword(password: string | null): Promise<ReceiveStatus>;
+  /** Asks for the upload folder; null when the user cancels the picker. */
+  pickReceiveFolder(): Promise<ReceiveStatus | null>;
+  openReceiveFolder(): Promise<void>;
+  /** Hides the window: Gallery goes on in the notification area. */
+  hideWindow(): Promise<void>;
+  quit(): Promise<void>;
+
   /** Returns a function that stops listening. */
   onIndexStatus(listener: (status: IndexStatus) => void): () => void;
   onLibraryChanged(listener: (change: LibraryChange) => void): () => void;
+  onReceiveStatus(listener: (status: ReceiveStatus) => void): () => void;
+  /** The window was closed the first time while Gallery stays in the notification area: the UI says so, then hides it. */
+  onCloseRequested(listener: () => void): () => void;
 }

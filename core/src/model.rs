@@ -233,6 +233,15 @@ pub struct Settings {
     pub slideshow_seconds: u8,
     /// Whether a slideshow plays its items in a random order.
     pub slideshow_shuffle: bool,
+    /// The folder photos and videos from a phone go into; empty until receiving first starts, which makes the default
+    /// one (`Pictures\From phone` in the UI's language).
+    pub receive_folder: String,
+    /// Whether Gallery receives from phones as soon as it starts.
+    pub receive_at_start: bool,
+    /// Whether closing the window leaves Gallery in the notification area, receiving and watching.
+    pub stay_in_tray: bool,
+    /// Whether the window, closed the first time, said that Gallery stays in the notification area.
+    pub close_hint_shown: bool,
 }
 
 impl Default for Settings {
@@ -252,6 +261,10 @@ impl Default for Settings {
             first_run_done: false,
             slideshow_seconds: 5,
             slideshow_shuffle: false,
+            receive_folder: String::new(),
+            receive_at_start: false,
+            stay_in_tray: true,
+            close_hint_shown: false,
         }
     }
 }
@@ -274,6 +287,10 @@ pub struct SettingsPatch {
     pub first_run_done: Option<bool>,
     pub slideshow_seconds: Option<u8>,
     pub slideshow_shuffle: Option<bool>,
+    pub receive_folder: Option<String>,
+    pub receive_at_start: Option<bool>,
+    pub stay_in_tray: Option<bool>,
+    pub close_hint_shown: Option<bool>,
 }
 
 /// What the indexer is doing.
@@ -371,11 +388,14 @@ pub struct LibraryChange {
     pub folders: bool,
 }
 
-/// What the core tells the app, which passes it on to the UI as the events `index-status` and `library-changed`.
+/// What the core tells the app, which passes it on to the UI as the events `index-status`, `library-changed` and
+/// `receive-status`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LibraryEvent {
     Status(IndexStatus),
     Changed(LibraryChange),
+    /// Receiving from phones changed: started or stopped, a phone sent, a file arrived (`receive-status`).
+    Receive(ReceiveStatus),
 }
 
 /// A known folder the first start suggests.
@@ -409,4 +429,126 @@ pub struct SystemInfo {
     pub region_locale: String,
     pub data_dir: String,
     pub suggested_folders: Vec<SuggestedFolder>,
+}
+
+/// The kind of phone a session sends from, as its browser tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeviceKind {
+    IPhone,
+    IPad,
+    Android,
+    Other,
+}
+
+/// Whether Gallery receives from phones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReceiveState {
+    Off,
+    On,
+    /// It was to start and could not: [`ReceiveStatus::failure`] says why.
+    Failed,
+}
+
+/// Why receiving could not start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReceiveFailure {
+    /// Another program, or another Gallery, listens on the port.
+    PortInUse,
+    /// The upload folder cannot be made or written to.
+    Folder,
+    Other,
+}
+
+/// How a network reaches this PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NetworkKind {
+    Wifi,
+    Ethernet,
+    Other,
+}
+
+/// An address of this PC that a phone on the same network reaches, the likeliest one first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReceiveAddress {
+    /// `172.20.10.4`.
+    pub address: String,
+    /// What the phone opens: `http://172.20.10.4:27330`.
+    pub url: String,
+    /// The Wi-Fi's name, a phone's hotspot's too, when the system tells it.
+    pub network: Option<String>,
+    /// The adapter's name: *WLAN*, *Ethernet*.
+    pub interface: String,
+    pub kind: NetworkKind,
+    /// Whether Windows treats the network as public, which its firewall asks about separately.
+    pub public: Option<bool>,
+}
+
+/// A file a phone is sending now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendingFile {
+    pub id: String,
+    pub name: String,
+    pub size_bytes: u64,
+    pub received_bytes: u64,
+}
+
+/// A phone that sends now, with the batch it chose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendingPhone {
+    /// Tells the phones apart; not its session's secret.
+    pub id: String,
+    pub device: DeviceKind,
+    pub files_done: u32,
+    pub files_total: u32,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
+    /// At the speed of the last moments; none until that is known.
+    pub seconds_left: Option<u32>,
+    pub files: Vec<SendingFile>,
+}
+
+/// A file that arrived.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReceivedFile {
+    pub id: String,
+    /// Its name in the upload folder.
+    pub name: String,
+    pub size_bytes: u64,
+    pub kind: ItemKind,
+    pub received_at: String,
+    pub device: DeviceKind,
+    /// The folder held this very file already: it was not kept twice.
+    pub duplicate: bool,
+    /// Its item, once the library has read it.
+    pub item_id: Option<i64>,
+    pub stamp: Option<i64>,
+}
+
+/// Receiving from phones, for the page *From phone*.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReceiveStatus {
+    pub state: ReceiveState,
+    pub failure: Option<ReceiveFailure>,
+    pub port: u16,
+    /// The upload folder.
+    pub folder: String,
+    pub addresses: Vec<ReceiveAddress>,
+    /// Whether a phone gives a password before it sends.
+    pub password: bool,
+    /// The PC's name, as the phone's page shows it.
+    pub computer_name: String,
+    pub sending: Vec<SendingPhone>,
+    /// The latest files that arrived, the newest first.
+    pub received: Vec<ReceivedFile>,
+    /// The files that arrived in the last week and were kept: those already there are not counted.
+    pub received_this_week: u32,
 }

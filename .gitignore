@@ -7,6 +7,7 @@ target/
 # Node: dependencies, the UI's build, test and coverage reports.
 node_modules/
 dist/
+dist-packages/
 coverage/
 playwright-report/
 test-results/

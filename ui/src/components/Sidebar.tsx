@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   Settings as SettingsIcon,
+  Smartphone,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -28,6 +29,7 @@ import {
   useSettings,
   useToast,
 } from "../state/app";
+import { useReceive } from "../state/receive";
 import { AlbumCover } from "../timeline/AlbumPicker";
 import { NameDialog } from "./Dialog";
 import { Highlight } from "./Highlight";
@@ -229,12 +231,15 @@ function NavRow({
   icon,
   label,
   count,
+  dot,
   active,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
   count?: string;
+  /** A green dot that says the page's thing is on, with its words for a screen reader. */
+  dot?: string;
   active: boolean;
   onClick(): void;
 }) {
@@ -243,6 +248,7 @@ function NavRow({
       <span className="nav-icon">{icon}</span>
       <span className="nav-label">{label}</span>
       {count && <span className="nav-count">{count}</span>}
+      {dot && <span className="nav-dot" role="img" aria-label={dot} title={dot} />}
     </button>
   );
 }
@@ -340,6 +346,7 @@ export function Sidebar({ query, onQuery }: { query: string; onQuery(query: stri
   const { albums, folders, reloadAlbums } = useLibrary();
   const { settings } = useSettings();
   const { route, navigate } = useNavigation();
+  const { status: receiving } = useReceive();
   const toast = useToast();
   const [naming, setNaming] = useState(false);
 
@@ -373,6 +380,13 @@ export function Sidebar({ query, onQuery }: { query: string; onQuery(query: stri
           count={albumCount > 0 ? f.number(albumCount) : undefined}
           active={route.page === "albums" || route.page === "album"}
           onClick={() => navigate({ page: "albums", tab: "all" })}
+        />
+        <NavRow
+          icon={<Smartphone size={18} strokeWidth={2} />}
+          label={t.fromPhone}
+          dot={receiving?.state === "on" ? t.receivingState.on : undefined}
+          active={route.page === "receive"}
+          onClick={() => navigate({ page: "receive" })}
         />
       </nav>
       <div className="sidebar-recent">

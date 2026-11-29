@@ -228,6 +228,15 @@
   font-weight: 500;
 }
 
+.nav-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
 .sidebar-recent {
   display: flex;
   flex-direction: column;

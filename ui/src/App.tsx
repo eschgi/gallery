@@ -6,6 +6,7 @@ import "./styles/app.css";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import type { Backend } from "./api/backend";
 import type { Settings, SystemInfo } from "./api/types";
+import { ConfirmDialog } from "./components/Dialog";
 import { Sidebar } from "./components/Sidebar";
 import { ToastHost } from "./components/ToastHost";
 import { resolveLanguage } from "./i18n/format";
@@ -13,6 +14,7 @@ import { createI18n, I18nProvider, useI18n } from "./i18n/i18n";
 import { AlbumPage } from "./pages/AlbumPage";
 import { AlbumsPage } from "./pages/AlbumsPage";
 import { FirstStart } from "./pages/FirstStart";
+import { ReceivePage } from "./pages/ReceivePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TimelinePage } from "./pages/TimelinePage";
 import {
@@ -32,6 +34,7 @@ import {
   type Route,
 } from "./state/app";
 import { FullscreenProvider } from "./state/fullscreen";
+import { ReceiveProvider } from "./state/receive";
 import { useApplyTheme } from "./theme/theme";
 
 /**
@@ -69,6 +72,8 @@ function Page({ route, query, onQuery }: { route: Route; query: string; onQuery(
       return <AlbumsPage tab={route.tab} query={query} onQuery={onQuery} />;
     case "album":
       return <AlbumPage album={route.album} />;
+    case "receive":
+      return <ReceivePage />;
     case "settings":
       return <SettingsPage />;
   }
@@ -84,6 +89,37 @@ function Library() {
         <Page route={route} query={query} onQuery={setQuery} />
       </main>
     </div>
+  );
+}
+
+/**
+ * The first time the window is closed while Gallery stays in the notification area, the app asks the UI to say so
+ * (`close-requested`) before the window hides; afterwards it hides at once.
+ */
+function CloseHint() {
+  const backend = useBackend();
+  const { t } = useI18n();
+  const { update } = useSettings();
+  const [asked, setAsked] = useState(false);
+  useEffect(() => backend.onCloseRequested(() => setAsked(true)), [backend]);
+  if (!asked) {
+    return null;
+  }
+  const answer = (quit: boolean) => {
+    setAsked(false);
+    update({ closeHintShown: true });
+    void (quit ? backend.quit() : backend.hideWindow()).catch(() => undefined);
+  };
+  return (
+    <ConfirmDialog
+      title={t.closeHintTitle}
+      detail={t.closeHintDetail}
+      confirmLabel={t.closeHintOk}
+      cancelLabel={t.quitGallery}
+      onConfirm={() => answer(false)}
+      onCancel={() => answer(true)}
+      onDismiss={() => setAsked(false)}
+    />
   );
 }
 
@@ -106,6 +142,7 @@ function Shell() {
         <NavigationProvider>
           <Library />
           <ToastHost />
+          <CloseHint />
         </NavigationProvider>
       ) : (
         <>
@@ -181,9 +218,11 @@ export function App({ backend }: { backend: Backend }) {
             <ToastProvider>
               <LibraryProvider>
                 <IndexStatusProvider>
-                  <FullscreenProvider>
-                    <Shell />
-                  </FullscreenProvider>
+                  <ReceiveProvider>
+                    <FullscreenProvider>
+                      <Shell />
+                    </FullscreenProvider>
+                  </ReceiveProvider>
                 </IndexStatusProvider>
               </LibraryProvider>
             </ToastProvider>

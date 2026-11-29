@@ -110,6 +110,79 @@ describe("settings", () => {
   });
 });
 
+describe("from phone", () => {
+  it("shows how to connect, turns receiving on, and lists what arrives", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "From phone" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "From phone" })).toBeInTheDocument();
+    expect(await screen.findByText("Receiving is off")).toBeInTheDocument();
+    expect(screen.getByText("Home")).toBeInTheDocument();
+    expect(screen.getByText("192.168.1.23:27330")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Code that opens Gallery’s page on the phone" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Receive photos and videos from the phone" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Turn it on" }));
+    expect(await screen.findByText("Receiving", { selector: ".receive-chip" })).toBeInTheDocument();
+    expect(screen.queryByText("Receiving is off")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Receiving" })).toBeInTheDocument();
+    expect(screen.getByText(/^sending 9 of 14/)).toBeInTheDocument();
+    expect(screen.getByText("IMG_4826.HEIC")).toBeInTheDocument();
+    expect(screen.getAllByText("Received", { selector: ".receive-row-state" }).length).toBeGreaterThan(0);
+    expect(screen.getByText(/C:\\Users\\Anna\\Pictures\\From phone/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: "Receive photos and videos from the phone" }));
+    expect(await screen.findByText("Receiving is off")).toBeInTheDocument();
+  });
+
+  it("says the phone's hotspot is public, and in German", async () => {
+    const user = userEvent.setup();
+    start({ language: "de", receive: { on: true, network: "hotspot" } });
+    await user.click(await screen.findByRole("button", { name: "Vom Handy" }));
+    expect(await screen.findByText("Anna’s iPhone")).toBeInTheDocument();
+    expect(screen.getByText("WLAN · Windows behandelt es als öffentlich")).toBeInTheDocument();
+    expect(screen.getByText("Empfängt", { selector: ".receive-chip" })).toBeInTheDocument();
+    expect(screen.getByText(/^sendet 9 von 14/)).toBeInTheDocument();
+  });
+
+  it("sets a password in Settings, which the page then mentions", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    const ask = await screen.findByRole("switch", { name: "Ask for a password" });
+    expect(ask).toHaveAttribute("aria-checked", "false");
+    await user.click(ask);
+    const field = screen.getByPlaceholderText("Password");
+    expect(field).toHaveAttribute("type", "password");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.type(field, "girasole-27");
+    await user.click(screen.getByRole("button", { name: "Show" }));
+    expect(field).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Phones now give this password once.")).toBeInTheDocument();
+    expect(screen.getByText("A password is set. Type a new one to change it.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "From phone" }));
+    expect(await screen.findByText("The phone asks for the password once.")).toBeInTheDocument();
+  });
+
+  it("says once that closing leaves Gallery in the notification area", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await screen.findByRole("heading", { level: 1, name: "Timeline" });
+    mock.requestClose();
+    const hint = await screen.findByRole("dialog", { name: "Gallery stays in the notification area" });
+    await user.click(within(hint).getByRole("button", { name: "OK" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await expect.poll(() => mock.windowHidden).toBe(true);
+    expect((await mock.settings()).closeHintShown).toBe(true);
+    expect(mock.quitCalled).toBe(false);
+  });
+});
+
 describe("the first start", () => {
   it("offers Windows' folders, counted, in Windows' language", async () => {
     start({ firstRun: true, language: "it" });

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use rusqlite::{Connection, TransactionBehavior, params};
 
 use crate::error::Result;
+use crate::files;
 use crate::folders::{self, LibraryFolder};
 use crate::metadata::{self, Metadata};
 use crate::model::{IndexState, IndexStatus, ItemKind, LibraryChange, LibraryEvent, PauseReason};
@@ -498,6 +499,13 @@ fn scope_for_path(library_folders: &[LibraryFolder], path: &Path) -> Option<Scop
         Some(parent) => parent.to_string(),
         None => String::new(),
     };
+    // A change in a folder the scan leaves out (`.gallery-receiving`, `$RECYCLE.BIN`) asks for nothing.
+    if relative_dir
+        .split('/')
+        .any(|name| !name.is_empty() && !files::folder_is_scanned(name))
+    {
+        return None;
+    }
     Some(Scope {
         library_folder_id: library_folder.id,
         relative_dir,
@@ -617,7 +625,7 @@ fn read_batch(inner: &Inner, library: &mut Connection, workers: usize, changes: 
                         item.id,
                         item.stamp,
                         metadata.format,
-                        crate::files::mime_type(&metadata.format),
+                        files::mime_type(&metadata.format),
                         metadata.width,
                         metadata.height,
                         aspect,

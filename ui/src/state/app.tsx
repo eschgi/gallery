@@ -198,6 +198,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     return backend.onLibraryChanged((change) => {
       if (change.items) {
         itemsChanged();
+        // Each library folder's count of items changes with them.
+        reloadFolders();
       }
       if (change.albums) {
         reloadAlbums();
@@ -268,6 +270,7 @@ export type Route =
   | { page: "timeline" }
   | { page: "albums"; tab: AlbumsTab }
   | { page: "album"; album: AlbumRef }
+  | { page: "receive" }
   | { page: "settings" };
 
 interface NavigationValue {

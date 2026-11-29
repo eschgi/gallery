@@ -11,8 +11,9 @@ stay out of the repository; what was decided is written down here.
   items*) and its items in justified rows. The top bar has the title and the count, *Slideshow*, *Show* (All | Photos |
   Videos), the sort and the thumbnail size; a year scrubber runs down the right edge. A video shows its length on its
   thumbnail.
-- **Sidebar**: *Search albums* (Ctrl K), Timeline, Albums, the recent albums, the library's state (*Indexing · 12,480 of
-  18,207 items*, the folder being read and a pause button, or *Up to date*), Settings.
+- **Sidebar**: *Search albums* (Ctrl K), Timeline, Albums, From phone (with a green dot while Gallery receives), the
+  recent albums, the library's state (*Indexing · 12,480 of 18,207 items*, the folder being read and a pause button, or
+  *Up to date*), Settings.
 - **Searching albums**: typing in *Search albums* lists the albums whose name, folder or dates match, those matched by
   name first, the match marked, with *Show all* to the Albums page; on the Albums page it filters the page itself.
 - **A selection** turns the top bar into the selection's: ✕, *9 selected · from Saturday, 28 November*, then *Add to
@@ -57,11 +58,36 @@ stay out of the repository; what was decided is written down here.
   with its files and folders counted through all its subfolders; *Make an album of each folder* and *Watch these
   folders*, both on; *Start*. Browsing starts at once while indexing runs. Beside them, a mosaic of horizons drawn in
   the theme's colours: the app has no photos of the user's yet, and ships none.
+- **From phone**: the title with the state (*Receiving*, *Off*, *Could not start*, the first in green) and, at the right,
+  *Receive* and its switch. Left, *Connect your phone* in three steps: *Put the PC and the phone on one network* (the
+  phone's hotspot or the same Wi-Fi), with the network the PC is on, its kind, *Windows treats it as public* where it
+  does, the PC's address and *Other network* when there are several, and for a Wi-Fi that a guest network keeps devices
+  apart; *Scan this code with the phone's camera*, the QR code on white beside *No camera? In the phone's browser:* and
+  the address (dimmed with *Turn it on* while receiving is off), and *The phone asks for the password once* when there
+  is one; *Choose photos and videos on the phone*. Below them, what a phone can and cannot do, and Windows' firewall
+  question. Right, *Received*: the upload folder (*Open the folder*, *Change…*, how many arrived this week), each phone
+  sending (*iPhone · sending 9 of 14 · 182 of 310 MB · about 1 minute left*, its files with their share), then what
+  arrived, the newest first, with its thumbnail once the library has read it, *Received* or *Already on this PC*, and
+  *Show in the timeline*. A start that failed says why above the steps (the port taken, the folder not writable).
+- **The phone's page**, which the QR code opens in the phone's browser, in the phone's language and its light or dark,
+  with the blue accent: Gallery and the PC's name at the top; *Send photos and videos to ANNA-PC*, where they arrive
+  (*Pictures › From phone*), the password when Gallery asks for one (*Asked once: this phone keeps it until Gallery's
+  password changes*), *Choose photos and videos* and *Sent as they are, in full size*; at the bottom *Keep this page open
+  while sending*. Sending, *9 of 14 sent*, the bytes and the time left, a bar, each file with its preview and its state
+  (*Waiting*, its share, *Sent*, or why not: *Not a photo or video*, *The PC's drive is full*), and *Choose more*; when
+  the PC stops answering, *Waiting for ANNA-PC: is Receive still on there, and this phone on the same network?* At the
+  end *14 photos and videos sent* and *Send more*. After the page closed, the files to choose again (*Choose them again*,
+  *Leave them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
 - **Settings**: *Library* (each folder with its items, its folders and its state, *Read again*, *Remove*, *Add a folder*;
-  *Albums from folders*; *Watch the folders*; *Pause on battery*), *Thumbnails* (their size and place, *Open the folder*,
+  *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the upload folder, *Open the folder*,
+  *Change…*; *Receive from the phone at start*, off; *Ask for a password*, off, which on shows a field with *Show* and
+  *Save*), *Window* (*Stay in the notification area*, on), *Thumbnails* (their size and place, *Open the folder*,
   *Make them again*), *Appearance* (theme and accent), *Language* (*Same as Windows*, English, Deutsch, Italiano), *About*
   (the version and the platform, *Open source licenses*). The cards stand in two columns where the window is wide
   enough.
+- **The notification area**: Gallery's icon, which a click opens, with *Open Gallery*, *Receive from phone* (ticked while
+  receiving) and *Quit Gallery*, in the UI's language. Closing the window the first time while Gallery stays there
+  asks nothing but says so: *Gallery stays in the notification area*, with *OK* and *Quit Gallery*.
 
 ## Selecting and keys
 
@@ -98,6 +124,7 @@ at night. The viewer is black in every theme.
 | `--text` | `#e5e7eb` | `#f8f8fa` | `#e5e7eb` | `#e4e9f5` | `#0b0b0d` |
 | `--text-2` | `#a8a8b1` | `#c8c8d0` | `#b0b0b9` | `#a6b1cd` | `#52525b` |
 | `--text-3` | `#878790` | `#a2a2ac` | `#95959f` | `#8995b6` | `#6b6b74` |
+| `--ok` | `#4ade80` | `#4ade80` | `#4ade80` | `#4ade80` | `#15803d` |
 
 Onyx keeps its edges quiet, as a gallery's black is for OLED screens rather than the sun, and Midnight is a deep blue.
 Charcoal's mid grey is the neutral ground photo editors use to judge colour.
@@ -111,7 +138,8 @@ Charcoal's mid grey is the neutral ground photo editors use to judge colour.
 | Amber | `#fbbf24`, `#fcc94d`, `#2b1d00` | `#f59e0b`, `#b45309`, `#1f1400` |
 | Rose | `#fb7185`, `#fd8a9b`, `#3a0712` | `#e11d48`, `#be123c`, `#ffffff` |
 
-- The accent marks the primary action, the selection, the active page and focus; never an ordinary icon.
+- The accent marks the primary action, the selection, the active page and focus; never an ordinary icon. Green (`--ok`)
+  says only that something runs that the user turned on: receiving from a phone.
 - Text keeps 4.5:1 against its surface in every theme and accent, and an edge that has to be seen 3:1.
 - A selected item shrinks inside a tile of the accent's soft tint and gets a filled circle with a tick; a selected day's
   circle is filled the same way.
@@ -145,6 +173,10 @@ in every language, though Italian writes its weekdays and months small inside a 
 | *Open in the default app* | *In der Standard-App öffnen* | *Apri nell’app predefinita* | opens the file in the program Windows opens it with |
 | *Indexing*, *Up to date* | *Indizierung*, *Aktuell* | *Indicizzazione*, *Aggiornata* | the library's state |
 | *Same as Windows* | *Wie Windows* | *Come Windows* | follows Windows' choice (theme, language) |
+| *From phone*, *Receive* | *Vom Handy*, *Empfangen* | *Dal telefono*, *Ricevi* | receiving photos and videos a phone sends; the page and its switch |
+| upload folder, *Received* | Ordner für Empfangenes, *Empfangen* | cartella dei file ricevuti, *Ricevuti* | where they arrive, a library folder of its own (`From phone`, `Vom Handy`, `Dal telefono` in Pictures) |
+| hotspot, Wi-Fi | Hotspot, WLAN | hotspot, Wi-Fi | the networks phone and PC share |
+| notification area | Infobereich | area di notifica | where Gallery's icon stays while its window is closed, as Windows calls it |
 
 The themes are *Graphit*, *Onyx*, *Anthrazit*, *Mitternacht* and *Papier* in German and *Grafite*, *Onice*,
 *Antracite*, *Mezzanotte* and *Carta* in Italian; the accents *Blau*, *Violett*, *Petrol*, *Limette*, *Bernstein* and

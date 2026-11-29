@@ -1,7 +1,8 @@
 // Writes LICENSES.txt, which ships beside Gallery.exe: the open-source components the program holds and their licenses
 // (docs/installation.md). The Rust crates come from cargo-about (about.toml beside this file: the licenses accepted and
-// the target), the npm packages of the UI from package-lock.json and their own license files, and Inter, the UI's font,
-// from the license beside it. A component without a license text, or under a license not accepted, fails the list.
+// the target), the npm packages from what the UI's builds hold (ui/dist-packages, which `npm run build` writes) with
+// their versions from package-lock.json and their own license files, and Inter, the UI's font, from the license beside
+// it. A component without a license text, or under a license not accepted, fails the list.
 //
 //   node packaging/licenses/licenses.mjs --version 0.1.0 --output out/LICENSES.txt
 //
@@ -16,8 +17,8 @@ import { parseArgs } from "node:util";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
 
-/** The UI's workspace in package-lock.json; its dependencies, not its devDependencies, are bundled into the program. */
-const uiWorkspace = "ui";
+/** What the UI's two builds hold of npm: the window's (app) and the phone's page (phone), as package folders. */
+const bundledLists = ["app", "phone"].map((name) => join(root, "ui", "dist-packages", `${name}.json`));
 
 /** The licenses accepted for npm packages; about.toml holds the Rust crates' list. */
 const acceptedNpmLicenses = new Set(["0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT"]);
@@ -79,26 +80,18 @@ function rustLicenses() {
   }));
 }
 
-/** The UI's production dependencies, all the way down, each with its license text. */
+/** The npm packages the UI's builds hold, each with its license text. */
 function npmPackages() {
   const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
   const packages = lock.packages;
-  const workspace = packages[uiWorkspace];
-  if (!workspace) throw new Error(`package-lock.json has no workspace ${uiWorkspace}`);
 
   const found = new Map();
-  const pending = Object.keys(workspace.dependencies ?? {}).map((name) => ({ name, from: uiWorkspace }));
-  while (pending.length > 0) {
-    const { name, from } = pending.pop();
-    const path = resolve(packages, name, from);
-    if (path === undefined) throw new Error(`${name}, which ${from || "the workspace"} needs, is not in package-lock.json`);
-    if (found.has(path)) continue;
-    const entry = packages[path];
-    found.set(path, entry);
-    for (const dependency of Object.keys({ ...entry.dependencies, ...entry.optionalDependencies })) {
-      // An optional dependency for another platform is not installed, and not shipped.
-      if (entry.optionalDependencies?.[dependency] !== undefined && resolve(packages, dependency, path) === undefined) continue;
-      pending.push({ name: dependency, from: path });
+  for (const list of bundledLists) {
+    if (!existsSync(list)) throw new Error(`${list} is missing: build the UI first (npm run build in ui/), which writes it`);
+    for (const path of JSON.parse(readFileSync(list, "utf8"))) {
+      const entry = packages[path];
+      if (entry === undefined) throw new Error(`${path}, which a build of the UI holds, is not in package-lock.json`);
+      found.set(path, entry);
     }
   }
 
@@ -109,24 +102,28 @@ function npmPackages() {
       if (!accepts(license)) throw new Error(`${name} ${entry.version} is under ${license || "no license"}, which is not accepted`);
       const folder = join(root, path);
       const files = existsSync(folder) ? readdirSync(folder).filter((file) => licenseFileName.test(file)).sort() : [];
-      if (files.length === 0) throw new Error(`${name} ${entry.version} has no license file in ${folder}`);
-      const text = files.map((file) => readFileSync(join(folder, file), "utf8").trim()).join("\n\n");
+      const text =
+        files.length > 0 ? files.map((file) => readFileSync(join(folder, file), "utf8").trim()).join("\n\n") : readmeLicense(folder);
+      if (!text) throw new Error(`${name} ${entry.version} has no license file in ${folder}, nor its text in its README`);
       return { name, version: entry.version, license, text };
     })
     .sort((a, b) => compareText(a.name, b.name));
 }
 
-/** Where Node finds a package that the one at `from` asks for: its own node_modules, then each one above it. */
-function resolve(packages, name, from) {
-  let base = from;
-  for (;;) {
-    const path = base ? `${base}/node_modules/${name}` : `node_modules/${name}`;
-    if (packages[path] !== undefined && !packages[path].link) return path;
-    if (packages[path]?.link) return packages[path].resolved;
-    if (!base) return undefined;
-    const parent = base.lastIndexOf("/node_modules/");
-    base = parent === -1 ? "" : base.slice(0, parent);
-  }
+/**
+ * The license section of a package's README, for a package that ships no license file (mime-match, wildcard): the
+ * section under a heading *License* or *License(s)*, when it holds a whole text and not a mere mention.
+ */
+function readmeLicense(folder) {
+  const readme = existsSync(folder) ? readdirSync(folder).find((file) => /^readme(\.md|\.markdown)?$/i.test(file)) : undefined;
+  if (!readme) return null;
+  const text = readFileSync(join(folder, readme), "utf8");
+  const heading = /^(#{1,6})\s*licen[cs]es?(\(s\))?\s*$/im.exec(text);
+  if (!heading) return null;
+  const rest = text.slice(heading.index + heading[0].length);
+  const end = rest.search(new RegExp(`^#{1,${heading[1].length}}\\s`, "m"));
+  const section = (end === -1 ? rest : rest.slice(0, end)).trim();
+  return section.length >= 200 ? section : null;
 }
 
 /** Whether an SPDX expression is satisfied by the accepted licenses: one of an OR, all of an AND. */

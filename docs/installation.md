@@ -45,6 +45,15 @@ Beside it, `Gallery-<version>-windows-x64.zip.sha256` holds its SHA-256 checksum
 Options: `-InstallDirectory <path>`, `-DesktopShortcut`, `-NoStartMenuShortcut`, and `-Quiet`, which asks nothing (a
 running Gallery stops the installation, and Gallery is not started at the end).
 
+## The firewall, when a phone sends
+
+Receiving from a phone (*From phone*) listens on port 27330. The first time it does on a network, Windows Defender
+Firewall asks whether Gallery may receive on it: *Allow access* (an administrator confirms it). Windows treats a
+phone's hotspot as a public network, so the public networks need allowing too: tick both kinds in that question, or
+later in *Windows Security → Firewall & network protection → Allow an app through firewall → Gallery*. Choosing
+*Cancel* makes Windows block Gallery without asking again; the same place allows it then. The installation itself
+changes nothing in the firewall: it needs no administrator.
+
 ## Updating
 
 Run the new ZIP's `install.ps1`. It replaces the program and keeps the library, the albums and the thumbnails.
@@ -65,8 +74,10 @@ USB stick.
 
 ## Where the data lives
 
-`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite`, `logs\gallery.log` and `webview\`, WebView2's
-cache and storage. A development build keeps its data in `%LOCALAPPDATA%\Gallery Development\`, so that it never opens
+`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite`, `logs\gallery.log`, `webview\`, WebView2's
+cache and storage, and `receiving\`, what receiving from a phone keeps: the phones' sessions and the password's hash,
+the week's list of what arrived, and the uploads on their way. The files a phone sends are in the upload folder,
+`Pictures\From phone` unless another one was chosen, and stay there whatever the uninstall does. A development build keeps its data in `%LOCALAPPDATA%\Gallery Development\`, so that it never opens
 the library of an installed Gallery, and runs beside it; the variable `GALLERY_DATA_DIR` names another folder, as CI's
 start of the program does.
 

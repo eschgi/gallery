@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use gallery_core::{
     AlbumList, AlbumSummary, CacheInfo, CopyReport, FolderCount, IndexStatus, ItemDetails, Library, LibraryFolderInfo,
-    Settings, SettingsPatch, SystemInfo, Timeline, TimelineQuery,
+    ReceiveState, ReceiveStatus, Settings, SettingsPatch, SystemInfo, Timeline, TimelineQuery,
 };
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::AppState;
 use crate::error::CommandError;
@@ -58,8 +58,14 @@ pub async fn settings(state: State<'_, AppState>) -> CommandResult<Settings> {
 }
 
 #[tauri::command]
-pub async fn set_settings(state: State<'_, AppState>, patch: SettingsPatch) -> CommandResult<Settings> {
-    with_library(&state, move |library| library.update_settings(patch)).await
+pub async fn set_settings(app: AppHandle, state: State<'_, AppState>, patch: SettingsPatch) -> CommandResult<Settings> {
+    let language_changed = patch.language.is_some();
+    let settings = with_library(&state, move |library| library.update_settings(patch)).await?;
+    if language_changed && let Some(tray) = app.try_state::<crate::tray::Tray>() {
+        let receiving = state.library.receive_status().state == ReceiveState::On;
+        tray.set_language(&settings.language, receiving);
+    }
+    Ok(settings)
 }
 
 #[tauri::command]
@@ -228,4 +234,72 @@ pub async fn open_licenses() -> CommandResult<()> {
         Ok(tauri_plugin_opener::open_path(licenses, None::<&str>)?)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn receive_status(state: State<'_, AppState>) -> CommandResult<ReceiveStatus> {
+    with_library(&state, |library| Ok(library.receive_status())).await
+}
+
+/// Starts or stops receiving from phones; a start that fails says why in the status.
+#[tauri::command]
+pub async fn set_receiving(app: AppHandle, state: State<'_, AppState>, on: bool) -> CommandResult<ReceiveStatus> {
+    let library = state.library.clone();
+    blocking(move || {
+        let status = library.set_receiving(on)?;
+        if status.state == ReceiveState::On {
+            crate::allow_originals(&app, Path::new(&status.folder));
+        }
+        Ok(status)
+    })
+    .await
+}
+
+/// A password phones give before they send, or none.
+#[tauri::command]
+pub async fn set_receive_password(
+    state: State<'_, AppState>,
+    password: Option<String>,
+) -> CommandResult<ReceiveStatus> {
+    with_library(&state, move |library| library.set_receive_password(password.as_deref())).await
+}
+
+/// Asks for the upload folder; `None` when the user cancels the picker.
+#[tauri::command]
+pub async fn pick_receive_folder(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> CommandResult<Option<ReceiveStatus>> {
+    let Some(folder) = pick_a_folder(&window).await else {
+        return Ok(None);
+    };
+    let status = with_library(&state, move |library| library.set_receive_folder(&folder)).await?;
+    if status.state == ReceiveState::On {
+        crate::allow_originals(&app, Path::new(&status.folder));
+    }
+    Ok(Some(status))
+}
+
+/// Opens the upload folder in Explorer, making it when it is not there yet.
+#[tauri::command]
+pub async fn open_receive_folder(state: State<'_, AppState>) -> CommandResult<()> {
+    let folder = with_library(&state, |library| Ok(library.receive_status().folder)).await?;
+    blocking(move || {
+        std::fs::create_dir_all(&folder)?;
+        Ok(tauri_plugin_opener::open_path(folder, None::<&str>)?)
+    })
+    .await
+}
+
+/// Hides the window: Gallery goes on in the notification area.
+#[tauri::command]
+pub async fn hide_window(window: WebviewWindow) -> CommandResult<()> {
+    window.hide().map_err(CommandError::other)
+}
+
+#[tauri::command]
+pub async fn quit(app: AppHandle) -> CommandResult<()> {
+    app.exit(0);
+    Ok(())
 }

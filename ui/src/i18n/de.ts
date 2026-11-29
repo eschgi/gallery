@@ -295,5 +295,83 @@ export function makeDe(f: Formatter): Dictionary {
     chooseAtLeastOne: "Wählen Sie mindestens einen Ordner.",
     dataNote: (directory) =>
       `Gallery speichert Bibliothek und Miniaturen in ${directory}. Die Indizierung läuft im Hintergrund: Sie können währenddessen schon stöbern.`,
+
+    // Vom Handy
+    fromPhone: "Vom Handy",
+    receivingState: { on: "Empfängt", off: "Aus", failed: "Konnte nicht starten" },
+    receive: "Empfangen",
+    receiveSwitch: "Fotos und Videos vom Handy empfangen",
+    connectPhone: "Handy verbinden",
+    connectPhoneNote: "Ein Netzwerk für beide, dann ein Scan: keine Adresse zum Eintippen.",
+    stepNetwork: "PC und Handy ins selbe Netzwerk bringen",
+    stepNetworkDetail:
+      "Verbinden Sie diesen PC mit dem Hotspot des Handys oder beide mit demselben WLAN. Gallery findet die Adresse des PCs selbst.",
+    networkKinds: { wifi: "WLAN", ethernet: "Ethernet", other: "Netzwerk" },
+    publicNetwork: "Windows behandelt es als öffentlich",
+    guestNetworkHint: "Ein Gastnetzwerk hält seine Geräte voneinander getrennt: Nutzen Sie das Haupt-WLAN.",
+    noNetwork:
+      "Dieser PC ist in keinem Netzwerk, das ein Handy erreicht. Verbinden Sie ihn mit dem Hotspot des Handys oder mit einem WLAN.",
+    otherNetwork: "Anderes Netzwerk",
+    networkForPhone: "Netzwerk für das Handy",
+    stepScan: "Diesen Code mit der Kamera des Handys scannen",
+    stepScanDetail: "Er öffnet die Seite von Gallery im Browser des Handys. Keine App nötig.",
+    noCamera: "Keine Kamera? Im Browser des Handys:",
+    passwordOnce: "Das Handy fragt einmal nach dem Passwort.",
+    qrCodeLabel: "Code, der die Seite von Gallery auf dem Handy öffnet",
+    receivingIsOff: "Der Empfang ist aus",
+    turnItOn: "Einschalten",
+    stepChoose: "Fotos und Videos auf dem Handy auswählen",
+    stepChooseDetail:
+      "Sie kommen unverändert und in voller Größe im Ordner rechts an: in der Zeitachse und im Album des Ordners.",
+    safetyNote:
+      "Solange der Empfang an ist, kann ein Handy in diesem Netzwerk Fotos und Videos hierher senden, sonst nichts: Es sieht nichts auf diesem PC, und keine Datei hier wird je überschrieben. In einem WLAN, das Sie mit anderen teilen, hält ein Passwort in den Einstellungen deren Handys fern.",
+    safetyNotePassword:
+      "Solange der Empfang an ist, kann ein Handy, das das Passwort kennt, Fotos und Videos hierher senden, sonst nichts: Es sieht nichts auf diesem PC, und keine Datei hier wird je überschrieben.",
+    firewallNote:
+      "Beim ersten Mal in einem Netzwerk fragt Windows, ob Gallery darin empfangen darf: Wählen Sie Zulassen. Windows zählt den Hotspot eines Handys als öffentliches Netzwerk, lassen Sie also auch öffentliche Netzwerke zu.",
+    received: "Empfangen",
+    receivedNote: "Der Ordner für Empfangenes ist ein eigener Ordner der Bibliothek.",
+    receivedThisWeek: (count) => (count === 0 ? "Noch nichts empfangen" : `${items(count)} diese Woche empfangen`),
+    changeFolder: "Ändern…",
+    devices: { iPhone: "iPhone", iPad: "iPad", android: "Android-Handy", other: "Ein Handy" },
+    sendingOf: (done, total) => `sendet ${n(done)} von ${n(total)}`,
+    bytesOf: (done, total) => `${done} von ${total}`,
+    timeLeft: (seconds) => {
+      const minutes = Math.round(seconds / 60);
+      return seconds < 60 ? "noch weniger als eine Minute" : one(minutes) ? "noch etwa 1 Minute" : `noch etwa ${n(minutes)} Minuten`;
+    },
+    receivedFile: "Empfangen",
+    alreadyThere: "Schon auf diesem PC",
+    nothingReceived: "Was das Handy sendet, erscheint hier, sobald es ankommt.",
+    showInTimeline: "In der Zeitachse zeigen",
+    trayNote:
+      "Gallery empfängt weiter, wenn sein Fenster geschlossen ist: Es wartet im Infobereich, und das Startmenü holt sein Fenster zurück.",
+    receiveFailures: {
+      portInUse: (port) =>
+        `Ein anderes Programm oder ein zweites Gallery nutzt Port ${port}. Schließen Sie es und schalten Sie den Empfang wieder ein.`,
+      folder: "Der Ordner für Empfangenes kann nicht angelegt oder beschrieben werden. Wählen Sie einen anderen.",
+      other: "Der Empfang konnte nicht starten. Schalten Sie ihn wieder ein.",
+    },
+    receiveAtStart: "Beim Start vom Handy empfangen",
+    receiveAtStartDetail: "Sonst schalten Sie den Empfang auf der Seite Vom Handy ein.",
+    askPassword: "Nach einem Passwort fragen",
+    askPasswordDetail: "Das Handy fragt einmal danach, bevor es sendet. Sinnvoll in einem WLAN, das Sie mit anderen teilen.",
+    password: "Passwort",
+    newPassword: "Neues Passwort",
+    passwordSet: "Ein Passwort ist gesetzt. Geben Sie ein neues ein, um es zu ändern.",
+    showPassword: "Anzeigen",
+    hidePassword: "Verbergen",
+    savePassword: "Speichern",
+    passwordSaved: "Handys geben dieses Passwort jetzt einmal ein.",
+    passwordRemoved: "Handys senden jetzt ohne Passwort.",
+    windowCard: "Fenster",
+    windowNote: "Was Gallery tut, wenn Sie sein Fenster schließen.",
+    stayInTray: "Im Infobereich bleiben",
+    stayInTrayDetail: "Geschlossen empfängt Gallery weiter und überwacht die Ordner. Beenden Sie es über sein Symbol.",
+    closeHintTitle: "Gallery bleibt im Infobereich",
+    closeHintDetail:
+      "Es empfängt weiter von Ihrem Handy und überwacht Ihre Ordner. Sein Symbol und das Startmenü holen das Fenster zurück; Gallery beenden, über sein Symbol, beendet es.",
+    closeHintOk: "OK",
+    quitGallery: "Gallery beenden",
   };
 }

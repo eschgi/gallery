@@ -2,11 +2,13 @@
 // clips in dev/public, with indexing that moves on by itself, albums and settings kept in memory. It answers every
 // command of backend.ts the way the app does.
 //
-// In the browser, the address can set it up: ?lang=de|it (Windows' language), ?firstRun=1, ?tick=0 (indexing stands
-// still), ?theme=onyx, ?accent=teal.
+// In the browser, the address can set it up: ?lang=de|it (Windows' language), ?firstRun=1, ?tick=0 (indexing and the
+// phone stand still), ?theme=onyx, ?accent=teal, and for receiving from a phone ?receive=on, ?network=hotspot and
+// ?password=1 (mockReceive.ts).
 
 import type { Backend, ThumbnailSize } from "./backend";
 import { generateLibrary, type MockItem, type MockLanguage, type MockLibrary } from "./mockLibrary";
+import { createMockReceiving } from "./mockReceive";
 import type {
   AlbumLink,
   AlbumList,
@@ -19,6 +21,7 @@ import type {
   ItemDetails,
   LibraryChange,
   LibraryFolderInfo,
+  ReceiveStatus,
   Settings,
   SettingsPatch,
   SuggestedFolder,
@@ -39,6 +42,8 @@ export interface MockOptions {
   /** How long each answer takes. */
   delayMs?: number;
   settings?: SettingsPatch;
+  /** Receiving from a phone: on from the start, over the phone's hotspot rather than Wi-Fi, with a password. */
+  receive?: { on?: boolean; network?: "wifi" | "hotspot"; password?: boolean };
 }
 
 export interface MockBackend extends Backend {
@@ -48,6 +53,11 @@ export interface MockBackend extends Backend {
   readonly windowTheme: "light" | "dark" | null;
   /** Whether the window was last told to fill the screen. */
   readonly fullscreen: boolean;
+  /** Closes the window as its close button does while Gallery stays in the notification area. */
+  requestClose(): void;
+  /** Whether the UI hid the window, and whether it quit Gallery. */
+  readonly windowHidden: boolean;
+  readonly quitCalled: boolean;
 }
 
 export function mockOptionsFromSearch(search: string): MockOptions {
@@ -71,6 +81,11 @@ export function mockOptionsFromSearch(search: string): MockOptions {
     tick: parameters.get("tick") !== "0",
     delayMs: 40,
     settings,
+    receive: {
+      on: parameters.get("receive") === "on",
+      network: parameters.get("network") === "hotspot" ? "hotspot" : "wifi",
+      password: parameters.get("password") === "1",
+    },
   };
 }
 
@@ -193,6 +208,10 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     firstRunDone: !firstRun,
     slideshowSeconds: 5,
     slideshowShuffle: false,
+    receiveFolder: "",
+    receiveAtStart: false,
+    stayInTray: true,
+    closeHintShown: false,
     ...options.settings,
   };
 
@@ -216,6 +235,24 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
 
   const statusListeners = new Set<(status: IndexStatus) => void>();
   const changeListeners = new Set<(change: LibraryChange) => void>();
+  const receiveListeners = new Set<(status: ReceiveStatus) => void>();
+  const closeListeners = new Set<() => void>();
+  let windowHidden = false;
+  let quitCalled = false;
+  const receiving = createMockReceiving(
+    {
+      on: options.receive?.on ?? false,
+      network: options.receive?.network ?? "wifi",
+      password: options.receive?.password ?? false,
+      language,
+    },
+    [...library.items].sort((a, b) => b.takenLocal.localeCompare(a.takenLocal)).slice(0, 40),
+  );
+  const emitReceive = (current: ReceiveStatus = receiving.status()) => {
+    for (const listener of receiveListeners) {
+      listener(structuredClone(current));
+    }
+  };
   let windowTheme: "light" | "dark" | null = null;
   // A browser's tab stays as it is: the mock only remembers, and the page looks as it would in full screen.
   let fullscreen = false;
@@ -325,6 +362,9 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       ? null
       : setInterval(() => {
           tickCount += 1;
+          if (receiving.tick()) {
+            emitReceive();
+          }
           if (paused) {
             return;
           }
@@ -594,12 +634,26 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     get fullscreen() {
       return fullscreen;
     },
+    get windowHidden() {
+      return windowHidden;
+    },
+    get quitCalled() {
+      return quitCalled;
+    },
+    requestClose() {
+      windowHidden = false;
+      for (const listener of closeListeners) {
+        listener();
+      }
+    },
     dispose() {
       if (timer !== null) {
         clearInterval(timer);
       }
       statusListeners.clear();
       changeListeners.clear();
+      receiveListeners.clear();
+      closeListeners.clear();
     },
 
     systemInfo: () =>
@@ -812,6 +866,47 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     onLibraryChanged: (listener) => {
       changeListeners.add(listener);
       return () => changeListeners.delete(listener);
+    },
+
+    receiveStatus: () => answer(() => receiving.status()),
+    setReceiving: (on) =>
+      answer(() => {
+        const current = receiving.setReceiving(on);
+        if (on && settings.receiveFolder === "") {
+          settings = { ...settings, receiveFolder: current.folder };
+        }
+        setTimeout(() => emitReceive(), 0);
+        return current;
+      }),
+    setReceivePassword: (password) =>
+      answer(() => {
+        if (password !== null && password.trim() === "") {
+          fail("invalid", "a password is not empty");
+        }
+        return receiving.setPassword(password);
+      }),
+    pickReceiveFolder: () =>
+      answer(() => {
+        const current = receiving.pickFolder();
+        settings = { ...settings, receiveFolder: current.folder };
+        return current;
+      }),
+    openReceiveFolder: () => answer(() => undefined),
+    hideWindow: () =>
+      answer(() => {
+        windowHidden = true;
+      }),
+    quit: () =>
+      answer(() => {
+        quitCalled = true;
+      }),
+    onReceiveStatus: (listener) => {
+      receiveListeners.add(listener);
+      return () => receiveListeners.delete(listener);
+    },
+    onCloseRequested: (listener) => {
+      closeListeners.add(listener);
+      return () => closeListeners.delete(listener);
     },
   };
   return backend;

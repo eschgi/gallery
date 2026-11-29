@@ -6,16 +6,19 @@ mod data_dir;
 mod error;
 mod navigation;
 mod platform;
+mod receiving;
 mod startup;
 mod system_info;
 mod thumbnail_protocol;
+mod tray;
+mod words;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use gallery_core::{EventSink, Library, LibraryEvent};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder};
+use gallery_core::{EventSink, Library, LibraryEvent, ReceiveState, ReceiveStatus};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
 /// What every command reaches: the library and the folder its data lives in.
@@ -27,6 +30,9 @@ pub(crate) struct AppState {
 /// The events the UI listens to (`ui/src/api/tauriBackend.ts`).
 const INDEX_STATUS_EVENT: &str = "index-status";
 const LIBRARY_CHANGED_EVENT: &str = "library-changed";
+const RECEIVE_STATUS_EVENT: &str = "receive-status";
+/// The window was closed the first time while Gallery stays in the notification area: the UI says so, once.
+const CLOSE_REQUESTED_EVENT: &str = "close-requested";
 
 /// How long the window waits for the UI to show it (`showWindow`) before it shows itself, so that a UI that failed to
 /// start still shows something rather than nothing at all.
@@ -47,7 +53,7 @@ pub fn run() {
     if !cfg!(debug_assertions) {
         builder = builder.plugin(tauri_plugin_single_instance::init(
             |app, _arguments, _working_directory| {
-                focus_main_window(app);
+                show_main_window(app);
             },
         ));
     }
@@ -84,6 +90,13 @@ pub fn run() {
             commands::clear_thumbnails,
             commands::open_data_folder,
             commands::open_licenses,
+            commands::receive_status,
+            commands::set_receiving,
+            commands::set_receive_password,
+            commands::pick_receive_folder,
+            commands::open_receive_folder,
+            commands::hide_window,
+            commands::quit,
         ])
         .setup(move |app| {
             // Tauri panics on a setup that fails; Gallery says why and ends instead.
@@ -123,6 +136,8 @@ fn setup(app: &mut tauri::App, data_dir: PathBuf) -> Result<(), Box<dyn std::err
     let handle = app.handle().clone();
     let events: EventSink = Arc::new(move |event| forward(&handle, event));
     let library = Library::open(&data_dir, events)?;
+    let settings = library.settings()?;
+    library.configure_receiving(receiving::setup(app.handle(), &settings.language));
     match library.library_folders() {
         Ok(folders) => {
             for folder in folders {
@@ -160,6 +175,18 @@ fn setup(app: &mut tauri::App, data_dir: PathBuf) -> Result<(), Box<dyn std::err
         .on_new_window(navigation::new_window)
         .build()?;
 
+    if let Some(tray) = tray::create(app.handle(), &settings.language) {
+        app.manage(tray);
+    }
+    let handle = app.handle().clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event
+            && keeps_running(&handle)
+        {
+            api.prevent_close();
+        }
+    });
+
     std::thread::Builder::new()
         .name("show-window-fallback".into())
         .spawn(move || {
@@ -171,7 +198,58 @@ fn setup(app: &mut tauri::App, data_dir: PathBuf) -> Result<(), Box<dyn std::err
         })?;
 
     library.start();
+    if settings.receive_at_start {
+        let app = app.handle().clone();
+        std::thread::Builder::new()
+            .name("receive-at-start".into())
+            .spawn(move || set_receiving(&app, &library, true))?;
+    }
     Ok(())
+}
+
+/// Starts or stops receiving from phones, and lets the WebView show the files that arrive.
+pub(crate) fn set_receiving(app: &AppHandle, library: &Library, on: bool) -> Option<ReceiveStatus> {
+    match library.set_receiving(on) {
+        Ok(status) => {
+            if status.state == ReceiveState::On {
+                allow_originals(app, Path::new(&status.folder));
+            }
+            Some(status)
+        }
+        Err(error) => {
+            log::warn!(
+                "receiving could not be turned {}: {error}",
+                if on { "on" } else { "off" }
+            );
+            None
+        }
+    }
+}
+
+/// Whether closing the window leaves Gallery running in the notification area. The window hides, and the first time
+/// the UI says so instead (`close-requested`) and hides it itself.
+fn keeps_running(app: &AppHandle) -> bool {
+    if app.try_state::<tray::Tray>().is_none() {
+        return false;
+    }
+    let Some(settings) = app
+        .try_state::<AppState>()
+        .and_then(|state| state.library.settings().ok())
+    else {
+        return false;
+    };
+    if !settings.stay_in_tray {
+        return false;
+    }
+    if settings.close_hint_shown {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.hide();
+        }
+    } else if let Err(error) = app.emit(CLOSE_REQUESTED_EVENT, ()) {
+        log::warn!("the window could not be asked to close: {error}");
+        return false;
+    }
+    true
 }
 
 /// The log: `logs\gallery.log` in the data folder, a few files of a megabyte kept; the console too in a development
@@ -212,6 +290,12 @@ fn forward(app: &AppHandle, event: LibraryEvent) {
     let sent = match event {
         LibraryEvent::Status(status) => app.emit(INDEX_STATUS_EVENT, status),
         LibraryEvent::Changed(change) => app.emit(LIBRARY_CHANGED_EVENT, change),
+        LibraryEvent::Receive(status) => {
+            if let Some(tray) = app.try_state::<tray::Tray>() {
+                tray.show_receiving(status.state == ReceiveState::On);
+            }
+            app.emit(RECEIVE_STATUS_EVENT, status)
+        }
     };
     if let Err(error) = sent {
         log::warn!("an event could not be sent to the window: {error}");
@@ -233,8 +317,8 @@ pub(crate) fn allow_originals(app: &AppHandle, folder: &Path) {
     }
 }
 
-/// A second start of Gallery brings the running one to the front instead.
-fn focus_main_window(app: &AppHandle) {
+/// Brings the window back to the front: for a second start of Gallery, and from the notification area.
+pub(crate) fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();

@@ -401,3 +401,23 @@
   font-size: 15px;
   font-weight: 600;
 }
+
+/* The password phones give: a field, Show and Save in one row. */
+.password-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.password-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.password-field input {
+  width: 100%;
+}
+
+.settings-card .password-note {
+  margin-top: -4px;
+}

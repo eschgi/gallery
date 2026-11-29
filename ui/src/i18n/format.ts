@@ -51,6 +51,8 @@ export interface Formatter {
   minuteOfDay(minute: number): string;
   /** An RFC 3339 instant in this PC's time zone: 28 Nov 2026, 16:42 */
   instant(iso: string): string;
+  /** An RFC 3339 instant's time of day in this PC's time zone, with its day unless it is today: 16:42; 27 Nov, 16:42 */
+  instantTime(iso: string): string;
   year(year: number): string;
   /** UTC+01:00 */
   utcOffset(minutes: number): string;
@@ -131,6 +133,8 @@ export function createFormatter(language: Language, locale: string): Formatter {
   const timeFormat = new Intl.DateTimeFormat(locale, { ...utc, timeStyle: "short" });
   const timeSecondsFormat = new Intl.DateTimeFormat(locale, { ...utc, timeStyle: "medium" });
   const instantFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const clockFormat = new Intl.DateTimeFormat(locale, { timeStyle: "short" });
+  const dayClockFormat = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const twoDigits = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2, useGrouping: false });
   const languageNames = new Intl.DisplayNames([locale], { type: "language" });
 
@@ -224,6 +228,13 @@ export function createFormatter(language: Language, locale: string): Formatter {
     instant: (iso) => {
       const date = new Date(iso);
       return Number.isNaN(date.getTime()) ? iso : instantFormat.format(date);
+    },
+    instantTime: (iso) => {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) {
+        return iso;
+      }
+      return date.toDateString() === new Date().toDateString() ? clockFormat.format(date) : dayClockFormat.format(date);
     },
     year: (year) => yearFormat.format(new Date(Date.UTC(year, 6, 1))),
     utcOffset: (minutes) => {
