@@ -40,12 +40,9 @@ export function makeEn(f: Formatter) {
     } satisfies Record<ErrorCode, string>,
 
     // Sidebar and searching albums
-    searchAlbums: "Search albums",
     searchShortcut: "Ctrl K",
     clearSearch: "Clear the search",
-    albumsFound: "Albums found",
     noAlbumMatches: (query: string) => `No album matches “${query}”`,
-    showAllInAlbums: (count: number) => `Show all ${n(count)} in Albums`,
     openAlbums: "Open Albums",
     timeline: "Timeline",
     albums: "Albums",
@@ -565,8 +562,6 @@ export function makeEn(f: Formatter) {
     noFilesDetail: "What a phone sends that is no photo or video arrives here: PDFs, documents, archives, anything.",
     noFileMatches: (query: string) => `No file is called “${query}”`,
     filesNote: "A file shows its first page where Windows can make one, else its kind. A double-click opens it in its own program.",
-    selectFile: (name: string) => `Select ${name}`,
-    deselectFile: (name: string) => `Deselect ${name}`,
     selectDayFiles: (count: number, day: string) =>
       one(count) ? `Select the file of ${day}` : `Select all ${n(count)} files of ${day}`,
     deselectDayFiles: (count: number, day: string) =>
@@ -603,7 +598,6 @@ export function makeEn(f: Formatter) {
       `Searches ${items(itemCount)}, ${albums(albumCount)} and ${files(fileCount)} on this PC. Nothing leaves it.`,
     keyChoose: "choose",
     keyOpen: "open",
-    keyPlay: "play",
     keyOpenInProgram: "open in its program",
     keyAddFilter: "add as a filter",
     keyRemoveFilter: "remove the last filter",
@@ -615,18 +609,14 @@ export function makeEn(f: Formatter) {
     showAllCount: (count: number) => `Show all ${n(count)}`,
     nothingFound: (query: string) => `Nothing found for “${query}”`,
     nothingFoundDetail: "Try fewer words, another spelling, or a filter less.",
-    onlyKind: { photos: "Only photos", videos: "Only videos", files: "Only files", albums: "Only albums" },
     onlyExtension: (extension: string) => `Only ${extension} files`,
     takenIn: (period: string) => `taken in ${period}`,
-    takenWith: (camera: string) => `taken with ${camera}`,
     removeFilter: (filter: string) => `Remove the filter ${filter}`,
     searchResults: "Search results",
     resultCount: (count: number) => (one(count) ? `${n(count)} result` : `${n(count)} results`),
     resultsNote:
       "Search looks at names, folders, dates, cameras and kinds, on this PC alone. A day’s circle selects the whole day, as in the timeline.",
     inAlbumsFound: "newest first",
-    noItemsFound: (query: string) => `No photo, video or album has “${query}” in its name.`,
-    noFilesFound: (query: string) => `No file has “${query}” in its name.`,
     backToSearch: "Back",
   };
 }

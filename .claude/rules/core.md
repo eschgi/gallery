@@ -16,9 +16,13 @@ paths:
 - Files are read, never written: only `copy_items` (into the folder the user chose, never overwriting), `move_items`
   (renamed into it without replacing a file, or copied, flushed and the original removed across drives; the item keeps
   its row, and waits for the indexer's step through `Indexer::hold_files`), `move_to_recycle_bin` (the `trash` crate),
-  receiving (`src/receive/finish.rs`, what a phone sends, into the upload folder as new files, renamed without ever
-  replacing one) and `save_video_frame` (`src/frame.rs`, a new JPEG beside the video, `create_new` under a free name)
-  touch the disk. Converted videos go into `videos\` in the data folder alone (`src/video/cache.rs`).
+  receiving (`src/receive/finish.rs`, what a phone sends, as new files renamed without ever replacing one: photos and
+  videos into the upload folder, programs, scripts and shortcuts (`files::HELD_EXTENSIONS`) into `<data>\receiving\held`
+  until `keep_received` moves one into the files folder or `discard_received` to the Recycle Bin, every other file into
+  the files folder; all but photos and videos marked from elsewhere, `platform::mark_from_elsewhere`), the files
+  folder's own operations (`copy_files`, `move_files`, `recycle_files`, each checking the name through
+  `files_folder::path_of`) and `save_video_frame` (`src/frame.rs`, a new JPEG beside the video, `create_new` under a
+  free name) touch the disk. Converted videos go into `videos\` in the data folder alone (`src/video/cache.rs`).
 - Videos (`src/video/`): the core tells a video's codecs (`bmff::read_tracks`, and Media Foundation on Windows) and
   whether the system decodes it; the WebView decides what it plays as it is (`canPlayType` in the UI). Converting is
   `platform::convert_video` behind `video::Preparations`, one at a time, which takes the converter as a function so
@@ -48,3 +52,8 @@ paths:
   library of 100,000 items to its time limits, in a debug build too.
 - Decoding runs under `catch_unwind`, so that a decoder that panics fails one file and not the app: the release
   profile must never set `panic = "abort"`.
+- The files folder (`src/files_folder.rs`) is listed from the disk each time, never indexed; `received.json` keeps a
+  week of what arrived for the protocol's answers, and the status leaves out what is no longer there
+  (`ReceivedList::gone`, looked at again every few seconds or after `look_again`).
+- The search (`src/search.rs`) folds words as names sort (`names::fold`) and runs its items' part in the timeline's own
+  query (`TimelineQuery::search`): filters in SQL, words in Rust. It reads no language; the UI turns words into filters.

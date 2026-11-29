@@ -30,12 +30,9 @@ export function makeIt(f: Formatter): Dictionary {
       other: "Qualcosa è andato storto.",
     },
 
-    searchAlbums: "Cerca album",
     searchShortcut: "Ctrl K",
     clearSearch: "Cancella la ricerca",
-    albumsFound: "Album trovati",
     noAlbumMatches: (query) => `Nessun album corrisponde a “${query}”`,
-    showAllInAlbums: (count) => `Mostra tutti in Album (${n(count)})`,
     openAlbums: "Apri Album",
     timeline: "Cronologia",
     albums: "Album",
@@ -558,8 +555,6 @@ export function makeIt(f: Formatter): Dictionary {
     noFileMatches: (query) => `Nessun file si chiama «${query}»`,
     filesNote:
       "Un file mostra la sua prima pagina dove Windows può crearla, altrimenti il suo tipo. Un doppio clic lo apre nel suo programma.",
-    selectFile: (name) => `Seleziona ${name}`,
-    deselectFile: (name) => `Deseleziona ${name}`,
     selectDayFiles: (count, day) => (one(count) ? `Seleziona il file di ${day}` : `Seleziona tutti i ${n(count)} file di ${day}`),
     deselectDayFiles: (count, day) =>
       one(count) ? `Deseleziona il file di ${day}` : `Deseleziona tutti i ${n(count)} file di ${day}`,
@@ -597,7 +592,6 @@ export function makeIt(f: Formatter): Dictionary {
       `Cerca tra ${items(itemCount)}, ${albums(albumCount)} e ${files(fileCount)} su questo PC. Nulla esce da qui.`,
     keyChoose: "scegli",
     keyOpen: "apri",
-    keyPlay: "riproduci",
     keyOpenInProgram: "apri nel suo programma",
     keyAddFilter: "aggiungi come filtro",
     keyRemoveFilter: "togli l’ultimo filtro",
@@ -609,18 +603,14 @@ export function makeIt(f: Formatter): Dictionary {
     showAllCount: (count) => `Mostra tutti i ${n(count)}`,
     nothingFound: (query) => `Nessun risultato per «${query}»`,
     nothingFoundDetail: "Prova con meno parole, un’altra grafia o un filtro in meno.",
-    onlyKind: { photos: "Solo foto", videos: "Solo video", files: "Solo file", albums: "Solo album" },
     onlyExtension: (extension) => `Solo file ${extension}`,
     takenIn: (period) => `scattati a ${period}`,
-    takenWith: (camera) => `scattati con ${camera}`,
     removeFilter: (filter) => `Togli il filtro ${filter}`,
     searchResults: "Risultati della ricerca",
     resultCount: (count) => pick(count, `${n(count)} risultato`, `${n(count)} risultati`, `${n(count)} di risultati`),
     resultsNote:
       "La ricerca guarda nomi, cartelle, date, fotocamere e tipi, solo su questo PC. Il cerchio di un giorno seleziona l’intero giorno, come nella cronologia.",
     inAlbumsFound: "dal più recente",
-    noItemsFound: (query) => `Nessuna foto, video o album ha «${query}» nel nome.`,
-    noFilesFound: (query) => `Nessun file ha «${query}» nel nome.`,
     backToSearch: "Indietro",
   };
 }

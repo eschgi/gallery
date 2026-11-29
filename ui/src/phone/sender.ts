@@ -11,8 +11,12 @@ import Tus from "@uppy/tus";
 /** What /api/info says. */
 export interface PhoneInfo {
   computer: string;
-  /** The upload folder's parent and itself: Pictures › From phone. */
+  /** The upload folder's parent and itself, for photos and videos: Pictures › From phone. */
   folder: string;
+  /** The same of the folder for every other file: Downloads › From phone. */
+  filesFolder: string;
+  /** The extensions of what waits on the PC until someone there keeps it: programs, scripts, shortcuts. */
+  held: string[];
   password: boolean;
   /** Whether this phone may send now: without a password always, with one once it gave it. */
   allowed: boolean;
@@ -21,7 +25,7 @@ export interface PhoneInfo {
 }
 
 export type RowState = "waiting" | "sending" | "sent" | "failed" | "ghost";
-export type Failure = "notPhotoOrVideo" | "noSpace" | "tooLargeForDrive" | "tooMany" | "other";
+export type Failure = "noSpace" | "tooLargeForDrive" | "tooMany" | "other";
 
 export interface Row {
   id: string;
@@ -91,9 +95,6 @@ export function errorCode(body: string | undefined | null): string | undefined {
 
 /** What an answer that trying again cannot change means for the file; none for one worth trying again. */
 export function refusal(status: number, code: string | undefined): Failure | null {
-  if (status === 415 || code === "not_a_photo_or_video") {
-    return "notPhotoOrVideo";
-  }
   if (code === "no_space") {
     return "noSpace";
   }
@@ -103,7 +104,7 @@ export function refusal(status: number, code: string | undefined): Failure | nul
   if (code === "too_many_uploads") {
     return "tooMany";
   }
-  if (status === 400 || status === 403 || status === 413) {
+  if (status === 400 || status === 403 || status === 413 || status === 415) {
     return "other";
   }
   return null;

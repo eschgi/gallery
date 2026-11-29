@@ -30,12 +30,9 @@ export function makeDe(f: Formatter): Dictionary {
       other: "Etwas ist schiefgegangen.",
     },
 
-    searchAlbums: "Alben suchen",
     searchShortcut: "Strg K",
     clearSearch: "Suche löschen",
-    albumsFound: "Gefundene Alben",
     noAlbumMatches: (query) => `Kein Album passt zu „${query}“`,
-    showAllInAlbums: (count) => `Alle ${n(count)} unter Alben zeigen`,
     openAlbums: "Alben öffnen",
     timeline: "Zeitachse",
     albums: "Alben",
@@ -551,8 +548,6 @@ export function makeDe(f: Formatter): Dictionary {
     noFileMatches: (query) => `Keine Datei heißt „${query}“`,
     filesNote:
       "Eine Datei zeigt ihre erste Seite, wo Windows sie erstellen kann, sonst ihre Art. Ein Doppelklick öffnet sie in ihrem Programm.",
-    selectFile: (name) => `${name} auswählen`,
-    deselectFile: (name) => `Auswahl von ${name} aufheben`,
     selectDayFiles: (count, day) =>
       one(count) ? `Die Datei vom ${day} auswählen` : `Alle ${n(count)} Dateien vom ${day} auswählen`,
     deselectDayFiles: (count, day) =>
@@ -589,7 +584,6 @@ export function makeDe(f: Formatter): Dictionary {
       `Durchsucht ${items(itemCount)}, ${albums(albumCount)} und ${files(fileCount)} auf diesem PC. Nichts verlässt ihn.`,
     keyChoose: "wählen",
     keyOpen: "öffnen",
-    keyPlay: "abspielen",
     keyOpenInProgram: "in ihrem Programm öffnen",
     keyAddFilter: "als Filter hinzufügen",
     keyRemoveFilter: "letzten Filter entfernen",
@@ -601,18 +595,14 @@ export function makeDe(f: Formatter): Dictionary {
     showAllCount: (count) => `Alle ${n(count)} zeigen`,
     nothingFound: (query) => `Nichts gefunden für „${query}“`,
     nothingFoundDetail: "Versuchen Sie weniger Wörter, eine andere Schreibweise oder einen Filter weniger.",
-    onlyKind: { photos: "Nur Fotos", videos: "Nur Videos", files: "Nur Dateien", albums: "Nur Alben" },
     onlyExtension: (extension) => `Nur ${extension}-Dateien`,
     takenIn: (period) => `aufgenommen im ${period}`,
-    takenWith: (camera) => `aufgenommen mit ${camera}`,
     removeFilter: (filter) => `Filter ${filter} entfernen`,
     searchResults: "Suchergebnisse",
     resultCount: (count) => (one(count) ? `${n(count)} Ergebnis` : `${n(count)} Ergebnisse`),
     resultsNote:
       "Die Suche betrachtet Namen, Ordner, Daten, Kameras und Arten, allein auf diesem PC. Der Kreis eines Tages wählt den ganzen Tag aus, wie in der Zeitachse.",
     inAlbumsFound: "die neuesten zuerst",
-    noItemsFound: (query) => `Kein Foto, Video oder Album hat „${query}“ im Namen.`,
-    noFilesFound: (query) => `Keine Datei hat „${query}“ im Namen.`,
     backToSearch: "Zurück",
   };
 }

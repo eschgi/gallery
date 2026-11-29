@@ -291,3 +291,50 @@ body {
   flex: none;
   color: var(--text-3);
 }
+
+/* Where what the phone sends goes on the PC: photos and videos, everything else. */
+.phone-places {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.phone-places dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.phone-places dt svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.phone-places dd {
+  margin: 2px 0 0 24px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.phone-held {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.phone-held svg {
+  flex: none;
+  margin-top: 2px;
+}
