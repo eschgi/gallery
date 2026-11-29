@@ -18,7 +18,8 @@ paths:
 - A Rust crate under a license `licenses/about.toml` does not accept fails the ZIP, as does an npm package
   `licenses/licenses.mjs` does not accept: taking one in is a decision, not a fix. The npm packages listed are those the
   UI's builds hold (`ui/dist-packages`), not every package the lockfile reaches; a package without a license file gives
-  its README's license section when that holds the whole text.
+  its README's license section when that holds the whole text. cargo-about runs offline and reads every crate of the
+  lockfile, other platforms' too, which a Windows build never downloads: `licenses.mjs` runs `cargo fetch` first.
 - Gallery's own license is the root `LICENSE` (MIT), which `licenses.mjs` puts first in `LICENSES.txt`; its copyright
   line is also `bundle.copyright` in `app/tauri.conf.json`, the exe's details: the two change together.
 - A running Gallery is ended with `Gallery.exe --quit`, never by closing its window, which only hides it in the

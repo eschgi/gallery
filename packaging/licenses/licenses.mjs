@@ -55,6 +55,13 @@ function main() {
 
 /** cargo-about's list for app/Cargo.toml: each license text once, with the crates under it. */
 function rustLicenses() {
+  const manifest = join(root, "app", "Cargo.toml");
+  // cargo-about reads every crate of the lockfile, those of other platforms too (Android's, macOS'), which a Windows
+  // build never downloads: they are fetched first, so that cargo-about itself stays offline.
+  execFileSync("cargo", ["fetch", "--locked", "--manifest-path", manifest], {
+    cwd: root,
+    stdio: ["ignore", "inherit", "inherit"],
+  });
   // Written to a file: started from PowerShell (package.ps1), cargo-about refuses to print into a pipe.
   const folder = mkdtempSync(join(tmpdir(), "gallery-licenses-"));
   const listed = join(folder, "about.json");
@@ -72,7 +79,7 @@ function rustLicenses() {
         "--config",
         join(here, "about.toml"),
         "--manifest-path",
-        join(root, "app", "Cargo.toml"),
+        manifest,
         // The crates' own files and cargo-about's copy of the SPDX texts, never a web service: the same list every time.
         "--offline",
         "--locked",
