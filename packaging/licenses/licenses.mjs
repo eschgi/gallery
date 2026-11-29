@@ -9,7 +9,8 @@
 // Without --output it prints the list.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -54,24 +55,35 @@ function main() {
 
 /** cargo-about's list for app/Cargo.toml: each license text once, with the crates under it. */
 function rustLicenses() {
-  const output = execFileSync(
-    "cargo",
-    [
-      "about",
-      "generate",
-      "--format",
-      "json",
-      "--config",
-      join(here, "about.toml"),
-      "--manifest-path",
-      join(root, "app", "Cargo.toml"),
-      // The crates' own files and cargo-about's copy of the SPDX texts, never a web service: the same list every time.
-      "--offline",
-      "--locked",
-      "--fail",
-    ],
-    { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"] },
-  );
+  // Written to a file: started from PowerShell (package.ps1), cargo-about refuses to print into a pipe.
+  const folder = mkdtempSync(join(tmpdir(), "gallery-licenses-"));
+  const listed = join(folder, "about.json");
+  let output;
+  try {
+    execFileSync(
+      "cargo",
+      [
+        "about",
+        "generate",
+        "--format",
+        "json",
+        "--output-file",
+        listed,
+        "--config",
+        join(here, "about.toml"),
+        "--manifest-path",
+        join(root, "app", "Cargo.toml"),
+        // The crates' own files and cargo-about's copy of the SPDX texts, never a web service: the same list every time.
+        "--offline",
+        "--locked",
+        "--fail",
+      ],
+      { cwd: root, stdio: ["ignore", "inherit", "inherit"] },
+    );
+    output = readFileSync(listed, "utf8");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
   const about = JSON.parse(output);
   return about.licenses.map((license) => ({
     name: license.name,
