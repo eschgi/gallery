@@ -1,0 +1,287 @@
+//! The operations that touch the disk, each only when the user asks: copying items' files into a folder, moving them
+//! into one, and moving them to the Recycle Bin.
+
+use std::fs::{self, File, OpenOptions};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::error::{Error, Result};
+use crate::model::CopyReport;
+use crate::platform;
+
+/// Copies files into a folder. A name already there gets ` (2)`, ` (3)` before its extension; nothing is overwritten,
+/// and a copy keeps its file's modified time. Returns the report and the copies made.
+pub(crate) fn copy_files(sources: &[PathBuf], destination: &Path) -> Result<(CopyReport, Vec<PathBuf>)> {
+    if !destination.is_dir() {
+        return Err(Error::NotFound(format!("folder {}", destination.display())));
+    }
+    let mut copies = Vec::new();
+    let mut failed = 0;
+    for source in sources {
+        match copy_file(source, destination) {
+            Ok(copy) => copies.push(copy),
+            Err(error) => {
+                log::warn!(
+                    "could not copy {} to {}: {error}",
+                    source.display(),
+                    destination.display()
+                );
+                failed += 1;
+            }
+        }
+    }
+    let copied = u32::try_from(copies.len()).unwrap_or(u32::MAX);
+    Ok((
+        CopyReport {
+            copied,
+            failed,
+            destination: destination.to_string_lossy().into_owned(),
+        },
+        copies,
+    ))
+}
+
+fn copy_file(source: &Path, destination: &Path) -> io::Result<PathBuf> {
+    copy_into(source, destination, false)
+}
+
+/// Copies a file into a folder under the first of its names that is free, keeping its modified time; `flush` writes
+/// the copy to the disk before it returns. Taking the name first makes sure that no file there is overwritten, not even
+/// one made meanwhile.
+fn copy_into(source: &Path, destination: &Path, flush: bool) -> io::Result<PathBuf> {
+    let name = file_name(source)?;
+    let modified = fs::metadata(source)?.modified()?;
+    for candidate in names(&name) {
+        let candidate = destination.join(candidate);
+        match OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(reserved) => {
+                drop(reserved);
+                if let Err(error) = fs::copy(source, &candidate).and_then(|_| {
+                    let copy = File::options().write(true).open(&candidate)?;
+                    copy.set_modified(modified)?;
+                    if flush { copy.sync_all() } else { Ok(()) }
+                }) {
+                    let _ = fs::remove_file(&candidate);
+                    return Err(error);
+                }
+                return Ok(candidate);
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name"))
+}
+
+/// Moves a file into a folder under the first of its names that is free, and returns where it is now. On the same
+/// drive it is renamed, which never replaces a file and keeps everything about it. Across drives it is copied with its
+/// modified time and flushed to the disk before the original goes: a failure leaves the original as it was, and a
+/// crash at worst both.
+pub(crate) fn move_file(source: &Path, destination: &Path) -> io::Result<PathBuf> {
+    let name = file_name(source)?;
+    for candidate in names(&name) {
+        let target = destination.join(candidate);
+        match platform::rename_no_replace(source, &target) {
+            Ok(()) => return Ok(target),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => return move_across(source, destination),
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name"))
+}
+
+/// A move between drives: a flushed copy, then the original removed. When the original cannot go, the copy goes
+/// instead, so that the file is in one place only.
+fn move_across(source: &Path, destination: &Path) -> io::Result<PathBuf> {
+    let copy = copy_into(source, destination, true)?;
+    let complete = fs::metadata(&copy)?.len() == fs::metadata(source)?.len();
+    let removed = if complete {
+        fs::remove_file(source)
+    } else {
+        Err(io::Error::other("the copy is not complete"))
+    };
+    if let Err(error) = removed {
+        let _ = fs::remove_file(&copy);
+        return Err(error);
+    }
+    Ok(copy)
+}
+
+fn file_name(path: &Path) -> io::Result<String> {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no file name"))
+}
+
+/// The names a file may take in a folder, in order: its own, then ` (2)`, ` (3)` before its extension.
+fn names(name: &str) -> impl Iterator<Item = String> + '_ {
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, Some(extension)),
+        _ => (name, None),
+    };
+    (1..10_000).map(move |number| match (number, extension) {
+        (1, _) => name.to_string(),
+        (_, Some(extension)) => format!("{stem} ({number}).{extension}"),
+        (_, None) => format!("{stem} ({number})"),
+    })
+}
+
+/// Moves files to the Recycle Bin (the trash elsewhere). Returns which were moved: those that were there before and
+/// are gone after. A file already gone is not moved, and leaves the library all the same.
+pub(crate) fn move_to_recycle_bin(paths: &[PathBuf]) -> Vec<bool> {
+    let present: Vec<bool> = paths.iter().map(|path| path.exists()).collect();
+    let existing: Vec<&PathBuf> = paths
+        .iter()
+        .zip(&present)
+        .filter(|(_, present)| **present)
+        .map(|(path, _)| path)
+        .collect();
+    if !existing.is_empty()
+        && let Err(error) = trash::delete_all(&existing)
+    {
+        log::warn!(
+            "could not move all of {} files to the Recycle Bin: {error}",
+            existing.len()
+        );
+        // Those still there get one more try each, so that one file that cannot go keeps none of the others back.
+        for path in existing.iter().filter(|path| path.exists()) {
+            if let Err(error) = trash::delete(path) {
+                log::warn!("could not move {} to the Recycle Bin: {error}", path.display());
+            }
+        }
+    }
+    paths
+        .iter()
+        .zip(present)
+        .map(|(path, present)| present && !path.exists())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn copies_without_overwriting_and_keeps_the_modified_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let source_dir = dir.path().join("source");
+        let destination = dir.path().join("destination");
+        fs::create_dir_all(&source_dir).unwrap();
+        fs::create_dir_all(&destination).unwrap();
+        let source = source_dir.join("IMG_1.jpg");
+        fs::write(&source, b"photo").unwrap();
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        File::options()
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        fs::write(destination.join("IMG_1.jpg"), b"other").unwrap();
+
+        let (report, copies) = copy_files(
+            &[source.clone(), source.clone(), source_dir.join("gone.jpg")],
+            &destination,
+        )
+        .unwrap();
+        assert_eq!((report.copied, report.failed), (2, 1));
+        assert_eq!(
+            copies,
+            [destination.join("IMG_1 (2).jpg"), destination.join("IMG_1 (3).jpg")]
+        );
+        assert_eq!(fs::read(destination.join("IMG_1.jpg")).unwrap(), b"other");
+        assert_eq!(fs::read(destination.join("IMG_1 (2).jpg")).unwrap(), b"photo");
+        assert_eq!(fs::read(destination.join("IMG_1 (3).jpg")).unwrap(), b"photo");
+        assert_eq!(
+            fs::metadata(destination.join("IMG_1 (2).jpg"))
+                .unwrap()
+                .modified()
+                .unwrap(),
+            modified
+        );
+        assert!(!destination.join("gone.jpg").exists());
+    }
+
+    #[test]
+    fn moves_without_replacing_and_keeps_the_file_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let source_dir = dir.path().join("source");
+        let destination = dir.path().join("destination");
+        fs::create_dir_all(&source_dir).unwrap();
+        fs::create_dir_all(&destination).unwrap();
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        for name in ["IMG_1.jpg", "IMG_2.jpg", "notes"] {
+            let path = source_dir.join(name);
+            fs::write(&path, name.as_bytes()).unwrap();
+            File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(modified)
+                .unwrap();
+        }
+        fs::write(destination.join("IMG_1.jpg"), b"other").unwrap();
+        fs::write(destination.join("notes"), b"other").unwrap();
+
+        let moved = move_file(&source_dir.join("IMG_1.jpg"), &destination).unwrap();
+        assert_eq!(moved, destination.join("IMG_1 (2).jpg"));
+        assert_eq!(fs::read(&moved).unwrap(), b"IMG_1.jpg");
+        assert_eq!(fs::read(destination.join("IMG_1.jpg")).unwrap(), b"other");
+        assert!(!source_dir.join("IMG_1.jpg").exists());
+        assert_eq!(fs::metadata(&moved).unwrap().modified().unwrap(), modified);
+        assert_eq!(
+            move_file(&source_dir.join("IMG_2.jpg"), &destination).unwrap(),
+            destination.join("IMG_2.jpg")
+        );
+        assert_eq!(
+            move_file(&source_dir.join("notes"), &destination).unwrap(),
+            destination.join("notes (2)")
+        );
+        assert!(move_file(&source_dir.join("gone.jpg"), &destination).is_err());
+    }
+
+    #[test]
+    fn a_move_between_drives_copies_then_removes_the_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("IMG_1.jpg");
+        let destination = dir.path().join("destination");
+        fs::create_dir_all(&destination).unwrap();
+        fs::write(&source, b"photo").unwrap();
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        File::options()
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        fs::write(destination.join("IMG_1.jpg"), b"other").unwrap();
+
+        let moved = move_across(&source, &destination).unwrap();
+        assert_eq!(moved, destination.join("IMG_1 (2).jpg"));
+        assert_eq!(fs::read(&moved).unwrap(), b"photo");
+        assert_eq!(fs::metadata(&moved).unwrap().modified().unwrap(), modified);
+        assert!(!source.exists());
+        assert_eq!(fs::read(destination.join("IMG_1.jpg")).unwrap(), b"other");
+    }
+
+    #[test]
+    fn names_number_before_the_extension() {
+        let first: Vec<String> = names("IMG_1.jpg").take(3).collect();
+        assert_eq!(first, ["IMG_1.jpg", "IMG_1 (2).jpg", "IMG_1 (3).jpg"]);
+        let first: Vec<String> = names(".hidden").take(2).collect();
+        assert_eq!(first, [".hidden", ".hidden (2)"]);
+        let first: Vec<String> = names("archive.tar.gz").take(2).collect();
+        assert_eq!(first, ["archive.tar.gz", "archive.tar (2).gz"]);
+    }
+
+    #[test]
+    fn copying_needs_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            copy_files(&[], &dir.path().join("nowhere")),
+            Err(Error::NotFound(_))
+        ));
+    }
+}

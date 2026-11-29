@@ -1,0 +1,55 @@
+# What the build of a Rust workspace, a Vite UI and a Tauri app, packaged as a ZIP, leaves behind, and what must never
+# be committed.
+
+# Rust: Cargo's build output, the workspace's and any crate's.
+target/
+
+# Node: dependencies, the UI's build, test and coverage reports.
+node_modules/
+dist/
+dist-packages/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Tauri: the schemas it generates from the capabilities.
+app/gen/
+
+# Packaging: the release ZIPs and the folders they are put together in (packaging/package.ps1 writes to out/).
+/out/
+
+# A development run's library, thumbnails and logs, when it keeps its data beside the program (portable mode), and the
+# write-ahead files SQLite leaves beside a database that is open.
+/data/
+*.sqlite-shm
+*.sqlite-wal
+
+# Logs and dumps.
+*.log
+*.dmp
+
+# Editors and operating systems.
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Secrets: environment files, certificates and keys (a code-signing certificate above all).
+.env
+.env.*
+*.env
+*.pfx
+*.p12
+*.key
+*.pem
+*.crt
+
+# Claude Code's own per-machine settings.
+.claude/settings.local.json

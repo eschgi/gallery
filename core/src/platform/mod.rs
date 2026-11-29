@@ -1,0 +1,184 @@
+//! What each platform does its own way.
+//!
+//! On Windows the Shell makes the thumbnails of what the core cannot decode itself: HEIC and HEIF (with Windows' HEIF
+//! and HEVC extensions), RAW files (with the Raw Image Extension) and videos (Media Foundation). Elsewhere these get
+//! no thumbnail yet; macOS's QuickLook and Linux's ffmpeg are for later (`docs/architecture.md`).
+//!
+//! Receiving from a phone asks for the PC's network addresses and a few things of the file system: free space, the
+//! largest file a drive takes, a rename that never replaces a file, and hiding a folder.
+
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
+
+use std::io;
+use std::net::Ipv4Addr;
+use std::path::Path;
+
+use crate::model::NetworkKind;
+
+/// An IPv4 address of this PC on a network a phone may share: Wi-Fi or Ethernet, up, not a virtual machine's, a
+/// container's or a VPN's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalAddress {
+    pub address: Ipv4Addr,
+    /// The adapter's name, as the system shows it: *WLAN*, *Ethernet*, `wlan0`.
+    pub interface: String,
+    /// The network's name, a Wi-Fi's SSID as a rule, when the system tells it.
+    pub network: Option<String>,
+    pub kind: NetworkKind,
+    /// Whether the network has a default gateway: a phone's hotspot and a home's Wi-Fi do.
+    pub gateway: bool,
+    /// Whether Windows treats the network as public, where its firewall asks separately.
+    pub public: Option<bool>,
+}
+
+/// A thumbnail the system makes for a file, as RGBA, at most `max_edge` pixels on its long edge. `None` when the
+/// system has no thumbnail for it.
+pub fn system_thumbnail(path: &Path, max_edge: u32) -> Option<image::RgbaImage> {
+    #[cfg(windows)]
+    {
+        windows::shell_thumbnail(path, max_edge)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, max_edge);
+        None
+    }
+}
+
+/// Runs the calling thread at the system's priority for background work, or at the normal one again: Windows' background
+/// mode. Linux and macOS keep the normal priority.
+pub fn background_thread(on: bool) {
+    #[cfg(windows)]
+    {
+        windows::background_thread(on);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = on;
+    }
+}
+
+/// Whether the computer runs on battery now. `false` where it cannot tell.
+pub fn on_battery() -> bool {
+    #[cfg(windows)]
+    {
+        windows::on_battery()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// The PC's addresses on its networks, in no particular order.
+pub fn local_addresses() -> Vec<LocalAddress> {
+    #[cfg(windows)]
+    {
+        windows::local_addresses()
+    }
+    #[cfg(unix)]
+    {
+        unix::local_addresses()
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        Vec::new()
+    }
+}
+
+/// The bytes the user may still write on the drive that holds `path`.
+pub fn free_space(path: &Path) -> io::Result<u64> {
+    #[cfg(windows)]
+    {
+        windows::free_space(path)
+    }
+    #[cfg(unix)]
+    {
+        unix::free_space(path)
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = path;
+        Ok(u64::MAX)
+    }
+}
+
+/// The largest file the drive that holds `path` takes: 4 GiB less a byte on FAT32. `None` when there is no such limit.
+pub fn max_file_size(path: &Path) -> Option<u64> {
+    #[cfg(windows)]
+    {
+        windows::max_file_size(path)
+    }
+    #[cfg(unix)]
+    {
+        unix::max_file_size(path)
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+/// Whether two existing paths are on the same volume, so that renaming moves a file from one to the other.
+pub fn same_volume(a: &Path, b: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        windows::same_volume(a, b)
+    }
+    #[cfg(unix)]
+    {
+        unix::same_volume(a, b)
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = (a, b);
+        false
+    }
+}
+
+/// Renames a file, failing with `AlreadyExists` instead of replacing one, and with `CrossesDevices` between volumes.
+pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        windows::rename_no_replace(from, to)
+    }
+    #[cfg(unix)]
+    {
+        unix::rename_no_replace(from, to)
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        if to.exists() {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        std::fs::rename(from, to)
+    }
+}
+
+/// Hides a folder in Explorer; elsewhere its leading dot hides it.
+pub fn hide(path: &Path) {
+    #[cfg(windows)]
+    windows::hide(path);
+    #[cfg(not(windows))]
+    let _ = path;
+}
+
+/// The computer's name, as the phone's page shows it.
+pub fn computer_name() -> String {
+    #[cfg(windows)]
+    {
+        std::env::var("COMPUTERNAME").unwrap_or_default()
+    }
+    #[cfg(unix)]
+    {
+        unix::computer_name()
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        String::new()
+    }
+}

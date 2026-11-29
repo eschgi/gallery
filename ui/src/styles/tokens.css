@@ -1,0 +1,225 @@
+/* The themes and accents of docs/ui.md. A theme is set with data-theme on <html> (or on a preview), an accent with
+   data-accent; Paper takes the accents' darker values. */
+
+:root,
+[data-theme="graphite"] {
+  --bg: #0c0c0e;
+  --sidebar: #0c0c0e;
+  --surface: #1f1f24;
+  --surface-2: #26262b;
+  --surface-3: #2f2f35;
+  --raised: #28282e;
+  --line: #1d1d22;
+  --border: #323238;
+  --border-strong: #4a4a54;
+  --text: #e5e7eb;
+  --text-2: #a8a8b1;
+  --text-3: #878790;
+  --overlay: rgb(0 0 0 / 0.62);
+  --shade: rgb(0 0 0 / 0.4);
+  --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.7), 0 0 0 1px #4a4a54;
+  --danger: #f87171;
+  --danger-soft: rgb(248 113 113 / 0.14);
+  --ok: #4ade80;
+  color-scheme: dark;
+}
+
+[data-theme="onyx"] {
+  --bg: #000000;
+  --sidebar: #000000;
+  --surface: #16161a;
+  --surface-2: #202026;
+  --surface-3: #2b2b32;
+  --raised: #1c1c21;
+  --line: #1a1a1f;
+  --border: #3a3a42;
+  --border-strong: #5c5c68;
+  --text: #f8f8fa;
+  --text-2: #c8c8d0;
+  --text-3: #a2a2ac;
+  --overlay: rgb(0 0 0 / 0.7);
+  --shade: rgb(0 0 0 / 0.45);
+  --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.8), 0 0 0 1px #5c5c68;
+  --danger: #f87171;
+  --danger-soft: rgb(248 113 113 / 0.14);
+  --ok: #4ade80;
+  color-scheme: dark;
+}
+
+[data-theme="charcoal"] {
+  --bg: #232327;
+  --sidebar: #1a1a1d;
+  --surface: #111113;
+  --surface-2: #2c2c31;
+  --surface-3: #36363c;
+  --raised: #36363c;
+  --line: #2e2e33;
+  --border: #3a3a40;
+  --border-strong: #4a4a52;
+  --text: #e5e7eb;
+  --text-2: #b0b0b9;
+  --text-3: #95959f;
+  --overlay: rgb(0 0 0 / 0.6);
+  --shade: rgb(0 0 0 / 0.4);
+  --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.7), 0 0 0 1px #4a4a52;
+  --danger: #f87171;
+  --danger-soft: rgb(248 113 113 / 0.14);
+  --ok: #4ade80;
+  color-scheme: dark;
+}
+
+[data-theme="midnight"] {
+  --bg: #0a0f1d;
+  --sidebar: #0a0f1d;
+  --surface: #111a2d;
+  --surface-2: #162038;
+  --surface-3: #1d2945;
+  --raised: #18233c;
+  --line: #141c31;
+  --border: #26324f;
+  --border-strong: #36456b;
+  --text: #e4e9f5;
+  --text-2: #a6b1cd;
+  --text-3: #8995b6;
+  --overlay: rgb(2 6 18 / 0.66);
+  --shade: rgb(2 6 18 / 0.42);
+  --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.75), 0 0 0 1px #36456b;
+  --danger: #f87171;
+  --danger-soft: rgb(248 113 113 / 0.14);
+  --ok: #4ade80;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f5f5f6;
+  --sidebar: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #ececef;
+  --surface-3: #e2e2e6;
+  --raised: #ffffff;
+  --line: #e6e6e9;
+  --border: #e2e2e6;
+  --border-strong: #cfcfd6;
+  --text: #0b0b0d;
+  --text-2: #52525b;
+  --text-3: #6b6b74;
+  --overlay: rgb(10 10 12 / 0.38);
+  --shade: rgb(0 0 0 / 0.32);
+  --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.2), 0 0 0 1px #e2e2e6;
+  --danger: #dc2626;
+  --danger-soft: rgb(220 38 38 / 0.1);
+  --ok: #15803d;
+  color-scheme: light;
+}
+
+/* Accents on the dark themes. */
+:root,
+[data-accent="blue"] {
+  --accent: #6ea8fe;
+  --accent-hover: #9ec5ff;
+  --accent-text: #8ab8ff;
+  --accent-soft: rgb(110 168 254 / 0.16);
+  --accent-line: rgb(110 168 254 / 0.55);
+  --on-accent: #06142e;
+}
+
+[data-accent="violet"] {
+  --accent: #a78bfa;
+  --accent-hover: #c4b5fd;
+  --accent-text: #b8a2fb;
+  --accent-soft: rgb(167 139 250 / 0.16);
+  --accent-line: rgb(167 139 250 / 0.55);
+  --on-accent: #170b30;
+}
+
+[data-accent="teal"] {
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-text: #4fe0cc;
+  --accent-soft: rgb(45 212 191 / 0.15);
+  --accent-line: rgb(45 212 191 / 0.55);
+  --on-accent: #032b26;
+}
+
+[data-accent="lime"] {
+  --accent: #a3e635;
+  --accent-hover: #bef264;
+  --accent-text: #a3e635;
+  --accent-soft: rgb(163 230 53 / 0.13);
+  --accent-line: rgb(163 230 53 / 0.5);
+  --on-accent: #0b1400;
+}
+
+[data-accent="amber"] {
+  --accent: #fbbf24;
+  --accent-hover: #fcd34d;
+  --accent-text: #fcc94d;
+  --accent-soft: rgb(251 191 36 / 0.15);
+  --accent-line: rgb(251 191 36 / 0.55);
+  --on-accent: #2b1d00;
+}
+
+[data-accent="rose"] {
+  --accent: #fb7185;
+  --accent-hover: #fda4af;
+  --accent-text: #fd8a9b;
+  --accent-soft: rgb(251 113 133 / 0.15);
+  --accent-line: rgb(251 113 133 / 0.55);
+  --on-accent: #3a0712;
+}
+
+/* Accents on Paper. */
+[data-theme="light"],
+[data-theme="light"][data-accent="blue"] {
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-text: #1d4ed8;
+  --accent-soft: rgb(37 99 235 / 0.1);
+  --accent-line: rgb(37 99 235 / 0.45);
+  --on-accent: #ffffff;
+}
+
+[data-theme="light"][data-accent="violet"] {
+  --accent: #7c3aed;
+  --accent-hover: #6d28d9;
+  --accent-text: #6d28d9;
+  --accent-soft: rgb(124 58 237 / 0.1);
+  --accent-line: rgb(124 58 237 / 0.45);
+  --on-accent: #ffffff;
+}
+
+[data-theme="light"][data-accent="teal"] {
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-text: #0f766e;
+  --accent-soft: rgb(15 118 110 / 0.1);
+  --accent-line: rgb(15 118 110 / 0.45);
+  --on-accent: #ffffff;
+}
+
+[data-theme="light"][data-accent="lime"] {
+  --accent: #84cc16;
+  --accent-hover: #65a30d;
+  --accent-text: #3f6212;
+  --accent-soft: rgb(132 204 22 / 0.16);
+  --accent-line: rgb(101 163 13 / 0.55);
+  --on-accent: #0b1400;
+}
+
+[data-theme="light"][data-accent="amber"] {
+  --accent: #f59e0b;
+  --accent-hover: #d97706;
+  --accent-text: #b45309;
+  --accent-soft: rgb(245 158 11 / 0.14);
+  --accent-line: rgb(217 119 6 / 0.5);
+  --on-accent: #1f1400;
+}
+
+[data-theme="light"][data-accent="rose"] {
+  --accent: #e11d48;
+  --accent-hover: #be123c;
+  --accent-text: #be123c;
+  --accent-soft: rgb(225 29 72 / 0.1);
+  --accent-line: rgb(225 29 72 / 0.45);
+  --on-accent: #ffffff;
+}

@@ -1,0 +1,917 @@
+//! gallery-core: Gallery's library without a UI.
+//!
+//! The library keeps the folders the user chose, the items found in them and all their subfolders, the albums and the
+//! thumbnails, in two SQLite databases in its data folder (`docs/architecture.md`). It reads files and never writes
+//! them: only [`Library::copy_items`], [`Library::move_items`], [`Library::move_to_recycle_bin`] and receiving from a
+//! phone touch the disk, when the user asks.
+//!
+//! [`Library`] is the whole API the app uses. It is cheap to clone, and every method may be called from any thread.
+
+pub mod error;
+pub mod model;
+pub mod platform;
+
+mod albums;
+mod bmff;
+mod db;
+mod files;
+mod folders;
+mod indexer;
+mod metadata;
+mod names;
+mod operations;
+mod receive;
+mod scan;
+mod settings;
+mod taken;
+mod thumbnails;
+mod time;
+mod timeline;
+mod watcher;
+
+use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
+
+pub use error::{Error, ErrorCode, Result};
+pub use model::*;
+pub use receive::{PageAsset, PageAssets, ReceiveSetup};
+
+use db::Db;
+use indexer::Indexer;
+use watcher::{Change, Watcher};
+
+/// Receives what the library tells: its status while it indexes, and what changed. Called from the library's threads.
+pub type EventSink = Arc<dyn Fn(LibraryEvent) + Send + Sync>;
+
+/// Which thumbnail: the timeline's, or the viewer's preview of what the WebView cannot show itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ThumbnailSize {
+    /// The short edge 360 px.
+    Grid,
+    /// The long edge 2560 px.
+    Preview,
+}
+
+/// A thumbnail's bytes and their media type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Thumbnail {
+    pub bytes: Vec<u8>,
+    pub mime_type: &'static str,
+}
+
+/// The library, kept in a data folder.
+#[derive(Clone)]
+pub struct Library {
+    inner: Arc<Inner>,
+}
+
+/// What the library's handles and its threads share.
+pub(crate) struct Inner {
+    data_dir: PathBuf,
+    events: EventSink,
+    pub(crate) library: Db,
+    pub(crate) thumbnails: Db,
+    /// The settings as last stored, for the threads that follow them.
+    settings: Mutex<Settings>,
+    pub(crate) indexer: Arc<Indexer>,
+    in_flight: thumbnails::InFlight,
+    watcher: Mutex<Option<Watcher>>,
+    threads: Mutex<Vec<JoinHandle<()>>>,
+    started: AtomicBool,
+    /// Receiving from phones, off until the app turns it on.
+    pub(crate) receiving: receive::Receiving,
+}
+
+/// An item as its thumbnail is made from it.
+pub(crate) struct ThumbnailItem {
+    id: i64,
+    path: PathBuf,
+    format: String,
+    orientation: u8,
+    size: Option<(u32, u32)>,
+    pub(crate) stamp: i64,
+    offline: bool,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl Inner {
+    pub(crate) fn emit(&self, event: LibraryEvent) {
+        (self.events)(event);
+    }
+
+    fn changed(&self, items: bool, albums: bool, folders: bool) {
+        self.emit(LibraryEvent::Changed(LibraryChange { items, albums, folders }));
+    }
+
+    pub(crate) fn settings(&self) -> Settings {
+        lock(&self.settings).clone()
+    }
+
+    /// Watches the library folders while the library runs and the setting is on, and stops watching otherwise.
+    pub(crate) fn refresh_watcher(&self) {
+        let wanted = self.started.load(Ordering::Relaxed) && !self.indexer.stopping() && self.settings().watch_folders;
+        let mut watcher = lock(&self.watcher);
+        if !wanted {
+            if let Some(watcher) = watcher.take() {
+                watcher.stop();
+            }
+            return;
+        }
+        let library_folders = match self.library.get().and_then(|connection| folders::all(&connection)) {
+            Ok(library_folders) => library_folders,
+            Err(error) => {
+                log::warn!("watching: {error}");
+                return;
+            }
+        };
+        if watcher.is_none() {
+            let indexer = Arc::clone(&self.indexer);
+            match Watcher::new(move |change| match change {
+                Change::Paths(paths) => indexer.queue_paths(paths),
+                Change::Rescan => indexer.queue_all(),
+            }) {
+                Ok(created) => *watcher = Some(created),
+                Err(error) => {
+                    log::warn!("{error}");
+                    return;
+                }
+            }
+        }
+        if let Some(watcher) = watcher.as_mut() {
+            let paths: Vec<PathBuf> = library_folders.into_iter().map(|folder| folder.path).collect();
+            watcher.watch(&paths);
+            log::debug!("watching {} library folders", watcher.watched().len());
+        }
+    }
+
+    fn thumbnail_item(&self, id: i64) -> Result<Option<ThumbnailItem>> {
+        let connection = self.library.get()?;
+        let item = connection
+            .prepare_cached(
+                "select i.relative_path, l.path, i.format, i.orientation, i.width, i.height, i.stamp, i.offline
+                 from item i join library_folder l on l.id = i.library_folder_id where i.id = ?1",
+            )?
+            .query_row([id], |row| {
+                let relative: String = row.get(0)?;
+                let root: String = row.get(1)?;
+                let width: Option<u32> = row.get(4)?;
+                let height: Option<u32> = row.get(5)?;
+                Ok(ThumbnailItem {
+                    id,
+                    path: folders::absolute(Path::new(&root), &relative),
+                    format: row.get(2)?,
+                    orientation: row.get(3)?,
+                    size: width.zip(height),
+                    stamp: row.get(6)?,
+                    offline: row.get(7)?,
+                })
+            })
+            .optional()?;
+        Ok(item)
+    }
+
+    /// The thumbnail kept, or made now and kept. `None` when no decoder can read the file.
+    fn thumbnail_bytes(&self, item: &ThumbnailItem, size: ThumbnailSize) -> Result<Option<Vec<u8>>> {
+        let non_empty = |bytes: Vec<u8>| (!bytes.is_empty()).then_some(bytes);
+        let connection = self.thumbnails.get()?;
+        if let Some(bytes) = thumbnails::stored(&connection, item.id, size, item.stamp)? {
+            return Ok(non_empty(bytes));
+        }
+        let Some(_flight) = self.in_flight.begin(item.id, size) else {
+            // Another thread made it meanwhile.
+            return Ok(thumbnails::stored(&connection, item.id, size, item.stamp)?.and_then(non_empty));
+        };
+        if let Some(bytes) = thumbnails::stored(&connection, item.id, size, item.stamp)? {
+            return Ok(non_empty(bytes));
+        }
+        let source = thumbnails::Source {
+            path: &item.path,
+            format: &item.format,
+            orientation: item.orientation,
+            size: item.size,
+        };
+        let made = catch_unwind(AssertUnwindSafe(|| thumbnails::make(&source, size))).unwrap_or_else(|_| {
+            log::warn!(
+                "making the thumbnail of {} failed: the file is malformed",
+                item.path.display()
+            );
+            None
+        });
+        if made.is_none() && !item.path.exists() {
+            // Moved meanwhile, or gone: no failure is kept that would stand for the file where it is now.
+            return Ok(None);
+        }
+        let bytes = made.map(|made| made.bytes).unwrap_or_default();
+        thumbnails::store(&connection, item.id, size, item.stamp, &bytes)?;
+        Ok(non_empty(bytes))
+    }
+
+    fn item_paths(&self, ids: &[i64]) -> Result<Vec<(i64, Option<PathBuf>)>> {
+        let connection = self.library.get()?;
+        let mut statement = connection.prepare_cached(
+            "select i.relative_path, l.path from item i join library_folder l on l.id = i.library_folder_id
+             where i.id = ?1",
+        )?;
+        let mut paths = Vec::with_capacity(ids.len());
+        for &id in ids {
+            let path = statement
+                .query_row([id], |row| {
+                    let relative: String = row.get(0)?;
+                    let root: String = row.get(1)?;
+                    Ok(folders::absolute(Path::new(&root), &relative))
+                })
+                .optional()?;
+            paths.push((id, path));
+        }
+        Ok(paths)
+    }
+
+    /// Takes items out of the library, with their thumbnails.
+    fn remove_items(&self, ids: &[i64]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        {
+            let connection = self.library.get()?;
+            let transaction = connection.unchecked_transaction()?;
+            {
+                let mut statement = transaction.prepare_cached("delete from item where id = ?1")?;
+                for id in ids {
+                    statement.execute([id])?;
+                }
+            }
+            transaction.commit()?;
+        }
+        thumbnails::delete_items(&*self.thumbnails.get()?, ids)
+    }
+
+    /// Where a folder is in the library: its library folder and its path below it. `None` outside every library
+    /// folder, and in a folder the scan leaves out (`$RECYCLE.BIN`, a folder whose name starts with a dot).
+    fn place_of(&self, folder: &Path) -> Result<Option<(folders::LibraryFolder, String)>> {
+        let library_folders = folders::all(&*self.library.get()?)?;
+        let Some(library_folder) = library_folders
+            .into_iter()
+            .filter(|library_folder| folders::contains(&library_folder.path, folder))
+            .max_by_key(|library_folder| library_folder.path.components().count())
+        else {
+            return Ok(None);
+        };
+        let Some(relative) = folders::relative(&library_folder.path, folder) else {
+            return Ok(None);
+        };
+        if relative
+            .split('/')
+            .any(|name| !name.is_empty() && !files::folder_is_scanned(name))
+        {
+            return Ok(None);
+        }
+        Ok(Some((library_folder, relative)))
+    }
+
+    /// Writes down where moved items' files are now (item, file before, file now): in a library folder an item keeps
+    /// its row, with its albums, its date added and its thumbnails; anywhere else it leaves the library.
+    fn record_moves(
+        &self,
+        moved: &[(i64, PathBuf, PathBuf)],
+        place: Option<&(folders::LibraryFolder, String)>,
+    ) -> Result<()> {
+        if moved.is_empty() {
+            return Ok(());
+        }
+        let Some((library_folder, relative_dir)) = place else {
+            let ids: Vec<i64> = moved.iter().map(|(id, _, _)| *id).collect();
+            return self.remove_items(&ids);
+        };
+        let mut replaced = Vec::new();
+        {
+            let mut connection = self.library.get()?;
+            let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let folder_id = scan::folder_row(&transaction, library_folder.id, &library_folder.path, relative_dir)?;
+            {
+                let mut stale = transaction.prepare_cached(
+                    "select id from item where library_folder_id = ?1 and relative_path = ?2 and id != ?3",
+                )?;
+                let mut remove = transaction.prepare_cached("delete from item where id = ?1")?;
+                let mut update = transaction.prepare_cached(
+                    "update item set library_folder_id = ?2, folder_id = ?3, relative_path = ?4, file_name = ?5,
+                         name_key = ?6, pending_read = case when file_name = ?5 then pending_read else 1 end
+                     where id = ?1",
+                )?;
+                for (id, _, target) in moved {
+                    let name = target
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let relative_path = folders::join(relative_dir, &name);
+                    // A row still at that path is a file gone without the library seeing it: the name was free.
+                    let gone: Vec<i64> = stale
+                        .query_map(params![library_folder.id, relative_path, id], |row| row.get(0))?
+                        .collect::<rusqlite::Result<_>>()?;
+                    for gone in gone {
+                        remove.execute([gone])?;
+                        replaced.push(gone);
+                    }
+                    // A new name may carry another date in it, so the item is read again.
+                    update.execute(params![
+                        id,
+                        library_folder.id,
+                        folder_id,
+                        relative_path,
+                        name,
+                        names::name_key(&name)
+                    ])?;
+                }
+            }
+            transaction.commit()?;
+        }
+        thumbnails::delete_items(&*self.thumbnails.get()?, &replaced)
+    }
+}
+
+impl Library {
+    /// Opens the library in `data_dir`, creating `library.sqlite` and `thumbnails.sqlite` the first time and bringing
+    /// their schema up to date. Nothing runs in the background until [`Library::start`].
+    pub fn open(data_dir: &Path, events: EventSink) -> Result<Library> {
+        fs::create_dir_all(data_dir)?;
+        let library = Db::open(data_dir.join("library.sqlite"), db::Kind::Library)?;
+        let thumbnails = Db::open(data_dir.join("thumbnails.sqlite"), db::Kind::Thumbnails)?;
+        let settings = settings::load(&*library.get()?)?;
+        let status = {
+            let connection = library.get()?;
+            let (items_total, items_read, thumbnails_total, thumbnails_done) = connection.query_row(
+                "select count(*), coalesce(sum(pending_read = 0 or offline = 1), 0),
+                     coalesce(sum(offline = 0 and read_state != 0), 0),
+                     coalesce(sum(offline = 0 and read_state != 0 and thumbnail_state != 0), 0)
+                 from item",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )?;
+            IndexStatus {
+                state: IndexState::Idle,
+                items_total,
+                items_read,
+                thumbnails_total,
+                thumbnails_done,
+                current_folder: None,
+                paused_reason: None,
+            }
+        };
+        Ok(Library {
+            inner: Arc::new(Inner {
+                data_dir: data_dir.to_path_buf(),
+                events,
+                library,
+                thumbnails,
+                settings: Mutex::new(settings),
+                indexer: Arc::new(Indexer::new(status)),
+                in_flight: thumbnails::InFlight::default(),
+                watcher: Mutex::new(None),
+                threads: Mutex::new(Vec::new()),
+                started: AtomicBool::new(false),
+                receiving: receive::Receiving::new(data_dir),
+            }),
+        })
+    }
+
+    /// The folder the library keeps its databases in.
+    pub fn data_dir(&self) -> &Path {
+        &self.inner.data_dir
+    }
+
+    /// Starts the background work: scans every library folder and all its subfolders, reads what is new or changed,
+    /// removes what is gone, then makes the missing thumbnails, the newest first; and watches the folders while the
+    /// setting is on. Reports its progress through the event sink.
+    pub fn start(&self) {
+        if self.inner.started.swap(true, Ordering::SeqCst) || self.inner.indexer.stopping() {
+            return;
+        }
+        self.inner.indexer.queue_all();
+        // The indexer's thread starts watching: a recursive watch walks every folder on Linux.
+        let inner = Arc::clone(&self.inner);
+        match std::thread::Builder::new()
+            .name("gallery-indexer".into())
+            .spawn(move || indexer::run(&inner))
+        {
+            Ok(handle) => lock(&self.inner.threads).push(handle),
+            Err(error) => log::error!("cannot start the indexer: {error}"),
+        }
+    }
+
+    /// Lets the indexer work at the system's background priority (Windows' background mode), so that the PC hardly
+    /// notices it: for a Gallery started with Windows, while its window is not open. Switched back, the work goes on at
+    /// the normal priority from its next step.
+    pub fn set_quiet_indexing(&self, quiet: bool) {
+        self.inner.indexer.set_quiet(quiet);
+    }
+
+    /// Stops the background work, at exit.
+    pub fn stop(&self) {
+        self.inner.receiving.stop();
+        self.inner.indexer.stop();
+        if let Some(watcher) = lock(&self.inner.watcher).take() {
+            watcher.stop();
+        }
+        let handles: Vec<JoinHandle<()>> = lock(&self.inner.threads).drain(..).collect();
+        let current = std::thread::current().id();
+        for handle in handles {
+            if handle.thread().id() != current {
+                let _ = handle.join();
+            }
+        }
+    }
+
+    /// What the indexer is doing now.
+    pub fn status(&self) -> IndexStatus {
+        self.inner.indexer.status()
+    }
+
+    /// Pauses or resumes the indexer at the user's request.
+    pub fn set_paused(&self, paused: bool) -> IndexStatus {
+        let status = self.inner.indexer.set_user_paused(paused);
+        self.inner.emit(LibraryEvent::Status(status.clone()));
+        status
+    }
+
+    pub fn settings(&self) -> Result<Settings> {
+        let settings = settings::load(&*self.inner.library.get()?)?;
+        *lock(&self.inner.settings) = settings.clone();
+        Ok(settings)
+    }
+
+    /// Applies a change to the settings and returns them all. Turning watching on or off takes effect at once.
+    pub fn update_settings(&self, patch: SettingsPatch) -> Result<Settings> {
+        let before = self.inner.settings();
+        let settings = settings::update(&*self.inner.library.get()?, &patch)?;
+        *lock(&self.inner.settings) = settings.clone();
+        if settings.watch_folders != before.watch_folders {
+            self.inner.refresh_watcher();
+            if settings.watch_folders && self.inner.started.load(Ordering::Relaxed) {
+                // What changed while nobody watched.
+                self.inner.indexer.queue_all();
+            }
+        }
+        if settings.pause_on_battery != before.pause_on_battery {
+            self.inner.indexer.wake();
+        }
+        if settings.folder_albums != before.folder_albums {
+            self.inner.changed(false, true, false);
+        }
+        Ok(settings)
+    }
+
+    pub fn library_folders(&self) -> Result<Vec<LibraryFolderInfo>> {
+        folders::infos(&*self.inner.library.get()?, &self.inner.indexer.scanning())
+    }
+
+    /// Adds folders to the library and scans them. A folder already in the library, or inside one, adds nothing; a
+    /// folder that contains library folders takes their place.
+    pub fn add_library_folders(&self, paths: &[PathBuf]) -> Result<Vec<LibraryFolderInfo>> {
+        let added = {
+            let mut connection = self.inner.library.get()?;
+            folders::add(&mut connection, paths, time::now_ms())?
+        };
+        for id in &added.added {
+            self.inner.indexer.queue_library_folder(*id);
+        }
+        if !added.added.is_empty() {
+            self.inner.refresh_watcher();
+            self.inner.changed(!added.replaced.is_empty(), true, true);
+        }
+        self.library_folders()
+    }
+
+    /// Removes a folder from the library with its items, their thumbnails and their places in albums. No file is
+    /// touched.
+    pub fn remove_library_folder(&self, id: i64) -> Result<()> {
+        let item_ids = {
+            let mut connection = self.inner.library.get()?;
+            folders::remove(&mut connection, id)?
+        };
+        thumbnails::delete_items(&*self.inner.thumbnails.get()?, &item_ids)?;
+        self.inner.refresh_watcher();
+        self.inner.changed(true, true, true);
+        Ok(())
+    }
+
+    /// Scans one library folder again, or all of them.
+    pub fn rescan(&self, library_folder_id: Option<i64>) -> Result<()> {
+        match library_folder_id {
+            Some(id) => {
+                folders::get(&*self.inner.library.get()?, id)?;
+                self.inner.indexer.queue_library_folder(id);
+            }
+            None => self.inner.indexer.queue_all(),
+        }
+        Ok(())
+    }
+
+    /// Counts the photo and video files in a folder and all its subfolders, and the folders, for the first start.
+    pub fn count_folder(path: &Path) -> Result<FolderCount> {
+        if !path.is_dir() {
+            return Err(Error::NotFound(format!("folder {}", path.display())));
+        }
+        let mut count = FolderCount::default();
+        let mut stack = vec![path.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let Ok(listing) = files::list(&dir) else {
+                continue;
+            };
+            count.folders += 1;
+            count.files += u32::try_from(listing.files.len()).unwrap_or(u32::MAX);
+            stack.extend(listing.folders.iter().map(|name| dir.join(name)));
+        }
+        Ok(count)
+    }
+
+    /// The timeline, or an album's items, sorted and grouped as asked.
+    pub fn timeline(&self, query: &TimelineQuery) -> Result<Timeline> {
+        timeline::timeline(&*self.inner.library.get()?, query)
+    }
+
+    pub fn item_details(&self, id: i64) -> Result<ItemDetails> {
+        let connection = self.inner.library.get()?;
+        let details = connection
+            .prepare_cached(
+                "select i.kind, i.file_name, i.relative_path, l.path, i.size_bytes, i.width, i.height, i.duration_ms,
+                     i.format, i.taken_local, i.taken_offset_minutes, i.taken_source, i.modified_at, i.added_at,
+                     i.camera_make, i.camera_model, i.lens, i.f_number, i.exposure_time, i.iso, i.focal_length_mm,
+                     i.latitude, i.longitude, i.altitude_m, i.stamp, i.folder_id
+                 from item i join library_folder l on l.id = i.library_folder_id where i.id = ?1",
+            )?
+            .query_row([id], |row| {
+                let kind: i64 = row.get(0)?;
+                let relative: String = row.get(2)?;
+                let root: String = row.get(3)?;
+                let path = folders::absolute(Path::new(&root), &relative);
+                let format: String = row.get(8)?;
+                let source: String = row.get(11)?;
+                let modified_at: i64 = row.get(12)?;
+                let added_at: i64 = row.get(13)?;
+                let camera = CameraInfo {
+                    make: row.get(14)?,
+                    model: row.get(15)?,
+                    lens: row.get(16)?,
+                    f_number: row.get(17)?,
+                    exposure_time: row.get(18)?,
+                    iso: row.get(19)?,
+                    focal_length_mm: row.get(20)?,
+                };
+                let latitude: Option<f64> = row.get(21)?;
+                let longitude: Option<f64> = row.get(22)?;
+                let altitude_m: Option<f64> = row.get(23)?;
+                let location = latitude.zip(longitude).map(|(latitude, longitude)| Location {
+                    latitude,
+                    longitude,
+                    altitude_m,
+                });
+                let folder_id: i64 = row.get(25)?;
+                Ok((
+                    ItemDetails {
+                        id,
+                        kind: if kind == 1 { ItemKind::Video } else { ItemKind::Photo },
+                        file_name: row.get(1)?,
+                        folder_path: path
+                            .parent()
+                            .map(|parent| parent.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                        path: path.to_string_lossy().into_owned(),
+                        size_bytes: row.get(4)?,
+                        width: row.get(5)?,
+                        height: row.get(6)?,
+                        duration_ms: row.get(7)?,
+                        viewable: files::is_viewable(&format),
+                        format,
+                        taken_local: row.get(9)?,
+                        taken_offset_minutes: row.get(10)?,
+                        taken_source: taken::source_from_code(&source),
+                        modified_at: time::rfc3339(modified_at),
+                        added_at: time::rfc3339(added_at),
+                        camera: (camera != CameraInfo::default()).then_some(camera),
+                        location,
+                        albums: Vec::new(),
+                        stamp: row.get(24)?,
+                    },
+                    folder_id,
+                ))
+            })
+            .optional()?;
+        let (mut details, folder_id) = details.ok_or_else(|| Error::NotFound(format!("item {id}")))?;
+        details.albums = albums::links(&connection, id, folder_id, self.inner.settings().folder_albums)?;
+        Ok(details)
+    }
+
+    /// The item's file, for *Show in Explorer* and *Open in the default app*.
+    pub fn item_path(&self, id: i64) -> Result<PathBuf> {
+        let mut paths = self.inner.item_paths(&[id])?;
+        paths
+            .pop()
+            .and_then(|(_, path)| path)
+            .ok_or_else(|| Error::NotFound(format!("item {id}")))
+    }
+
+    /// The albums of one's own and those from folders (none while the setting is off).
+    pub fn albums(&self) -> Result<AlbumList> {
+        albums::list(&*self.inner.library.get()?, self.inner.settings().folder_albums)
+    }
+
+    pub fn create_album(&self, name: &str, item_ids: &[i64]) -> Result<AlbumSummary> {
+        let summary = albums::create(&mut *self.inner.library.get()?, name, item_ids)?;
+        self.inner.changed(false, true, false);
+        Ok(summary)
+    }
+
+    /// Adds items to an album of one's own; items already in it stay once.
+    pub fn add_to_album(&self, album_id: i64, item_ids: &[i64]) -> Result<AlbumSummary> {
+        let summary = albums::add(&mut *self.inner.library.get()?, album_id, item_ids)?;
+        self.inner.changed(false, true, false);
+        Ok(summary)
+    }
+
+    pub fn remove_from_album(&self, album_id: i64, item_ids: &[i64]) -> Result<()> {
+        albums::remove(&mut *self.inner.library.get()?, album_id, item_ids)?;
+        self.inner.changed(false, true, false);
+        Ok(())
+    }
+
+    pub fn rename_album(&self, album_id: i64, name: &str) -> Result<AlbumSummary> {
+        let summary = albums::rename(&*self.inner.library.get()?, album_id, name)?;
+        self.inner.changed(false, true, false);
+        Ok(summary)
+    }
+
+    /// Deletes an album of one's own. Its items and their files stay.
+    pub fn delete_album(&self, album_id: i64) -> Result<()> {
+        albums::delete(&*self.inner.library.get()?, album_id)?;
+        self.inner.changed(false, true, false);
+        Ok(())
+    }
+
+    /// Hides an album from a folder, or shows it again.
+    pub fn set_folder_album_hidden(&self, folder_id: i64, hidden: bool) -> Result<()> {
+        albums::set_folder_hidden(&*self.inner.library.get()?, folder_id, hidden)?;
+        self.inner.changed(false, true, false);
+        Ok(())
+    }
+
+    /// Copies items' files into a folder. A name already there gets ` (2)`, ` (3)` before its extension; nothing is
+    /// overwritten.
+    pub fn copy_items(&self, item_ids: &[i64], destination: &Path) -> Result<CopyReport> {
+        let paths = self.inner.item_paths(item_ids)?;
+        let unknown = paths.iter().filter(|(_, path)| path.is_none()).count();
+        let sources: Vec<PathBuf> = paths.into_iter().filter_map(|(_, path)| path).collect();
+        let (mut report, copies) = operations::copy_files(&sources, destination)?;
+        report.failed += u32::try_from(unknown).unwrap_or(u32::MAX);
+        // Copied into a library folder, they join it (and the album of their folder) without waiting for the watcher.
+        let copies: Vec<PathBuf> = copies.iter().filter_map(|copy| folders::normalize(copy).ok()).collect();
+        if !copies.is_empty() {
+            self.inner.indexer.queue_paths(copies);
+        }
+        Ok(report)
+    }
+
+    /// Moves items' files into a folder under their names, or ` (2)`, ` (3)` where a name is taken: nothing is
+    /// replaced. Into a library folder an item keeps its albums, its date added and its thumbnails; moved anywhere else
+    /// it leaves the library. An item already in that folder stays where it is.
+    pub fn move_items(&self, item_ids: &[i64], destination: &Path) -> Result<MoveReport> {
+        if !destination.is_dir() {
+            return Err(Error::NotFound(format!("folder {}", destination.display())));
+        }
+        let destination = folders::normalize(destination)?;
+        let mut report = MoveReport {
+            moved: 0,
+            failed: 0,
+            already_there: 0,
+            in_library: false,
+            destination: destination.to_string_lossy().into_owned(),
+        };
+        let place = self.inner.place_of(&destination)?;
+        report.in_library = place.is_some();
+        let moved = {
+            // Not in the middle of the indexer's scan, reading or thumbnails: each would find a file gone from where it
+            // was listed.
+            let _files = self.inner.indexer.hold_files();
+            let mut moved: Vec<(i64, PathBuf, PathBuf)> = Vec::new();
+            for (id, path) in self.inner.item_paths(item_ids)? {
+                let Some(path) = path else {
+                    report.failed += 1;
+                    continue;
+                };
+                if path
+                    .parent()
+                    .is_some_and(|folder| folders::key(folder) == folders::key(&destination))
+                {
+                    report.already_there += 1;
+                    continue;
+                }
+                match operations::move_file(&path, &destination) {
+                    Ok(target) => moved.push((id, path, target)),
+                    Err(error) => {
+                        log::warn!(
+                            "could not move {} to {}: {error}",
+                            path.display(),
+                            destination.display()
+                        );
+                        report.failed += 1;
+                    }
+                }
+            }
+            // The files have moved: a database that cannot follow is put right by the scan below.
+            if let Err(error) = self.inner.record_moves(&moved, place.as_ref()) {
+                log::error!("the library could not follow {} moved files: {error}", moved.len());
+            }
+            moved
+        };
+        report.moved = u32::try_from(moved.len()).unwrap_or(u32::MAX);
+        if !moved.is_empty() {
+            // Both ends are scanned too: what a row cannot know, as a file kept online only that arrived downloaded.
+            let paths = moved.into_iter().flat_map(|(_, from, to)| [from, to]).collect();
+            self.inner.indexer.queue_paths(paths);
+            self.inner.changed(true, true, true);
+        }
+        Ok(report)
+    }
+
+    /// Moves items' files to the Recycle Bin (the trash elsewhere) and takes them out of the library. Returns how many
+    /// were moved.
+    pub fn move_to_recycle_bin(&self, item_ids: &[i64]) -> Result<u32> {
+        let paths = self.inner.item_paths(item_ids)?;
+        let known: Vec<(i64, PathBuf)> = paths
+            .into_iter()
+            .filter_map(|(id, path)| path.map(|path| (id, path)))
+            .collect();
+        let files: Vec<PathBuf> = known.iter().map(|(_, path)| path.clone()).collect();
+        let moved = operations::move_to_recycle_bin(&files);
+        // Those moved, and those whose file was already gone, leave the library.
+        let leaving: Vec<i64> = known
+            .iter()
+            .zip(&moved)
+            .filter(|((_, path), moved)| **moved || !path.exists())
+            .map(|((id, _), _)| *id)
+            .collect();
+        self.inner.remove_items(&leaving)?;
+        if !leaving.is_empty() {
+            self.inner.changed(true, true, false);
+        }
+        Ok(u32::try_from(moved.iter().filter(|moved| **moved).count()).unwrap_or(u32::MAX))
+    }
+
+    /// An item's thumbnail, made now when it is missing. `None` when no decoder can read the file.
+    pub fn thumbnail(&self, id: i64, size: ThumbnailSize) -> Result<Option<Thumbnail>> {
+        let item = self
+            .inner
+            .thumbnail_item(id)?
+            .ok_or_else(|| Error::NotFound(format!("item {id}")))?;
+        if item.offline {
+            // Reading it would download it.
+            return Ok(None);
+        }
+        let indexer = &self.inner.indexer;
+        indexer.on_demand.fetch_add(1, Ordering::Relaxed);
+        let bytes = self.inner.thumbnail_bytes(&item, size);
+        indexer.on_demand.fetch_sub(1, Ordering::Relaxed);
+        Ok(bytes?.map(|bytes| Thumbnail {
+            mime_type: thumbnails::mime_type(&bytes),
+            bytes,
+        }))
+    }
+
+    pub fn thumbnail_cache(&self) -> Result<CacheInfo> {
+        let path = self.inner.thumbnails.path().to_path_buf();
+        let size = |path: &Path| fs::metadata(path).map(|metadata| metadata.len()).unwrap_or(0);
+        let mut wal = path.clone().into_os_string();
+        wal.push("-wal");
+        let thumbnails: u32 = self.inner.thumbnails.get()?.query_row(
+            "select count(*) from thumbnail where length(bytes) > 0",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(CacheInfo {
+            bytes: size(&path) + size(Path::new(&wal)),
+            thumbnails,
+            path: path.to_string_lossy().into_owned(),
+        })
+    }
+
+    /// Deletes every thumbnail; the indexer makes them again.
+    pub fn clear_thumbnails(&self) -> Result<()> {
+        {
+            let connection = self.inner.thumbnails.get()?;
+            connection.execute("delete from thumbnail", [])?;
+            // Gives the space back; a thread making a thumbnail just now may keep it from that, which is no harm.
+            if let Err(error) = connection.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);") {
+                log::info!("compacting the thumbnails: {error}");
+            }
+        }
+        self.inner.library.get()?.execute(
+            "update item set thumbnail_state = 0 where thumbnail_state != 0",
+            params![],
+        )?;
+        self.inner.status_changed(|status| status.thumbnails_done = 0);
+        self.inner.indexer.wake();
+        Ok(())
+    }
+
+    /// Tells the library how to receive from phones: the port, the folder to use until the user chooses one, and the
+    /// phone's page. Nothing starts until [`Library::set_receiving`].
+    pub fn configure_receiving(&self, setup: ReceiveSetup) {
+        self.inner.receiving.configure(setup);
+    }
+
+    /// Receiving from phones as the page *From phone* shows it.
+    pub fn receive_status(&self) -> ReceiveStatus {
+        self.inner.receiving.status(&self.inner)
+    }
+
+    /// Starts or stops receiving from phones. Starting makes the upload folder when it is not there and makes it a
+    /// library folder unless one holds it already. A start that fails says why in the status it returns.
+    pub fn set_receiving(&self, on: bool) -> Result<ReceiveStatus> {
+        if on {
+            self.start_receiving()?;
+        } else {
+            self.inner.receiving.stop();
+            self.inner.receiving.set_failure(None);
+        }
+        let status = self.receive_status();
+        self.inner.emit(LibraryEvent::Receive(status.clone()));
+        Ok(status)
+    }
+
+    fn start_receiving(&self) -> Result<()> {
+        if self.inner.receiving.is_running() {
+            return Ok(());
+        }
+        let setup = self
+            .inner
+            .receiving
+            .setup()
+            .ok_or_else(|| Error::Invalid("receiving is not set up".into()))?;
+        let settings = self.inner.settings();
+        let chosen = if settings.receive_folder.is_empty() {
+            setup.default_folder.clone()
+        } else {
+            PathBuf::from(&settings.receive_folder)
+        };
+        if let Err(error) = fs::create_dir_all(&chosen) {
+            log::warn!("the upload folder {} cannot be made: {error}", chosen.display());
+            self.inner.receiving.set_failure(Some(ReceiveFailure::Folder));
+            return Ok(());
+        }
+        let folder = folders::normalize(&chosen)?;
+        if settings.receive_folder.is_empty() {
+            self.update_settings(SettingsPatch {
+                receive_folder: Some(folder.to_string_lossy().into_owned()),
+                ..SettingsPatch::default()
+            })?;
+        }
+        let covered = folders::all(&*self.inner.library.get()?)?
+            .iter()
+            .any(|library_folder| folders::contains(&library_folder.path, &folder));
+        if !covered {
+            self.add_library_folders(std::slice::from_ref(&folder))?;
+        }
+        // A failure is kept for the status; the call itself went as asked.
+        let _ = self.inner.receiving.start(&self.inner, folder, &setup);
+        Ok(())
+    }
+
+    /// Asks phones for a password before they send, or no longer with `None`. A new password asks every phone again.
+    pub fn set_receive_password(&self, password: Option<&str>) -> Result<ReceiveStatus> {
+        if password.is_some_and(|password| password.trim().is_empty()) {
+            return Err(Error::Invalid("a password is not empty".into()));
+        }
+        self.inner
+            .receiving
+            .persisted()?
+            .sessions
+            .set_password(password, receive::password::ITERATIONS)?;
+        let status = self.receive_status();
+        self.inner.emit(LibraryEvent::Receive(status.clone()));
+        Ok(status)
+    }
+
+    /// Chooses the upload folder. While receiving, the files that arrive from now on go there.
+    pub fn set_receive_folder(&self, folder: &Path) -> Result<ReceiveStatus> {
+        fs::create_dir_all(folder)?;
+        let folder = folders::normalize(folder)?;
+        self.update_settings(SettingsPatch {
+            receive_folder: Some(folder.to_string_lossy().into_owned()),
+            ..SettingsPatch::default()
+        })?;
+        if self.inner.receiving.is_running() {
+            self.inner.receiving.stop();
+            self.start_receiving()?;
+        }
+        let status = self.receive_status();
+        self.inner.emit(LibraryEvent::Receive(status.clone()));
+        Ok(status)
+    }
+}

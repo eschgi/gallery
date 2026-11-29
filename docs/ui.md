@@ -1,0 +1,199 @@
+# The UI
+
+What Gallery shows and how it behaves, as decided from the mockups and built in `ui/`. The mockups are on a Design
+canvas, [Gallery app mockups](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh), private to its owner; the timeline
+plays as a prototype ([play it](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh#play-Main)). Mockups are drafts and
+stay out of the repository; what was decided is written down here.
+
+## Screens
+
+- **Timeline**, the home page. Months with their days, newest first; each day a heading (*Saturday, 28 November · 9
+  items*) and its items in justified rows. The top bar has the title and the count, *Slideshow*, *Show* (All | Photos |
+  Videos), the sort and the thumbnail size; a year scrubber runs down the right edge. A video shows its length on its
+  thumbnail.
+- **Sidebar**: *Search albums* (Ctrl K), Timeline, Albums, From phone (with a green dot while Gallery receives), the
+  recent albums, the library's state (*Indexing · 12,480 of 18,207 items*, the folder being read and a pause button, or
+  *Up to date*), Settings.
+- **Searching albums**: typing in *Search albums* lists the albums whose name, folder or dates match, those matched by
+  name first, the match marked, with *Show all* to the Albums page; on the Albums page it filters the page itself.
+- **A selection** turns the top bar into the selection's: ✕, *9 selected · from Saturday, 28 November*, then *Add to
+  album*, *Slideshow*, *Copy to…*, *Move to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a
+  popover: *Find or name an album*, then *New album* (named after the day when one day is selected, or after what was
+  typed), then the user's own albums, the most recently changed first. Albums from folders are not offered: they follow
+  their folder, and *Copy to…* or *Move to…* puts items into one. Adding confirms in a toast with *Open album*. *Move
+  to…* asks for a folder and says in a toast what it did: *Moved 9 items to D:\Photos\Sorted*, with how many were there
+  already or could not be moved, and, for a folder outside the library, that Gallery no longer shows them. Where the
+  actions' names do not fit beside the count (a narrow window, a long language, *Remove from album* on an album's page),
+  *Slideshow*, *Copy to…*, *Move to…*, *Show in Explorer* and *Remove from album* become icons named in their tooltips,
+  measured rather than at a fixed width, so that German fits a window of 960 px. *Show in Explorer* with several items
+  selected shows the first.
+- **Sort and show**: Date taken (from the item's own data), Date modified, Date added, Name, File size, in the order the
+  field suggests: *Newest first* or *Oldest first* for the dates, *A to Z* or *Z to A* for the name (which starts at A),
+  *Largest first* or *Smallest first* for the size (which starts at the largest). The dates group the timeline into
+  days; name and size show one grid.
+- **Viewer**, always on black. The top bar has the way back, the file name, the date and the item's place in its day
+  (*4 of 9*), *Add to album*, *Slideshow* (from this item on), *Show in Explorer*, *Open in the default app*, *Move to
+  the Recycle Bin*, *Full screen* and *Details*. Arrows to either side; the day's items in a strip below, a thumbnail
+  that could not be made marked quietly in its place. *Details*: Taken (with where the date comes from), Camera,
+  File (with *Show in Explorer* and *Copy path*), Location (with *Open in a map*, which opens OpenStreetMap in the
+  system's browser), Albums (the album of its folder and the user's own it is in), Modified and Added. Where the date
+  comes from is marked in a neutral tone, not the accent. A video has the player's controls in place of the strip. In
+  full screen the item fills the screen, and the bars float over it and fade away with the arrows while the mouse
+  rests.
+- **Full screen** is the window's, and the same everywhere: F11 or the viewer's button fill the screen with Gallery and
+  give it its size back, a slideshow plays in it, and Esc leaves it before it closes anything else.
+- **Slideshow**, from the top bar of the timeline or an album (all their items, as sorted and shown), from a selection
+  (the items selected) or from the viewer (from the item shown on). It plays full screen on black: each photo for the
+  seconds chosen from when it is there, each video to its end with its sound, the next fading in over the one before,
+  and from the end at the start again. While the mouse moves, a bar at the bottom shows the item's place and date,
+  back, pause, forward, the seconds per photo (3, 5, 10 or 20, 5 at first), *Shuffle* and *End the slideshow*; the
+  seconds and shuffle are kept for the next one. An item that cannot be shown at all is named a moment and passed,
+  never shown as a broken picture. The screen stays on while it plays; ending it gives the window its size back, and
+  the viewer, where it started there, comes back at the item on screen.
+- **Albums**: *All*, *My albums* and *From folders*, newest first, with *New album*. *My albums* are those made in
+  Gallery; *All* shows their first row and *Show all*. *From folders* are found by themselves (`architecture.md`, *Albums*),
+  grouped under their parent folder (*D:\Photos\2026 · 10 albums*), each cover marked *Folder*. A card has the cover,
+  the name, the items and the span. An album only lists items: the files stay where they are, and deleting an album of
+  one's own keeps every file. A search that finds nothing says so and offers *Clear the search*. The sort menu offers
+  Newest first, Oldest first and Name. Hidden albums from folders come back through *Show 3 hidden albums* at the end
+  of *From folders*.
+- **First start**: *Welcome to Gallery*, in Windows' language, with *English | Deutsch | Italiano* to switch; the
+  folders to show (Pictures, Videos, OneDrive's Pictures and any other, known folders by Windows' names for them), each
+  with its files and folders counted through all its subfolders; *Make an album of each folder* and *Watch these
+  folders*, both on; *Start*. Browsing starts at once while indexing runs. Beside them, a mosaic of horizons drawn in
+  the theme's colours: the app has no photos of the user's yet, and ships none.
+- **From phone**: the title with the state (*Receiving*, *Off*, *Could not start*, the first in green) and, at the right,
+  *Receive* and its switch. Left, *Connect your phone* in three steps: *Put the PC and the phone on one network* (the
+  phone's hotspot or the same Wi-Fi), with the network the PC is on, its kind, *Windows treats it as public* where it
+  does, the PC's address and *Other network* when there are several, and for a Wi-Fi that a guest network keeps devices
+  apart; *Scan this code with the phone's camera*, the QR code on white beside *No camera? In the phone's browser:* and
+  the address (dimmed with *Turn it on* while receiving is off), and *The phone asks for the password once* when there
+  is one; *Choose photos and videos on the phone*. Below them, what a phone can and cannot do, and Windows' firewall
+  question. Right, *Received*: the upload folder (*Open the folder*, *Change…*, how many arrived this week), each phone
+  sending (*iPhone · sending 9 of 14 · 182 of 310 MB · about 1 minute left*, its files with their share), then what
+  arrived, the newest first, with its thumbnail once the library has read it, *Received* or *Already on this PC*, and
+  *Show in the timeline*. A start that failed says why above the steps (the port taken, the folder not writable).
+- **The phone's page**, which the QR code opens in the phone's browser, in the phone's language and its light or dark,
+  with the blue accent: Gallery and the PC's name at the top; *Send photos and videos to ANNA-PC*, where they arrive
+  (*Pictures › From phone*), the password when Gallery asks for one (*Asked once: this phone keeps it until Gallery's
+  password changes*), *Choose photos and videos* and *Sent as they are, in full size*; at the bottom *Keep this page open
+  while sending*. Sending, *9 of 14 sent*, the bytes and the time left, a bar, each file with its preview and its state
+  (*Waiting*, its share, *Sent*, or why not: *Not a photo or video*, *The PC's drive is full*), and *Choose more*; when
+  the PC stops answering, *Waiting for ANNA-PC: is Receive still on there, and this phone on the same network?* At the
+  end *14 photos and videos sent* and *Send more*. After the page closed, the files to choose again (*Choose them again*,
+  *Leave them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
+- **Settings**: *Library* (each folder with its items, its folders and its state, *Read again*, *Remove*, *Add a
+  folder*; *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the upload folder, *Open the
+  folder*, *Change…*; *Receive from the phone at start*, off; *Ask for a password*, off, which on shows a field with
+  *Show* and *Save*), *Window* (*Start with Windows*, off, where Gallery can: not portable, not a development build;
+  *Stay in the notification area*, on), *Thumbnails* (their size and place, *Open the folder*, *Make them again*),
+  *Appearance* (theme and accent), *Language* (*Same as Windows*, English, Deutsch, Italiano), *About* (the version and
+  the platform, *Open source licenses*). The cards stand in two columns where the window is wide enough.
+- **The notification area**: Gallery's icon, which a click opens, with *Open Gallery*, *Receive from phone* (ticked
+  while receiving) and *Quit Gallery*, in the UI's language. Closing the window the first time while Gallery stays there
+  asks nothing but says so: *Gallery stays in the notification area*, with *OK* and *Quit Gallery*, and, where Gallery
+  can start with Windows and does not yet, *Also start Gallery with Windows*, unticked.
+
+## Selecting and keys
+
+| Input | Does |
+| --- | --- |
+| Click a day's circle | selects the whole day, or deselects it when all of it is selected; a dash shows a day partly selected |
+| Click an item's circle | selects or deselects the item; the circle shows on hover, and on every item while something is selected |
+| Click an item | opens it in the viewer; while something is selected, selects or deselects it instead |
+| Shift-click | selects every item between the last one clicked and this one |
+| Ctrl+A, Esc | selects everything; clears the selection (in the viewer: back to the timeline) |
+| Ctrl+K | goes to *Search albums* (the German UI writes *Strg K*, as German keyboards do); in its list ↑ ↓ choose, Enter opens, Esc closes |
+| ← →, Home, End | the previous, next, first and last item in the viewer |
+| I | shows or hides the details |
+| F11 | full screen, anywhere; Esc leaves it before it closes anything else |
+| Space, ← →, Esc | in a slideshow: pauses and plays on; the previous and next item; ends it |
+| Delete | moves the selection, or the item shown, to the Recycle Bin, after asking |
+| Ctrl + mouse wheel, Ctrl + plus or minus | the thumbnail size in the timeline; zooms in the viewer |
+
+## Themes and accents
+
+Five themes and six accents, chosen apart from each other. *Same as Windows* shows Paper by day and the chosen dark theme
+at night. The viewer is black in every theme.
+
+| Token | Graphite (default) | Onyx | Charcoal | Midnight | Paper |
+| --- | --- | --- | --- | --- | --- |
+| `--bg` | `#0c0c0e` | `#000000` | `#232327` | `#0a0f1d` | `#f5f5f6` |
+| `--sidebar` | `#0c0c0e` | `#000000` | `#1a1a1d` | `#0a0f1d` | `#fafafa` |
+| `--surface` | `#1f1f24` | `#16161a` | `#111113` | `#111a2d` | `#ffffff` |
+| `--surface-2` | `#26262b` | `#202026` | `#2c2c31` | `#162038` | `#ececef` |
+| `--surface-3` | `#2f2f35` | `#2b2b32` | `#36363c` | `#1d2945` | `#e2e2e6` |
+| `--raised` | `#28282e` | `#1c1c21` | `#36363c` | `#18233c` | `#ffffff` |
+| `--line` | `#1d1d22` | `#1a1a1f` | `#2e2e33` | `#141c31` | `#e6e6e9` |
+| `--border` | `#323238` | `#3a3a42` | `#3a3a40` | `#26324f` | `#e2e2e6` |
+| `--text` | `#e5e7eb` | `#f8f8fa` | `#e5e7eb` | `#e4e9f5` | `#0b0b0d` |
+| `--text-2` | `#a8a8b1` | `#c8c8d0` | `#b0b0b9` | `#a6b1cd` | `#52525b` |
+| `--text-3` | `#878790` | `#a2a2ac` | `#95959f` | `#8995b6` | `#6b6b74` |
+| `--ok` | `#4ade80` | `#4ade80` | `#4ade80` | `#4ade80` | `#15803d` |
+
+Onyx keeps its edges quiet, as a gallery's black is for OLED screens rather than the sun, and Midnight is a deep blue.
+Charcoal's mid grey is the neutral ground photo editors use to judge colour.
+
+| Accent | Dark themes: accent, text, on the accent | Paper: accent, text, on the accent |
+| --- | --- | --- |
+| Blue (default) | `#6ea8fe`, `#8ab8ff`, `#06142e` | `#2563eb`, `#1d4ed8`, `#ffffff` |
+| Violet | `#a78bfa`, `#b8a2fb`, `#170b30` | `#7c3aed`, `#6d28d9`, `#ffffff` |
+| Teal | `#2dd4bf`, `#4fe0cc`, `#032b26` | `#0f766e`, `#0f766e`, `#ffffff` |
+| Lime | `#a3e635`, `#a3e635`, `#0b1400` | `#84cc16`, `#3f6212`, `#0b1400` |
+| Amber | `#fbbf24`, `#fcc94d`, `#2b1d00` | `#f59e0b`, `#b45309`, `#1f1400` |
+| Rose | `#fb7185`, `#fd8a9b`, `#3a0712` | `#e11d48`, `#be123c`, `#ffffff` |
+
+- The accent marks the primary action, the selection, the active page and focus; never an ordinary icon. Green (`--ok`)
+  says only that something runs that the user turned on: receiving from a phone.
+- Text keeps 4.5:1 against its surface in every theme and accent, and an edge that has to be seen 3:1.
+- A selected item shrinks inside a tile of the accent's soft tint and gets a filled circle with a tick; a selected day's
+  circle is filled the same way.
+- Inter is the type, bundled; figures are tabular. Icons are Lucide's, 2 px strokes.
+
+## Languages
+
+English, German and Italian (`architecture.md`, *Languages*). *Language* in Settings lists *Same as Windows* with the
+language it comes to, then *English*, *Deutsch* and *Italiano*, each in its own language, with its name in the language
+shown beside it (*Italiano · Italienisch*). The first start offers the three as a switch above its heading. Dates,
+numbers and plurals follow the language and Windows' region: *Samstag, 28. November* and *18.207 Elemente*; *Sabato 28
+novembre* and *18.207 elementi*; *Saturday 28 November* and *18,207 items*. A day or month heading starts with a capital
+in every language, though Italian writes its weekdays and months small inside a sentence.
+
+## Words
+
+| English | Deutsch | Italiano | Means |
+| --- | --- | --- | --- |
+| item, *9 items*, *9 selected* | Element, *9 Elemente*, *9 ausgewählt* | elemento, *9 elementi*, *9 selezionati* | a photo or a video |
+| date taken, *Taken* | Aufnahmedatum, *Aufnahme* | data acquisizione, *Acquisizione* | the date from the item's own data (`docs/architecture.md`), with where it came from |
+| date modified, date added | Änderungsdatum, hinzugefügt am | ultima modifica, data di aggiunta | the file's last change; when Gallery first found it |
+| *Timeline* | *Zeitachse* | *Cronologia* | the home page |
+| library, library folder, *Add a folder* | Bibliothek, Ordner, *Ordner hinzufügen* | raccolta, cartella, *Aggiungi una cartella* | the folders Gallery shows, with their subfolders |
+| album, *New album*, *Add to album* | Album, *Neues Album*, *Zum Album hinzufügen* | album, *Nuovo album*, *Aggiungi all’album* | a list of items; the files stay where they are |
+| *My albums* | *Meine Alben* | *I miei album* | the albums made in Gallery |
+| *From folders*, *Folder* | *Aus Ordnern*, *Ordner* | *Dalle cartelle*, *Cartella* | the albums found by themselves: each a folder with photos or videos, named after it |
+| *Search albums* | *Alben suchen* | *Cerca album* | the search in the sidebar |
+| *Copy to…* | *Kopieren nach…* | *Copia in…* | copies the selection into a folder |
+| *Move to…* | *Verschieben nach…* | *Sposta in…* | moves the selection's files into a folder, as Explorer's *Move to* |
+| *Move to the Recycle Bin* | *In den Papierkorb verschieben* | *Sposta nel Cestino* | delete: the file can be put back from the Recycle Bin |
+| *Show in Explorer* | *Im Explorer anzeigen* | *Mostra in Esplora file* | opens the folder with the file selected (*Show in Finder* on a Mac) |
+| *Open in the default app* | *In der Standard-App öffnen* | *Apri nell’app predefinita* | opens the file in the program Windows opens it with |
+| *Indexing*, *Up to date* | *Indizierung*, *Aktuell* | *Indicizzazione*, *Aggiornata* | the library's state |
+| *Same as Windows* | *Wie Windows* | *Come Windows* | follows Windows' choice (theme, language) |
+| *From phone*, *Receive* | *Vom Handy*, *Empfangen* | *Dal telefono*, *Ricevi* | receiving photos and videos a phone sends; the page and its switch |
+| upload folder, *Received* | Ordner für Empfangenes, *Empfangen* | cartella dei file ricevuti, *Ricevuti* | where they arrive, a library folder of its own (`From phone`, `Vom Handy`, `Dal telefono` in Pictures) |
+| hotspot, Wi-Fi | Hotspot, WLAN | hotspot, Wi-Fi | the networks phone and PC share |
+| notification area | Infobereich | area di notifica | where Gallery's icon stays while its window is closed, as Windows calls it |
+| *Start with Windows* | *Mit Windows starten* | *Avvia con Windows* | Gallery starts at sign-in, in the notification area, without its window |
+| *Settings > Apps > Startup* | *Einstellungen > Apps > Autostart* | *Impostazioni > App > Avvio* | Windows' page that lists the startup apps and switches them, with its names |
+
+The themes are *Graphit*, *Onyx*, *Anthrazit*, *Mitternacht* and *Papier* in German and *Grafite*, *Onice*,
+*Antracite*, *Mezzanotte* and *Carta* in Italian; the accents *Blau*, *Violett*, *Petrol*, *Limette*, *Bernstein* and
+*Rosé*, and *Blu*, *Viola*, *Verde acqua*, *Lime*, *Ambra* and *Rosa*.
+
+- German addresses the user as *Sie*, Italian as *tu*, as Windows does in each.
+- A heading names a state (*Up to date*, *Indexing*), a button its action (*Add a folder*, *Make them again*), a
+  sentence what is so and what to do.
+- Nothing the app cannot know: *Files kept only online are left out until they are on this PC*, not a guess at why.
+- No pop-up the browser draws: menus, selects and date pickers are the app's own, in the theme's colours.
+- Lists do not reorder themselves while the user looks at them: new items take their place when they arrive, the view
+  stays where it is.

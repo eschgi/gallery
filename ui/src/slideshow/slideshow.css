@@ -1,0 +1,179 @@
+/* The slideshow fills the screen in black whatever the theme, as the viewer does; its controls float at the bottom and
+   fade away while the pointer rests. */
+
+.slideshow {
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  color: #f4f4f5;
+  outline: none;
+  animation: fade-in 0.2s ease-out;
+}
+
+.slideshow[data-idle] {
+  cursor: none;
+}
+
+/* The item on top fades in over the one below once it has loaded (FADE_MS in Slideshow.tsx). */
+.slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  user-select: none;
+}
+
+.slide[data-ready] {
+  opacity: 1;
+}
+
+.slideshow-controls {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  max-width: calc(100% - 32px);
+  padding: 8px 10px 8px 18px;
+  border-radius: 16px;
+  background: rgb(18 18 22 / 0.74);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 18px 48px -16px rgb(0 0 0 / 0.8);
+  transform: translateX(-50%);
+  backdrop-filter: blur(14px);
+  transition: opacity 0.3s;
+}
+
+.slideshow[data-idle] .slideshow-controls {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.slideshow-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.slideshow-position {
+  color: #fff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.slideshow-date {
+  overflow: hidden;
+  color: #a1a1aa;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slideshow-buttons,
+.slideshow-options {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.slideshow-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: #d4d4d8;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+
+.slideshow-icon:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+}
+
+.slideshow-play {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+}
+
+.slideshow-icon[aria-pressed="true"] {
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
+
+/* The seconds per photo: a segmented choice, the one chosen raised as in the timeline's Show. */
+.slideshow-seconds {
+  display: flex;
+  margin-right: 6px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.06);
+}
+
+.slideshow-seconds button {
+  min-width: 48px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+
+.slideshow-seconds button:hover {
+  color: #fff;
+}
+
+.slideshow-seconds button[aria-pressed="true"] {
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
+
+.slideshow :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .slideshow-info {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide,
+  .slideshow-controls {
+    transition: none;
+  }
+}
+
+/* An item that cannot be shown at all: its name, a moment, before the slideshow goes on. */
+.slide-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: #71717a;
+  font-size: 14px;
+}

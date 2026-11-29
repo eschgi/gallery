@@ -1,0 +1,334 @@
+# Architecture
+
+Gallery shows the photos and videos in the folders its user chooses: a timeline grouped by day, albums, and a viewer
+with each item's details. It reads the files where they are and changes none of them; only an operation the user asks
+for (copy or move to a folder, move to the Recycle Bin) touches the disk, and receiving from a phone, which puts the
+files the phone sends into the upload folder as new ones. It runs on Windows first; macOS and Linux follow from the same
+code.
+
+This page records the decisions and how the code carries them out. The screens are in [`ui.md`](ui.md), installing in
+[`installation.md`](installation.md).
+
+## The stack
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| App | [Tauri 2](https://v2.tauri.app) | A program of some 10 to 20 MB on the WebView Windows 10 and 11 normally have (WebView2); one code base for Windows, macOS and Linux. |
+| Core | Rust | Scanning, metadata, the database and thumbnails, fast and in parallel, with no runtime to install. A crate of its own, tested without a WebView. |
+| UI | React 19, TypeScript, Vite | The shortest way to a modern, themeable timeline that scrolls smoothly through 100,000 items. |
+| Database | SQLite through `rusqlite` (bundled) | One file, no server, fast queries by day; WAL mode, so the UI reads while the indexer writes. |
+| Metadata | `nom-exif`, and a reader of MP4 and MOV boxes of the core's own | EXIF from JPEG, HEIC/HEIF, TIFF and TIFF-based RAW files, and the size and length of WebM and MKV videos, through `nom-exif`; MP4 and MOV through `core/src/bmff.rs`, which tells Apple's creation date with its zone from the `mvhd` time, reads the rotation and the newer header versions, and reads only the header boxes. |
+| Thumbnails | `image`, with `jpeg-decoder`'s reduced-scale decoding; the Windows Shell for the rest | Common formats decoded in Rust; HEIC, RAW and videos by the codecs Windows has, so none are shipped. |
+| Watching | `notify` | New, changed and deleted files show up by themselves. |
+| Deleting | `trash` | Delete means the Recycle Bin, never gone. |
+| Receiving | `hyper` on `tokio`; tus of Gallery's own, after [tus-rs](https://github.com/sagikazarmark/tus-rs); Uppy on the phone | A phone sends from its browser, nothing to install, in pieces it resumes after a lost connection; the server is Gallery's own code, so that every rule is ours. |
+| Languages | Typed dictionaries and the WebView's `Intl` | English, German and Italian without a library: TypeScript holds the three to the same keys, and `Intl` writes dates, numbers and plurals as each language and region does. |
+| Install | A ZIP with `Gallery.exe` and `install.ps1` | No admin rights and no installer framework; an update is the new ZIP's `install.ps1`. |
+
+### What else was weighed
+
+- **Electron**: the same web UI, but 150 to 250 MB and a Chromium of its own per app. Tauri gets the same result from
+  the system's WebView.
+- **.NET (WinUI 3, WPF or Avalonia)**: WinUI and WPF are Windows-only, Avalonia has no video player of its own (LibVLC
+  draws in a native window over the UI), and a virtualized, justified timeline is far more work than in a browser
+  engine.
+- **A local server and the browser** (Immich's way, on one PC): no window of its own, a port and a browser tab to view
+  pictures.
+- **Flutter**: workable, but video on Windows needs plugins.
+
+## Repository layout
+
+```
+Cargo.toml        the workspace
+core/             gallery-core: library folders, scanning, metadata and the date taken, the database, thumbnails; no UI
+app/              the Tauri app: its window, the commands and events the UI uses, the protocols serving thumbnails and files
+ui/               the React UI: timeline, viewer, albums, settings, the page From phone; and the phone's page (ui/phone)
+packaging/        install.ps1, uninstall.ps1 and package.ps1, which puts the release ZIP together
+docs/
+```
+
+`core/` builds and tests without a WebView: `cargo test -p gallery-core` runs anywhere, in a cloud session and on a Linux
+CI runner too. `app/` needs WebView2 on Windows and WebKitGTK on Linux (the session-start hook installs it in cloud
+sessions).
+
+## The library
+
+- **Library folders** are the folders the user chose, with all their subfolders at any depth.
+- **Scanning** walks each library folder and every folder below it, at start and on request, takes the files with a
+  photo or video extension and compares each one's path, size and modified time with the database: a new file is read,
+  a changed one read again, a missing one removed (with its album entries). A file that turns up elsewhere with the
+  same size and modified time keeps its row, so that a renamed or moved file or folder stays in its albums. Windows'
+  own folders (`$RECYCLE.BIN`, `System Volume Information`), a NAS's (`@eaDir`, `#recycle`, `#snapshot`), folders and
+  files whose name starts with a dot and empty files are skipped, and links and junctions are not followed, so that no
+  folder is read twice and no loop is walked.
+- **A library folder that is not there** (a disconnected drive) keeps its items as they were and is looked for again
+  every minute.
+- **Watching** (`notify`, `ReadDirectoryChangesW` on Windows) runs the same comparison on what changed, after a short
+  pause so that a folder being copied is read once.
+- **OneDrive**: a file kept only online (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) is listed by its name and dates but not
+  read, as reading it would download it. It is read once it is on the PC.
+- **Reading** takes the metadata first, a few kilobytes of the file, the newest files first; the thumbnail is made
+  later, in a queue.
+- **Moving** (*Move to…*, `Library::move_items`) puts items' files into a folder the user chose, under their names or
+  numbered where one is taken (`IMG_1 (2).jpg`), never replacing a file: on the same drive a rename, which keeps
+  everything about the file; across drives a copy with its modified time, flushed to the disk before the original goes
+  (when the original cannot go, the copy goes instead). Into a library folder, an item keeps its row at once, so its
+  albums, its date added and its thumbnails stay with it, and the folder it is in now becomes its album; moved
+  anywhere else, or into a folder the scan skips, it leaves the library. An item already in that folder stays. A move
+  never falls into the indexer's work: the indexer holds a lock while it scans, reads a batch or makes a batch of
+  thumbnails, and a move waits for it, as each would otherwise find a file gone from where it listed it. A thumbnail
+  asked for that cannot be made because its file has just moved is not kept as a failure.
+
+### The date taken
+
+The first rule that gives a date wins, and its source is stored with it and shown in the details:
+
+1. EXIF `DateTimeOriginal`, with `OffsetTimeOriginal` and `SubSecTimeOriginal` where present.
+2. EXIF `DateTimeDigitized`.
+3. An MP4 or MOV video's QuickTime `com.apple.quicktime.creationdate`, which carries its zone; else the `mvhd`
+   creation time, which is UTC by the standard (some cameras write local time there). WebM and MKV carry only the
+   file's creation, which is not when the video was taken: they go on to the next rules.
+4. A date in the file name: `IMG_20240521_143012`, `PXL_20240521_143012345`, `VID_20240521_143012`,
+   `Screenshot_2024-05-21-14-30-12`, `IMG-20240521-WA0001` (WhatsApp: the day, with the modified time's time of day where
+   that falls on the same day, else midnight), `2024-05-21 14.30.12`.
+5. The file's modified time.
+
+The rules live in `core/src/taken.rs` alone, tested with files written byte by byte and in several time zones.
+
+Each item keeps `taken_local` (the wall-clock time where it was taken), `taken_offset_minutes` where known, `taken_utc`,
+`taken_source` and `taken_day`. **A day is the calendar day of the wall clock where the item was taken**, as the camera
+showed it: an evening photo taken in New York stays on its day when the library is viewed in Zurich.
+
+### Albums
+
+- **Albums of one's own** (`album`) list the items the user put there; the files stay where they are.
+- **Albums from folders** are found by the scan: every folder of a library folder at any depth, the library folder
+  itself included, that holds at least one photo or video directly in it is an album, named after the folder (`2026-11
+  Alps weekend`) and shown under its parent folder (`D:\Photos\2026`); a folder that holds only other folders is none.
+  Such an album follows its folder: files added there or removed join or leave it, and a renamed or moved folder is an
+  album under its new name. Items get into it only by being copied or moved into the folder (*Copy to…*, *Move to…*), so
+  *Add to album* offers the albums of one's own alone. Settings switches them off as a whole, and each one can be
+  hidden.
+- **Search** finds albums by their name, their folder's path and their months and years as the language shown writes
+  them: a substring, whatever its case and accents (*uber* finds *Über*), those matched by name first. The UI searches
+  the list `albums` gives, at once over some thousand albums; SQLite's FTS5 is there should the file names of items
+  become searchable too.
+
+### The database
+
+`library.sqlite`, in WAL mode (`core/src/db/library/`):
+
+| Table | Holds |
+| --- | --- |
+| `library_folder` | `id`, `path`, `added_at`, `watching`, `missing` (a disconnected drive) |
+| `folder` | `id`, `library_folder_id`, `parent_id`, `relative_path`, `name`, `hidden_as_album`: every folder the scan found in a library folder, the library folder itself included |
+| `item` | `id`, `library_folder_id`, `folder_id`, `relative_path`, `file_name`, `name_key` (the name as it sorts), `kind`, `format`, `mime_type`, `size_bytes`, `modified_at`, `added_at`, `offline` (OneDrive's online-only), `stamp` (changes with the file), `read_state`, `pending_read`, `read_error`, `width`, `height`, `aspect_milli`, `orientation`, `duration_ms`, `taken_local`, `taken_local_ms`, `taken_offset_minutes`, `taken_utc`, `taken_day`, `taken_source`, `camera_make`, `camera_model`, `lens`, `f_number`, `exposure_time`, `iso`, `focal_length_mm`, `latitude`, `longitude`, `altitude_m`, `thumbnail_state` |
+| `album`, `album_item` | an album's `id`, `name`, `cover_item_id`, `created_at`, `changed_at`; its items with `added_at` |
+| `setting` | `key`, `value` (JSON) |
+
+`taken_local_ms` is the wall clock where the item was taken, in milliseconds as if it were UTC: one index orders the
+timeline and groups it into days without a zone. Indices serve it, each other sort (`modified_at`, `added_at`,
+`name_key`, `size_bytes`), an album from a folder (`folder_id`), the indexer's two queues (what waits to be read, what
+waits for its thumbnail) and the scan (`library_folder_id` and `relative_path`, unique). The schema is SQL files applied
+in order at start and counted by `PRAGMA user_version`. At 100,000 items the timeline takes some 70 ms in a debug
+build, and every sort under 90 ms (`core/tests/performance.rs`).
+
+## Thumbnails
+
+- **Kept in a database of their own**, `thumbnails.sqlite` (item, size, stamp, bytes): one file rather than hundreds of
+  thousands of small ones, which NTFS and Windows Defender's scanning make slow, and deleting it makes them again.
+- **Two sizes.** *Grid*: the short edge 360 px (a panorama's long edge at most 1440), JPEG at quality 80, PNG where the
+  image is transparent, sharp at twice the timeline's size. *Preview*: the long edge 2560 px, made only when the viewer
+  asks for it, for the formats the WebView cannot show itself (HEIC/HEIF, TIFF, RAW); JPEG, PNG, GIF, WebP, AVIF and BMP
+  originals are shown as they are.
+- **Decoding.** The `image` crate for JPEG, PNG, GIF, WebP, BMP and TIFF, with the EXIF orientation applied; a large
+  JPEG is decoded at a reduced scale through `jpeg-decoder`. On Windows the Shell's `IShellItemImageFactory` for
+  everything else: HEIC and HEIF (with Windows' HEIF and HEVC extensions), RAW (with the Raw Image Extension) and a frame
+  of each video (Media Foundation), behind `platform::system_thumbnail`. macOS (QuickLook) and Linux (ffmpeg or the
+  desktop's thumbnailers) take their place there later; until then those formats show a placeholder.
+- **Order.** What the UI asks for first: the app answers the newest request first, and the indexer's own work waits
+  while the UI asks. Then the newest items first, with one fewer thread than the processor has cores, paused on
+  battery if the user chose so. A file kept online only gets none, as reading it would download it.
+- **Failures.** A file that no decoder reads is remembered as such until the thumbnails are deleted; the UI shows a
+  placeholder naming its type, and the file still opens in the default app. A decoder that panics fails that one file
+  (which is why the release profile keeps panics unwinding).
+
+## The UI and the core
+
+- **Commands** the UI calls (JSON in and out; `ui/src/api/backend.ts` lists them, `app/src/commands.rs` answers them,
+  each on a thread of the blocking pool): `timeline` (every item of the timeline or of an album, sorted, filtered and
+  grouped by day, each as a compact tuple of id, aspect ratio, kind, length, minute and stamp, so that 100,000 items
+  are a few megabytes and the layout and the scrubber are right from the start), `item_details`, `albums` (one's own
+  and those from folders), `create_album`, `add_to_album`, `remove_from_album`, `rename_album`, `delete_album`,
+  `hide_folder_album`, `copy_to`, `move_to_recycle_bin`, `reveal_in_explorer`, `open_in_default_app`,
+  `library_folders`, `pick_folder`, `add_library_folders`, `remove_library_folder`, `rescan_library_folder`,
+  `count_folder`, `index_status`, `pause_indexing`, `settings`, `set_settings`, `thumbnail_cache`, `clear_thumbnails`,
+  `open_data_folder`, `open_licenses` and `system_info`. Album search runs in the UI over `albums`.
+- **Events** the core sends and the app passes on: `index-status`, the indexing's progress, a few times a second at
+  most; `library-changed`, which says whether items, albums or library folders changed, so that the UI fetches them
+  again and keeps its place.
+- **Protocols.** `thumb` (`http://thumb.localhost/<id>?size=grid|preview&v=<stamp>` on Windows) serves thumbnails out of
+  `thumbnails.sqlite`, made then and there when one is missing, cached by the WebView for good as the stamp changes
+  with the file. A few threads of the app's own answer it, the newest request first: what the timeline asked for last
+  is what is on screen. Originals come through Tauri's asset protocol, scoped to the library folders alone, with range
+  requests so that videos seek.
+- **Dialogs.** The folder pickers are `rfd`'s, over the window, in Windows' own language.
+- **Capabilities.** The WebView gets these commands, the events and three calls on its window (`show`, `setTheme`,
+  `setFullscreen`), and nothing else: no file system, dialog or shell of its own (`app/capabilities/main.json`).
+- **The window** has Windows' own title bar and buttons, dark or light with the theme, or following Windows while the
+  theme does (a forced light or dark would set the WebView's `prefers-color-scheme` too). It starts hidden and is shown
+  once the UI has put its first screen in the page, so that no white page flashes: from the effect that follows the
+  first render, not from an animation frame, which a hidden window never draws. Should the UI never get there, the
+  window shows itself after five seconds. Full screen is the window's (`setFullscreen`): F11, the viewer's button and a
+  slideshow fill the screen with it, never the DOM's `requestFullscreen`, which would fill only the WebView.
+- **Navigation.** The window shows Gallery's own pages alone; a location's OpenStreetMap page opens in the system's
+  browser, and any other navigation or new window is refused (`app/src/navigation.rs`).
+
+### The timeline
+
+- The core returns the months with each day's count. The UI lays out every day's justified rows from the items' aspect
+  ratios (rows of one height, as Google Photos and Immich have them) without loading every item, so the scroll height and
+  the scrubber are right from the start.
+- Only the rows near the viewport are in the page (virtualized); their items are fetched a month at a time and cached.
+- **Selecting.** A day's circle selects or deselects the whole day, a half-selected day shows a dash; an item's circle
+  (on hover, and on every item while something is selected) selects it; Shift-click selects a range, Ctrl+A everything,
+  Esc clears. While something is selected, the top bar carries the selection's actions.
+- **Sorting.** Date taken (the default), date modified, date added, name and file size, newest or oldest first. The
+  dates group into days; name and size show one grid.
+
+### Videos
+
+The WebView's `<video>` plays H.264 and AAC in MP4 and MOV and VP9 and AV1 in WebM; HEVC where Windows and the graphics
+card decode it. A video the WebView cannot play opens in the default app with one click.
+
+### Where the data lives
+
+`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite`, `logs\` and `webview\`, WebView2's own cache
+and storage, which the app points there so that nothing of Gallery's lies elsewhere. With an empty file named
+`portable` beside `Gallery.exe`, everything is kept in `data\` beside it instead, for a USB stick. A development build
+keeps its data in `%LOCALAPPDATA%\Gallery Development\`, and `GALLERY_DATA_DIR` names any other folder
+(`app/src/data_dir.rs`).
+
+### Privacy
+
+Gallery makes no network requests: no telemetry, no update check unless one is added and switched on, no map tiles (a
+location opens in the browser when asked). While *Receive* is on, it answers on the local network: the phone's page and
+the files a phone sends, nothing else (*Receiving from a phone*).
+
+### Ports
+
+Gallery's own, never a tool's default: 27320 the UI's development server (`npm run dev:mock`), 27321 its preview,
+27322 the phone's page's development server (`npm run dev:phone`), 27330 receiving from a phone, and 27331 receiving in
+a development build, so that it runs beside an installed Gallery.
+
+## Receiving from a phone
+
+A phone sends photos and videos to the PC from its browser, over a network both are on: the phone's hotspot, which the
+PC joins, or a Wi-Fi both are on. Nothing is installed on the phone and nothing goes over the internet.
+
+- **Connecting.** While *Receive* is on, the core's server (`core/src/receive/`) listens on port 27330 of every
+  address of the PC. The page *From phone* shows a QR code of `http://<address>:27330` for the address of the network
+  most likely shared with a phone (Wi-Fi with a router first; Ethernet next), so nobody types an address; another
+  network is a click away, and the address stands beside the code for a phone without a camera. The addresses come
+  from the adapters that are up, private ones only, without virtual machines', containers' and VPNs'
+  (`platform::local_addresses`); the network's name and whether Windows treats it as public come from the Network List
+  Manager. The WLAN API would tell the Wi-Fi's name too, but asks for the location since Windows 11 24H2.
+- **The phone's page** (`ui/src/phone/`, built into `ui/dist/phone` and served from Gallery.exe's own files) sends with
+  [Uppy](https://uppy.io) and its tus plugin, set up as [Share](https://github.com/eschgi/share) sets it up: pieces of
+  20 MiB, three files at a time, a failed piece tried again after 0, 1, 3, 5, 10, 20, 30 and 60 seconds, an answer that
+  trying again cannot change ending the file instead, the upload's address forgotten once it is done. Golden Retriever
+  keeps the queue when the page closes: files of up to 20 MiB come back by themselves, larger ones must be chosen again
+  and go on where they stopped. The picker has no `accept`, so an iPhone hands over its HEIC files rather than JPEG
+  copies; what is no photo or video is refused by the server.
+- **The protocol** is tus 1.0.0 with *creation*, *termination* and *expiration* (`receive/tus.rs`), Gallery's own code
+  modelled on [tus-rs](https://github.com/sagikazarmark/tus-rs). An upload is a record (JSON) and a data file whose size
+  is its offset: a PATCH streams its body into the file and flushes it before it answers; one that breaks off, stays
+  silent for 60 seconds or ends before its `Content-Length` keeps nothing of itself (the file is cut back), so the file
+  always holds what arrived in order. One request at a time works on an upload, and one asking for an upload makes the
+  one holding it let go at once, as in tusd: a phone that woke up resumes without waiting for the old request to time
+  out. An upload idle for 7 days is gone (410) and dropped.
+- **The guard** in front of the protocol (`receive/server.rs`), as Share's in front of tusd: requests from a private
+  network or the PC itself only; a `Host` that names this PC (the address the request came in on, its name, or
+  localhost), which keeps out a web page whose name only leads here; an `Origin`, when there is one, that is the page's
+  own; `X-HTTP-Method-Override` ignored. Each phone's browser gets a session (a random token in a cookie, kept in
+  `sessions.json`), its uploads are its own and another's look like none, at most 200 unfinished at once; a phone sends
+  at most 4 pieces at once and all phones 16, others wait and hear *503, try again in 5 s*. A new upload must be a
+  photo or video by its name, fit the drive's file system (FAT32 takes no file of 4 GiB) and leave 256 MiB free besides
+  what is on its way.
+- **The password** is off until it is set (Settings, *Ask for a password*). With one, a session sends once its phone
+  gave it (`/api/session`); Gallery keeps a salted PBKDF2-HMAC-SHA256 hash (600,000 rounds, `receive/password.rs`), and a
+  new password asks every phone again. Five wrong ones from an address make it wait 30 seconds. Over plain HTTP, the
+  password keeps other phones out, not someone recording the Wi-Fi's traffic.
+- **Plain HTTP.** No certificate can be had for an address on a home network, and a self-signed one makes the phone
+  warn. The page therefore has what browsers give an insecure page: no service worker (the larger files to choose
+  again), no wake lock (the page asks to stay open), and `crypto.getRandomValues` but not `randomUUID`.
+- **Finishing** (`receive/finish.rs`), before the last PATCH is answered: the phone's name made safe for NTFS, exFAT and
+  ext4, numbered when taken (`IMG_1 (2).jpg`, compared without case), the bytes renamed into the upload folder without
+  ever replacing a file, and the date modified the phone said. A file the folder holds already, byte for byte, is not
+  kept twice. A finish that fails answers 500, and the phone's next HEAD finishes it again rather than starting over.
+  The file is indexed at once, and a finished upload answers as complete for a week (`received.json`), so that a phone
+  whose last answer got lost hears it is done.
+- **Where things are.** The upload folder is `Pictures\From phone` (in the UI's language) until the user chooses
+  another, made when receiving first starts, and a library folder of its own unless one holds it already. The rest is
+  in `receiving\` in the data folder: `sessions.json`, `received.json` and `uploads\`, the uploads' records and, when it
+  is the upload folder's drive, their bytes; on another drive the bytes wait in a hidden `.gallery-receiving` in the
+  upload folder, so that finishing stays a rename (and OneDrive does not sync a half-sent file kept beside the records).
+- **The page *From phone*** hears `receive-status`: soon after a change, every second while a phone sends (*sending 9 of
+  14 · 182 of 310 MB · about 1 minute left*, from the batch the phone chose and the speed of the last ten seconds),
+  and when the PC's addresses change.
+- **The notification area.** Gallery keeps an icon there (*Open Gallery*, *Receive from phone*, *Quit Gallery*); with
+  *Stay in the notification area* on, closing the window hides it and Gallery goes on receiving and watching. The first
+  time, the window says so before it hides. Starting Gallery again (the Start menu) brings the window back, through
+  the single instance, and `Gallery.exe --quit`, which `install.ps1` and `uninstall.ps1` run, ends it. Where the system
+  has no notification area, closing quits.
+- **Starting with Windows** (*Start with Windows*, off until it is turned on, `app/src/autostart.rs`): the current
+  user's startup entry, `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Gallery`, runs `"…\Gallery.exe"
+  --background` at sign-in; it needs no administrator, and Windows' *Settings → Apps → Startup* lists it. That page can
+  switch it off, which Windows notes beside the entry (`…\Explorer\StartupApproved\Run`, an odd first byte): Settings
+  shows the switch as Windows has it, and turning it on in Gallery takes Windows' note away. Started that way, Gallery
+  makes no window, and with it no WebView, until it is opened (the icon, or starting Gallery again); the indexer waits
+  90 seconds for the sign-in to settle, then works at Windows' background priority (`Library::set_quiet_indexing`,
+  `THREAD_MODE_BACKGROUND_BEGIN`), at the normal one again once the window opens. Receiving starts at sign-in only with
+  *Receive from the phone at start* on. A portable Gallery, a development build and one whose data folder
+  `GALLERY_DATA_DIR` names do not offer it, and `uninstall.ps1` removes the entry.
+
+## Languages
+
+Gallery speaks English, German and Italian.
+
+- **The choice.** *Same as Windows*, the default, takes Windows' display language when it is German or Italian and
+  English otherwise; Settings (*Language*) and the first start can choose one of the three instead. A change applies at
+  once, without a restart, and is kept in the database's settings.
+- **The words** live in one dictionary per language in `ui/src/i18n/`: `en.ts` is the source, and `de.ts` and `it.ts` are
+  typed by it, so a key missing or left over in either fails `npm run typecheck`. A string that holds a number is a
+  function that picks its plural through `Intl.PluralRules`; no sentence is put together from translated pieces in a
+  component. German addresses the user as *Sie* and Italian as *tu*, as Windows does in each; Windows' own parts keep
+  Windows' names (*Explorer*, *Papierkorb*, *Esplora file*, *Cestino*), and so do its known folders (*Pictures* shows as
+  *Bilder* and *Immagini*, from the Shell's display name).
+- **Dates and numbers** go through `Intl` (`DateTimeFormat` with `formatRange`, `NumberFormat`, `PluralRules`,
+  `DisplayNames`) in a locale made of the language and Windows' region: German in Switzerland is `de-CH` and writes
+  *18’207*, in Germany `de-DE` and *18.207*. The core hands the UI ISO dates and plain numbers, never formatted text.
+- **The core speaks no language.** Errors and states reach the UI as codes (`ReadError::Unsupported`,
+  `IndexState::Paused`), which the UI puts into words.
+- **What stays as it is**: file and folder names, and with them the names of albums from folders; the names users give
+  their albums; camera makes and models; the name *Gallery*.
+- **Sorting by name** comes close to Explorer's: a key stored and indexed with each item (`core/src/names.rs`) ignores
+  case, folds the accents of Latin letters and takes numbers by their value, so that `IMG_9.jpg` comes before
+  `IMG_10.jpg` and *Über* among the *U*s.
+- **Checks.** A test runs every dictionary function with 0, 1, 2 and 1,000 to catch a wrong plural, and the key screens
+  are captured in all three languages for review, where German's longer words find a button too narrow.
+
+## Builds and releases
+
+- **CI** on GitHub Actions (`.github/workflows/build.yml`, for pull requests, `main` and by hand): Ubuntu runs every
+  check (the UI's lint, types, tests and build, `cargo fmt`, `cargo clippy` and `cargo test` of the workspace, the Git
+  hook's tests); `windows-latest` tests the Rust code, builds the program and its ZIP (`tauri build --no-bundle`, then
+  `packaging/package.ps1`), installs it with Windows PowerShell 5.1, starts it, uninstalls it with PowerShell 7 and
+  keeps the ZIP as the run's artifact.
+- **Licenses.** `LICENSES.txt` lists what the program ships: the Rust crates through `cargo-about`, the UI's npm
+  packages from `package-lock.json`, and Inter (`packaging/licenses/`). A component under a license not accepted there
+  fails the ZIP.
+- **One version** for the app, in the workspace's `Cargo.toml`, `app/tauri.conf.json` and `ui/package.json`. A release is
+  a tag `v<version>` with its ZIP attached.
+- **Unsigned** at first: `install.ps1` unblocks the files it copies, so that SmartScreen does not stop a program it
+  installed itself.

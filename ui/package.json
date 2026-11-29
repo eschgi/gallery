@@ -1,0 +1,42 @@
+{
+  "name": "gallery-ui",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Gallery's UI: the timeline, the viewer, albums and settings, in the app's WebView; and the page a phone sends from.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:mock": "vite --mode mock",
+    "build": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && vite build && vite build -c vite.phone.config.ts",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "dev:phone": "vite -c vite.phone.config.ts"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@uppy/core": "^6.3.2",
+    "@uppy/golden-retriever": "^6.0.1",
+    "@uppy/tus": "^6.0.1",
+    "lean-qr": "^2.7.4",
+    "lucide-react": "^1.83.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "oxlint": "^1.95.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
