@@ -33,6 +33,7 @@ pub(crate) struct AppState {
 const INDEX_STATUS_EVENT: &str = "index-status";
 const LIBRARY_CHANGED_EVENT: &str = "library-changed";
 const RECEIVE_STATUS_EVENT: &str = "receive-status";
+const VIDEO_PROGRESS_EVENT: &str = "video-progress";
 /// The window was closed the first time while Gallery stays in the notification area: the UI says so, once.
 const CLOSE_REQUESTED_EVENT: &str = "close-requested";
 
@@ -110,6 +111,13 @@ pub fn run() {
             commands::move_to_recycle_bin,
             commands::reveal_in_explorer,
             commands::open_in_default_app,
+            commands::video_info,
+            commands::prepare_video,
+            commands::cancel_video_preparation,
+            commands::video_cache,
+            commands::clear_video_cache,
+            commands::save_video_frame,
+            commands::open_codec_page,
             commands::thumbnail_cache,
             commands::clear_thumbnails,
             commands::open_data_folder,
@@ -198,6 +206,8 @@ fn setup(app: &mut tauri::App, data_dir: PathBuf, background: bool) -> Result<()
         }
         Err(error) => log::warn!("the library folders could not be read: {error}"),
     }
+    // The copies of videos converted for the WebView, which it plays as it plays the originals.
+    allow_originals(app.handle(), &library.converted_videos_dir());
 
     app.manage(thumbnail_protocol::ThumbnailServer::start(library.clone()));
     app.manage(AppState {
@@ -324,6 +334,7 @@ fn forward(app: &AppHandle, event: LibraryEvent) {
             }
             app.emit(RECEIVE_STATUS_EVENT, status)
         }
+        LibraryEvent::Video(preparation) => app.emit(VIDEO_PROGRESS_EVENT, preparation),
     };
     if let Err(error) = sent {
         log::warn!("an event could not be sent to the window: {error}");
@@ -331,7 +342,7 @@ fn forward(app: &AppHandle, event: LibraryEvent) {
 }
 
 /// Lets the asset protocol serve the originals in a library folder and all its subfolders, the WebView's way to show a
-/// photo and play a video. Nothing outside the library folders is served. The folder is allowed as given and, should
+/// photo and play a video; and the converted copies of videos in the data folder. Nothing else is served. The folder is allowed as given and, should
 /// it reach elsewhere through a link, as it resolves, since the protocol resolves what it is asked for.
 pub(crate) fn allow_originals(app: &AppHandle, folder: &Path) {
     let scope = app.asset_protocol_scope();

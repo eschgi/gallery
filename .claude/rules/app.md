@@ -27,7 +27,12 @@ paths:
   `core:window:allow-set-fullscreen` (`capabilities/main.json`), no plugin's permissions: the opener's functions are
   called from Rust, and the plugin is not registered.
 - The asset protocol serves originals only below library folders (`allow_originals`), allowed at start and as a folder
-  is added.
+  is added, and the converted videos in the data folder (`Library::converted_videos_dir`), allowed at start.
+- Videos: `video_info`, `prepare_video` (its progress as the event `video-progress`), `cancel_video_preparation`,
+  `video_cache`, `clear_video_cache`; `save_video_frame` takes the JPEG as the request's raw body
+  (`tauri::ipc::Request`) and the item and the moment in its headers (`item-id`, `position-ms`), so that a frame of 4K
+  is not sent as JSON; `open_codec_page` opens the Microsoft Store at an extension's page, or Settings at Windows'
+  optional features, by fixed addresses, never one from the UI.
 - Windows' own calls live in `src/platform/windows.rs` behind `#[cfg(windows)]`, with the other platforms' stand-ins in
   `src/platform/mod.rs`. Lint them for Windows before pushing:
   `cargo clippy -p gallery --target x86_64-pc-windows-gnu --all-targets -- -D warnings` (MinGW); CI builds with MSVC.

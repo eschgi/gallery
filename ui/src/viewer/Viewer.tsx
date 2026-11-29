@@ -1,6 +1,6 @@
 // The viewer, always on black: the item as large as the window allows, the way back, its place in its day, the arrows,
-// the day's items in a strip (a video's controls in its place) and the details beside it. In full screen the bars float
-// over the item and fade away while the pointer rests; a slideshow starts from the item shown.
+// the day's items in a strip (a video's controls in its place, VideoPlayer.tsx) and the details beside it. In full
+// screen the bars float over the item and fade away while the pointer rests; a slideshow starts from the item shown.
 
 import {
   ArrowLeft,
@@ -14,22 +14,9 @@ import {
   Minimize,
   MonitorPlay,
   PanelRight,
-  Pause,
-  Play,
   Trash,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ItemDetails, TimelineEntry } from "../api/types";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useToast } from "../state/app";
@@ -37,11 +24,15 @@ import { useFullscreen, useIdle } from "../state/fullscreen";
 import { AlbumPicker } from "../timeline/AlbumPicker";
 import { entryAt, entryOf, kindOf, type TimelineModel } from "../timeline/model";
 import { Details } from "./Details";
+import { captureFrame } from "./frame";
+import { useVideoPlayer } from "./useVideoPlayer";
+import { VideoControls, VideoSurface } from "./VideoPlayer";
 import "./viewer.css";
 
 const STRIP_WINDOW = 60;
-const NO_VIDEO = { playing: false, time: 0, duration: 0, muted: false } as const;
 const MAX_ZOOM = 8;
+/** The volume a step of the arrow keys changes. */
+const VOLUME_STEP = 0.1;
 const DETAILS_KEY = "gallery.viewer.details";
 
 function readDetailsOpen(): boolean {
@@ -81,104 +72,6 @@ function useElementSize(ref: RefObject<HTMLElement | null>) {
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA");
-}
-
-interface VideoState {
-  playing: boolean;
-  time: number;
-  duration: number;
-  muted: boolean;
-}
-
-function VideoControls({
-  state,
-  fullScreen,
-  onTogglePlay,
-  onSeek,
-  onToggleMute,
-  onFullScreen,
-}: {
-  state: VideoState;
-  fullScreen: boolean;
-  onTogglePlay(): void;
-  /** To a place from 0 to 1. */
-  onSeek(fraction: number): void;
-  onToggleMute(): void;
-  onFullScreen(): void;
-}) {
-  const { t, f } = useI18n();
-  const track = useRef<HTMLDivElement>(null);
-  const seeking = useRef(false);
-  const fraction = state.duration > 0 ? Math.min(1, state.time / state.duration) : 0;
-  const seek = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const area = track.current;
-    if (area) {
-      const rect = area.getBoundingClientRect();
-      onSeek(Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)));
-    }
-  };
-  return (
-    <div className="video-controls">
-      <button
-        type="button"
-        className="viewer-icon"
-        aria-label={state.playing ? t.pause : t.play}
-        title={state.playing ? t.pause : t.play}
-        onClick={onTogglePlay}
-      >
-        {state.playing ? <Pause size={20} strokeWidth={2} fill="currentColor" /> : <Play size={20} strokeWidth={2} fill="currentColor" />}
-      </button>
-      <span className="video-time">
-        {f.duration(state.time * 1000)} / {f.duration(state.duration * 1000)}
-      </span>
-      <div
-        className="video-track"
-        ref={track}
-        role="slider"
-        tabIndex={0}
-        aria-label={t.position}
-        aria-valuemin={0}
-        aria-valuemax={Math.round(state.duration)}
-        aria-valuenow={Math.round(state.time)}
-        aria-valuetext={f.duration(state.time * 1000)}
-        onPointerDown={(event) => {
-          seeking.current = true;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          seek(event);
-        }}
-        onPointerMove={(event) => {
-          if (seeking.current) {
-            seek(event);
-          }
-        }}
-        onPointerUp={(event) => {
-          seeking.current = false;
-          event.currentTarget.releasePointerCapture(event.pointerId);
-        }}
-      >
-        <span className="video-fill" style={{ width: `${fraction * 100}%` }} />
-        <span className="video-knob" style={{ left: `${fraction * 100}%` }} />
-      </div>
-      <button
-        type="button"
-        className="viewer-icon"
-        aria-label={state.muted ? t.unmute : t.mute}
-        title={state.muted ? t.unmute : t.mute}
-        onClick={onToggleMute}
-      >
-        {state.muted ? <VolumeX size={20} strokeWidth={2} /> : <Volume2 size={20} strokeWidth={2} />}
-      </button>
-      <button
-        type="button"
-        className="viewer-icon"
-        aria-label={fullScreen ? t.exitFullScreen : t.fullScreen}
-        title={fullScreen ? t.exitFullScreen : t.fullScreen}
-        onClick={onFullScreen}
-      >
-        {fullScreen ? <Minimize size={20} strokeWidth={2} /> : <Maximize size={20} strokeWidth={2} />}
-      </button>
-    </div>
-  );
 }
 
 function Filmstrip({
@@ -291,18 +184,18 @@ export function Viewer({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const { fullscreen, setFullscreen } = useFullscreen();
-  const idle = useIdle(fullscreen);
-  const video = useRef<HTMLVideoElement>(null);
-  const [videoState, setVideoState] = useState<VideoState>(NO_VIDEO);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const idle = useIdle(fullscreen && !keysOpen);
+  const player = useVideoPlayer(itemId, details, kind === "video");
+  const playing = kind === "video" && player.source !== null;
 
-  // Another item starts unzoomed, and a video at its start.
+  // Another item starts unzoomed; a video starts at its beginning (useVideoPlayer).
   const [shownId, setShownId] = useState(itemId);
   if (shownId !== itemId) {
     setShownId(itemId);
     setOriginalLoaded(false);
     setZoom(1);
     setPan({ x: 0, y: 0 });
-    setVideoState(NO_VIDEO);
   }
   const fit = useRef<HTMLDivElement>(null);
   const size = useElementSize(fit);
@@ -374,25 +267,62 @@ export function Viewer({
     }
   };
 
-  const togglePlay = () => {
-    const element = video.current;
-    if (element) {
-      if (element.paused) {
-        void element.play().catch(() => undefined);
-      } else {
-        element.pause();
-      }
-    }
-  };
-
   const toggleFullScreen = () => setFullscreen(!fullscreen);
 
-  // The viewer's keys: ← → Home End, Esc, I, Delete, Space and the zoom.
+  const failAction = (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" });
+
+  /** The frame on the screen, saved as a photo beside the video. */
+  const saveFrame = () => {
+    const element = player.ref.current;
+    const source = player.source;
+    if (!element || !source) {
+      return;
+    }
+    const seconds = element.currentTime;
+    captureFrame(source, seconds)
+      .then((jpeg) => backend.saveVideoFrame(itemId, seconds * 1000, jpeg))
+      .then((saved) => toast.show({ message: t.frameSaved(saved.fileName) }), failAction);
+  };
+
+  // A video's keys (VideoPlayer.tsx, KeysList): Space and K, J and L, Shift with ← →, , and ., ↑ ↓, M, < >, R and ?.
+  const onVideoKey = (event: KeyboardEvent): boolean => {
+    const key = event.key;
+    if (key === " " || key === "k" || key === "K") {
+      player.togglePlay();
+    } else if (key === "j" || key === "J") {
+      player.seekBy(-10);
+    } else if (key === "l" || key === "L") {
+      player.seekBy(10);
+    } else if (event.shiftKey && (key === "ArrowLeft" || key === "ArrowRight")) {
+      player.seekBy(key === "ArrowLeft" ? -5 : 5);
+    } else if (key === "," || key === ".") {
+      player.stepFrame(key === "," ? -1 : 1);
+    } else if (key === "ArrowUp" || key === "ArrowDown") {
+      player.setVolume((player.muted ? 0 : player.volume) + (key === "ArrowUp" ? VOLUME_STEP : -VOLUME_STEP), true);
+    } else if (key === "m" || key === "M") {
+      player.toggleMute();
+    } else if (key === "<" || key === ">") {
+      player.changeRate(key === "<" ? -1 : 1);
+    } else if (key === "r" || key === "R") {
+      player.toggleLoop();
+    } else if (key === "?") {
+      setKeysOpen((open) => !open);
+    } else {
+      return false;
+    }
+    return true;
+  };
+
+  // The viewer's keys: ← → Home End, Esc, I, F, Delete, the zoom, and a video's own.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (isTyping(event.target) || document.querySelector(".dialog-backdrop")) {
       return;
     }
     const ctrl = event.ctrlKey || event.metaKey;
+    if (playing && !ctrl && !event.altKey && onVideoKey(event)) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === "ArrowRight") {
       go(index + 1);
     } else if (event.key === "ArrowLeft") {
@@ -406,10 +336,10 @@ export function Viewer({
       onClose();
     } else if (!ctrl && (event.key === "i" || event.key === "I")) {
       toggleDetails();
+    } else if (!ctrl && (event.key === "f" || event.key === "F")) {
+      toggleFullScreen();
     } else if (event.key === "Delete") {
       onRecycle([itemId]);
-    } else if (event.key === " " && video.current) {
-      togglePlay();
     } else if (ctrl && (event.key === "+" || event.key === "=")) {
       zoomBy(1.25);
     } else if (ctrl && event.key === "-") {
@@ -444,7 +374,6 @@ export function Viewer({
   const fitHeight = fitWidth / aspect;
   const preview = entry ? backend.thumbnailUrl(itemId, entry[5], "preview") : "";
   const original = details?.viewable ? backend.originalUrl(details.path) : null;
-  const playable = kind === "video" && details?.viewable === true;
   const dateLine = [
     details ? f.fullDate(details.takenLocal) : day ? f.capitalize(f.day(day)) : null,
     details ? f.time(details.takenLocal) : entry ? f.minuteOfDay(entry[4]) : null,
@@ -452,8 +381,6 @@ export function Viewer({
   ]
     .filter(Boolean)
     .join(" · ");
-
-  const failAction = (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" });
 
   return (
     <div
@@ -587,7 +514,7 @@ export function Viewer({
                   transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)`,
                 }}
               >
-                {preview && !playable && <img className="viewer-preview" src={preview} alt="" draggable={false} />}
+                {preview && kind === "photo" && <img className="viewer-preview" src={preview} alt="" draggable={false} />}
                 {original && kind === "photo" && (
                   <img
                     key={original}
@@ -599,67 +526,14 @@ export function Viewer({
                     onLoad={() => setOriginalLoaded(true)}
                   />
                 )}
-                {playable && original && (
-                  <video
-                    key={original}
-                    ref={video}
-                    className="viewer-video"
-                    src={original}
-                    poster={preview}
-                    preload="metadata"
-                    playsInline
-                    onClick={() => {
-                      const element = video.current;
-                      if (element) {
-                        if (element.paused) {
-                          void element.play().catch(() => undefined);
-                        } else {
-                          element.pause();
-                        }
-                      }
-                    }}
-                    onPlay={() => setVideoState((state) => ({ ...state, playing: true }))}
-                    onPause={() => setVideoState((state) => ({ ...state, playing: false }))}
-                    onTimeUpdate={(event) => {
-                      const element = event.currentTarget;
-                      setVideoState((state) => ({ ...state, time: element.currentTime }));
-                    }}
-                    onLoadedMetadata={(event) => {
-                      const element = event.currentTarget;
-                      setVideoState({
-                        playing: !element.paused,
-                        time: element.currentTime,
-                        duration: Number.isFinite(element.duration) ? element.duration : 0,
-                        muted: element.muted,
-                      });
-                    }}
-                    onVolumeChange={(event) => {
-                      const element = event.currentTarget;
-                      setVideoState((state) => ({ ...state, muted: element.muted }));
-                    }}
+                {kind === "video" && (
+                  <VideoSurface
+                    player={player}
+                    details={details}
+                    preview={preview}
+                    onOpenDefault={() => void backend.openInDefaultApp(itemId).catch(failAction)}
+                    onOpenCodecPage={(codec) => void backend.openCodecPage(codec).catch(failAction)}
                   />
-                )}
-                {playable && !videoState.playing && (
-                  <button
-                    type="button"
-                    className="viewer-play"
-                    aria-label={t.play}
-                    onClick={() => void video.current?.play().catch(() => undefined)}
-                  >
-                    <Play size={34} strokeWidth={2} fill="currentColor" aria-hidden />
-                  </button>
-                )}
-                {kind === "video" && details && !details.viewable && (
-                  <div className="viewer-cannot-play">
-                    <p>{t.cannotPlay}</p>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => void backend.openInDefaultApp(itemId).catch(failAction)}
-                    >
-                      {t.openInDefaultApp}
-                    </button>
-                  </div>
                 )}
               </div>
             )}
@@ -675,25 +549,15 @@ export function Viewer({
               </button>
             )}
           </div>
-          <div className="viewer-bottom">
-            {playable ? (
+          <div className="viewer-bottom" data-video={playing || undefined}>
+            {playing ? (
               <VideoControls
-                state={videoState}
-                fullScreen={fullscreen}
-                onTogglePlay={togglePlay}
-                onSeek={(fraction) => {
-                  const element = video.current;
-                  if (element && videoState.duration > 0) {
-                    element.currentTime = fraction * videoState.duration;
-                  }
-                }}
-                onToggleMute={() => {
-                  const element = video.current;
-                  if (element) {
-                    element.muted = !element.muted;
-                  }
-                }}
+                player={player}
+                fullscreen={fullscreen}
+                keysOpen={keysOpen}
+                onKeysOpen={setKeysOpen}
                 onFullScreen={toggleFullScreen}
+                onSaveFrame={saveFrame}
               />
             ) : (
               <Filmstrip model={model} index={index} onPick={onNavigate} />
@@ -703,6 +567,7 @@ export function Viewer({
         {showDetails && (
           <Details
             details={details}
+            video={kind === "video" ? { info: player.info, playback: player.playback } : null}
             failed={failed}
             onHide={toggleDetails}
             onAdded={() => {

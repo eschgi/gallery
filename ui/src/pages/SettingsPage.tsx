@@ -3,7 +3,7 @@
 
 import { Check, Folder, FolderPlus, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import type { Accent, CacheInfo, LibraryFolderInfo, StartupState, ThemeChoice } from "../api/types";
+import type { Accent, CacheInfo, LibraryFolderInfo, StartupState, ThemeChoice, VideoCacheInfo } from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
 import { LANGUAGES, resolveLanguage, type Language } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
@@ -242,6 +242,7 @@ export function SettingsPage() {
   const { folders, reloadFolders, reloadAlbums, itemsChanged } = useLibrary();
   const toast = useToast();
   const [cache, setCache] = useState<CacheInfo | null>(null);
+  const [videos, setVideos] = useState<VideoCacheInfo | null>(null);
   const [startup, setStartup] = useState<StartupState | null>(null);
   const [removing, setRemoving] = useState<LibraryFolderInfo | null>(null);
   const fail = useCallback(
@@ -271,6 +272,14 @@ export function SettingsPage() {
       (info) => {
         if (current) {
           setCache(info);
+        }
+      },
+      () => undefined,
+    );
+    backend.videoCache().then(
+      (info) => {
+        if (current) {
+          setVideos(info);
         }
       },
       () => undefined,
@@ -384,6 +393,28 @@ export function SettingsPage() {
                 }
               >
                 {t.makeThemAgain}
+              </button>
+            </div>
+          </Card>
+
+          <Card title={t.convertedVideos} note={t.convertedVideosNote(f.bytes(videos?.limitBytes ?? 10 * 1024 ** 3))}>
+            <div className="cache-size">
+              <span className="cache-bytes">{videos ? f.bytes(videos.bytes) : " "}</span>
+              {videos && <span className="cache-count">{t.forVideos(videos.videos)}</span>}
+            </div>
+            <div className="settings-actions">
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={!videos || videos.videos === 0}
+                onClick={() =>
+                  backend.clearVideoCache().then(() => {
+                    toast.show({ message: t.convertedDeleted });
+                    void backend.videoCache().then(setVideos, () => undefined);
+                  }, fail)
+                }
+              >
+                {t.deleteThem}
               </button>
             </div>
           </Card>

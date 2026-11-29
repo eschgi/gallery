@@ -115,7 +115,7 @@ fn file_name(path: &Path) -> io::Result<String> {
 }
 
 /// The names a file may take in a folder, in order: its own, then ` (2)`, ` (3)` before its extension.
-fn names(name: &str) -> impl Iterator<Item = String> + '_ {
+pub(crate) fn names(name: &str) -> impl Iterator<Item = String> + '_ {
     let (stem, extension) = match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => (stem, Some(extension)),
         _ => (name, None),

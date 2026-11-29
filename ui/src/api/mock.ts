@@ -3,8 +3,8 @@
 // command of backend.ts the way the app does.
 //
 // In the browser, the address can set it up: ?lang=de|it (Windows' language), ?firstRun=1, ?tick=0 (indexing and the
-// phone stand still), ?theme=onyx, ?accent=teal, and for receiving from a phone ?receive=on, ?network=hotspot and
-// ?password=1 (mockReceive.ts).
+// phone stand still), ?theme=onyx, ?accent=teal, ?show=videos|photos, and for receiving from a phone ?receive=on,
+// ?network=hotspot and ?password=1 (mockReceive.ts).
 
 import type { Backend, ThumbnailSize } from "./backend";
 import { generateLibrary, type MockFolder, type MockItem, type MockLanguage, type MockLibrary } from "./mockLibrary";
@@ -21,7 +21,9 @@ import type {
   ItemDetails,
   LibraryChange,
   LibraryFolderInfo,
+  MissingCodec,
   ReceiveStatus,
+  SavedFrame,
   Settings,
   SettingsPatch,
   StartupState,
@@ -31,6 +33,8 @@ import type {
   TimelineEntry,
   TimelineGroup,
   TimelineQuery,
+  VideoInfo,
+  VideoPreparation,
 } from "./types";
 
 export interface MockOptions {
@@ -47,6 +51,8 @@ export interface MockOptions {
   receive?: { on?: boolean; network?: "wifi" | "hotspot"; password?: boolean };
   /** Whether Gallery can start with Windows (an installed one can), and whether it does. */
   startup?: Partial<StartupState>;
+  /** How long each tenth of converting a video takes. */
+  videoStepMs?: number;
 }
 
 export interface MockBackend extends Backend {
@@ -61,6 +67,8 @@ export interface MockBackend extends Backend {
   /** Whether the UI hid the window, and whether it quit Gallery. */
   readonly windowHidden: boolean;
   readonly quitCalled: boolean;
+  /** The pages opened for what Windows lacks to decode a video. */
+  readonly codecPages: readonly MissingCodec[];
 }
 
 export function mockOptionsFromSearch(search: string): MockOptions {
@@ -77,6 +85,10 @@ export function mockOptionsFromSearch(search: string): MockOptions {
   }
   if (accent) {
     settings.accent = accent;
+  }
+  const show = parameters.get("show");
+  if (show === "videos" || show === "photos") {
+    settings.show = show;
   }
   return {
     language: language === "de" || language === "it" ? language : "en",
@@ -158,6 +170,62 @@ function newest(list: readonly MockItem[]): MockItem | null {
   return best;
 }
 
+/**
+ * A video as its camera would have made it. The stand-in clips are WebM, so a video the window plays as it is asks the
+ * WebView about WebM; an old capture (not viewable) is Motion JPEG, which Windows converts; and every fifth video of a
+ * phone is HEVC on a PC without Microsoft's extension.
+ */
+function videoInfoOf(item: MockItem): VideoInfo {
+  const phone = item.format === "MOV" && item.fileName.startsWith("IMG_");
+  const base = {
+    durationMs: item.durationMs,
+    width: item.width,
+    height: item.height,
+    bitRate: item.durationMs ? Math.round((item.sizeBytes * 8000) / item.durationMs) : null,
+    audioChannels: 2,
+    audioSampleRate: 48_000,
+  };
+  if (!item.viewable) {
+    return {
+      ...base,
+      frameRate: 30,
+      videoCodec: "Motion JPEG",
+      hdr: false,
+      audioCodec: "PCM",
+      audioChannels: 1,
+      audioSampleRate: 22_050,
+      mimeType: null,
+      convertible: true,
+      audioConvertible: true,
+      missing: null,
+    };
+  }
+  if (phone && item.id % 5 === 0) {
+    return {
+      ...base,
+      frameRate: 59.94,
+      videoCodec: "HEVC",
+      hdr: true,
+      audioCodec: "AAC",
+      mimeType: 'video/mp4; codecs="hvc1.2.4.L153.B0, mp4a.40.2"',
+      convertible: false,
+      audioConvertible: true,
+      missing: "hevc",
+    };
+  }
+  return {
+    ...base,
+    frameRate: phone ? 29.97 : 25,
+    videoCodec: phone ? "HEVC" : "H.264",
+    hdr: phone,
+    audioCodec: "AAC",
+    mimeType: 'video/webm; codecs="vp9"',
+    convertible: true,
+    audioConvertible: true,
+    missing: null,
+  };
+}
+
 function urlOf(item: MockItem, original: boolean): string {
   return original && item.clip ? `/videos/${item.clip}.webm` : `/photos/${item.photo}.jpg`;
 }
@@ -234,6 +302,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     receiveAtStart: false,
     stayInTray: true,
     closeHintShown: false,
+    videoVolume: 100,
+    videoMuted: false,
     ...options.settings,
   };
 
@@ -259,6 +329,23 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   const changeListeners = new Set<(change: LibraryChange) => void>();
   const receiveListeners = new Set<(status: ReceiveStatus) => void>();
   const closeListeners = new Set<() => void>();
+  const videoListeners = new Set<(preparation: VideoPreparation) => void>();
+  const emitVideo = (preparation: VideoPreparation) => {
+    for (const listener of videoListeners) {
+      listener({ ...preparation });
+    }
+  };
+  /** The videos converted, and the one on its way, one at a time as in the app. */
+  const converted = new Set<number>();
+  let converting: { itemId: number; timer: ReturnType<typeof setInterval> } | null = null;
+  const stopConverting = () => {
+    if (converting) {
+      clearInterval(converting.timer);
+      converting = null;
+    }
+  };
+  const savedFrames = new Set<string>();
+  const codecPages: MissingCodec[] = [];
   let windowHidden = false;
   let quitCalled = false;
   let startup: StartupState = { available: true, enabled: false, ...options.startup };
@@ -581,6 +668,18 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     return { total: list.length, grouped: true, groups };
   }
 
+  /** A video of the library; a photo or an item that is gone is refused, as by the app. */
+  function videoItem(id: number): MockItem {
+    const item = items.get(id);
+    if (!item || recycled.has(id)) {
+      fail("notFound", `no item ${id}`);
+    }
+    if (item.kind !== "video") {
+      fail("invalid", `item ${id} is no video`);
+    }
+    return item;
+  }
+
   function details(id: number): ItemDetails {
     const item = items.get(id);
     if (!item || recycled.has(id)) {
@@ -663,6 +762,9 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     get quitCalled() {
       return quitCalled;
     },
+    get codecPages() {
+      return codecPages;
+    },
     requestClose() {
       windowHidden = false;
       for (const listener of closeListeners) {
@@ -673,10 +775,12 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       if (timer !== null) {
         clearInterval(timer);
       }
+      stopConverting();
       statusListeners.clear();
       changeListeners.clear();
       receiveListeners.clear();
       closeListeners.clear();
+      videoListeners.clear();
     },
 
     systemInfo: () =>
@@ -874,6 +978,70 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         }
       }),
 
+    videoInfo: (id) => answer(() => videoInfoOf(videoItem(id))),
+    prepareVideo: (id) =>
+      answer<VideoPreparation>(() => {
+        const item = videoItem(id);
+        const path = `${folders.get(item.folderId)!.path}\\${item.fileName}`;
+        if (!videoInfoOf(item).convertible) {
+          setTimeout(() => emitVideo({ itemId: id, state: "failed", progress: 0, path: null, error: "decode" }), 0);
+          return { itemId: id, state: "preparing", progress: 0, path: null, error: null };
+        }
+        if (converted.has(id)) {
+          return { itemId: id, state: "ready", progress: 1, path, error: null };
+        }
+        if (converting?.itemId !== id) {
+          stopConverting();
+          let progress = 0;
+          const steps = setInterval(() => {
+            progress = Math.min(1, Math.round((progress + 0.1) * 10) / 10);
+            if (progress < 1) {
+              emitVideo({ itemId: id, state: "preparing", progress, path: null, error: null });
+            } else {
+              stopConverting();
+              converted.add(id);
+              emitVideo({ itemId: id, state: "ready", progress: 1, path, error: null });
+            }
+          }, options.videoStepMs ?? 180);
+          converting = { itemId: id, timer: steps };
+        }
+        return { itemId: id, state: "preparing", progress: 0, path: null, error: null };
+      }),
+    cancelVideoPreparation: (id) =>
+      answer(() => {
+        if (converting?.itemId === id) {
+          stopConverting();
+        }
+      }),
+    videoCache: () =>
+      answer(() => ({ bytes: converted.size * 184_000_000, videos: converted.size, limitBytes: 10 * 1024 ** 3 })),
+    clearVideoCache: () =>
+      answer(() => {
+        converted.clear();
+      }),
+    saveVideoFrame: (id, positionMs, jpeg) =>
+      answer<SavedFrame>(() => {
+        const item = videoItem(id);
+        if (jpeg.length < 4 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) {
+          fail("invalid", "the frame is no JPEG");
+        }
+        const stem = item.fileName.replace(/\.[^.]+$/, "");
+        const seconds = Math.floor(positionMs / 1000);
+        const hours = Math.floor(seconds / 3600);
+        const moment = `${hours > 0 ? `${hours}h` : ""}${pad(Math.floor(seconds / 60) % 60)}m${pad(seconds % 60)}s`;
+        const folder = folders.get(item.folderId)!.path;
+        let fileName = `${stem}_${moment}.jpg`;
+        for (let number = 2; savedFrames.has(`${folder}\\${fileName}`); number += 1) {
+          fileName = `${stem}_${moment} (${number}).jpg`;
+        }
+        savedFrames.add(`${folder}\\${fileName}`);
+        return { path: `${folder}\\${fileName}`, fileName };
+      }),
+    openCodecPage: (codec) =>
+      answer(() => {
+        codecPages.push(codec);
+      }),
+
     thumbnailCache: () =>
       answer<CacheInfo>(() => {
         const done = status().thumbnailsDone;
@@ -959,6 +1127,10 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     onReceiveStatus: (listener) => {
       receiveListeners.add(listener);
       return () => receiveListeners.delete(listener);
+    },
+    onVideoProgress: (listener) => {
+      videoListeners.add(listener);
+      return () => videoListeners.delete(listener);
     },
     onCloseRequested: (listener) => {
       closeListeners.add(listener);

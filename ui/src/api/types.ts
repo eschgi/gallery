@@ -145,9 +145,71 @@ export interface Settings {
   stayInTray: boolean;
   /** The window, closed the first time, said that Gallery stays in the notification area. */
   closeHintShown: boolean;
+  /** The viewer's volume for videos, 0 to 100. */
+  videoVolume: number;
+  /** The viewer plays videos without sound. */
+  videoMuted: boolean;
 }
 
 export type SettingsPatch = Partial<Settings>;
+
+/** What Windows lacks to decode a video: an extension from the Microsoft Store, or its media features (Windows N). */
+export type MissingCodec = "hevc" | "av1" | "vp9" | "mpeg2" | "mediaFeaturePack";
+
+/** A video's facts, and what the viewer needs to play it. */
+export interface VideoInfo {
+  durationMs: number | null;
+  /** As displayed. */
+  width: number | null;
+  height: number | null;
+  /** Frames a second, on average. */
+  frameRate: number | null;
+  /** `H.264`, `HEVC`, `AV1`, `Motion JPEG`… */
+  videoCodec: string | null;
+  /** PQ, HLG or Dolby Vision. */
+  hdr: boolean;
+  /** The whole file's, bits a second. */
+  bitRate: number | null;
+  /** `AAC`, `PCM`, `Dolby Digital`…; null without sound. */
+  audioCodec: string | null;
+  audioChannels: number | null;
+  audioSampleRate: number | null;
+  /** The file's type with its codecs, as the WebView is asked whether it plays it (`canPlayType`); null for a container it does not read. */
+  mimeType: string | null;
+  /** The system decodes the picture: Gallery can convert the video for the window. */
+  convertible: boolean;
+  /** It decodes the sound too; converted without it, the video plays silent. */
+  audioConvertible: boolean;
+  missing: MissingCodec | null;
+}
+
+export type PreparationState = "preparing" | "ready" | "failed";
+
+/** A video converted for the window, or on its way there (the event `video-progress`). */
+export interface VideoPreparation {
+  itemId: number;
+  state: PreparationState;
+  /** While preparing, 0 to 1. */
+  progress: number;
+  /** Once ready: the converted copy. */
+  path: string | null;
+  /** Once failed: why. */
+  error: ErrorCode | null;
+}
+
+/** The converted videos kept to play them again at once. */
+export interface VideoCacheInfo {
+  bytes: number;
+  videos: number;
+  /** Beyond it, the copies played longest ago go. */
+  limitBytes: number;
+}
+
+/** A video's frame saved as a photo beside it. */
+export interface SavedFrame {
+  path: string;
+  fileName: string;
+}
 
 export type IndexState = "idle" | "scanning" | "reading" | "thumbnails" | "paused";
 export type PauseReason = "user" | "battery";

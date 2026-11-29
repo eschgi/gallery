@@ -37,9 +37,21 @@ stay out of the repository; what was decided is written down here.
   that could not be made marked quietly in its place. *Details*: Taken (with where the date comes from), Camera,
   File (with *Show in Explorer* and *Copy path*), Location (with *Open in a map*, which opens OpenStreetMap in the
   system's browser), Albums (the album of its folder and the user's own it is in), Modified and Added. Where the date
-  comes from is marked in a neutral tone, not the accent. A video has the player's controls in place of the strip. In
-  full screen the item fills the screen, and the bars float over it and fade away with the arrows while the mouse
-  rests.
+  comes from is marked in a neutral tone, not the accent. A video has the player's controls in place of the strip, and
+  its details a *Video* section: its length, size and frames a second; its codec, HDR and bit rate; its sound; and how
+  Gallery plays it (*Plays in Gallery as it is*, *Converted for playback with Windows' codecs*, *Windows lacks its
+  decoder*). In full screen the item fills the screen, and the bars float over it and fade away with the arrows while
+  the mouse rests.
+- **The video player**: the track across the bottom, with what is read ahead and, under the pointer, the frame there
+  and its time; below it *Back 10 seconds*, *Play*, *Forward 10 seconds*, the time (*0:12 / 0:42*, or the time left,
+  *−0:30*, at a click, which is kept), and on the right *Speed* (a menu of 0.25× to 2×, *Normal* checked), *Repeat*,
+  *Save this frame as a photo* (a new JPEG beside the video, which a toast names), the sound with its slider (the
+  volume and the mute are settings), *Keyboard shortcuts* and *Full screen*. Speed and repeat hold while the viewer is
+  open. A video the WebView does not play shows its preview, dimmed, under *Preparing for playback…* with its percent,
+  a bar, what it is and that the file stays as it is, and *Open in the default app*; then it plays. One Windows cannot
+  decode says so: *Windows can't play this video yet*, what it is and which of Microsoft's extensions plays it, with
+  *Get them in the Microsoft Store* (*Open Settings* for a Windows N's Media Feature Pack) and *Open in the default
+  app*.
 - **Full screen** is the window's, and the same everywhere: F11 or the viewer's button fill the screen with Gallery and
   give it its size back, a slideshow plays in it, and Esc leaves it before it closes anything else.
 - **Slideshow**, from the top bar of the timeline or an album (all their items, as sorted and shown), from a selection
@@ -87,6 +99,7 @@ stay out of the repository; what was decided is written down here.
   folder*, *Change…*; *Receive from the phone at start*, off; *Ask for a password*, off, which on shows a field with
   *Show* and *Save*), *Window* (*Start with Windows*, off, where Gallery can: not portable, not a development build;
   *Stay in the notification area*, on), *Thumbnails* (their size and place, *Open the folder*, *Make them again*),
+  *Converted videos* (their space, how many, *Delete them*; up to 10 GB, the ones played longest ago making way),
   *Appearance* (theme and accent), *Language* (*Same as Windows*, English, Deutsch, Italiano), *About* (the version and
   the platform, *Open source licenses*). The cards stand in two columns where the window is wide enough.
 - **The notification area**: Gallery's icon, which a click opens, with *Open Gallery*, *Receive from phone* (ticked
@@ -107,6 +120,11 @@ stay out of the repository; what was decided is written down here.
 | ← →, Home, End | the previous, next, first and last item in the viewer |
 | I | shows or hides the details |
 | F11 | full screen, anywhere; Esc leaves it before it closes anything else |
+| F | full screen, in the viewer |
+| Space or K, J and L, Shift + ← → | a video: plays and pauses; 10 seconds back and forward; 5 seconds back and forward |
+| , and . | a video, paused: one frame back and forward |
+| ↑ ↓, M, < >, R | a video: the volume; the sound off and on; slower and faster; repeat |
+| ? | a video: its keyboard shortcuts |
 | Space, ← →, Esc | in a slideshow: pauses and plays on; the previous and next item; ends it |
 | Delete | moves the selection, or the item shown, to the Recycle Bin, after asking |
 | Ctrl + mouse wheel, Ctrl + plus or minus | the thumbnail size in the timeline; zooms in the viewer |
@@ -185,6 +203,13 @@ in every language, though Italian writes its weekdays and months small inside a 
 | notification area | Infobereich | area di notifica | where Gallery's icon stays while its window is closed, as Windows calls it |
 | *Start with Windows* | *Mit Windows starten* | *Avvia con Windows* | Gallery starts at sign-in, in the notification area, without its window |
 | *Settings > Apps > Startup* | *Einstellungen > Apps > Autostart* | *Impostazioni > App > Avvio* | Windows' page that lists the startup apps and switches them, with its names |
+| *Speed*, *Normal*, *Repeat* | *Geschwindigkeit*, *Normal*, *Wiederholen* | *Velocità*, *Normale*, *Ripeti* | the video player's |
+| *Save this frame as a photo* | *Dieses Bild als Foto speichern* | *Salva questo fotogramma come foto* | a new photo beside the video, never over a file |
+| *Keyboard shortcuts* | *Tastenkombinationen* | *Tasti di scelta rapida* | the keys a video answers |
+| *Preparing for playback…* | *Wird zum Abspielen vorbereitet …* | *Preparazione per la riproduzione…* | converting a video once with Windows' codecs |
+| *Converted videos* | *Umgewandelte Videos* | *Video convertiti* | the copies Gallery keeps of them, in its data folder |
+| *HEVC Video Extensions*, *Microsoft Store* | *HEVC-Videoerweiterungen*, *Microsoft Store* | *Estensioni video HEVC*, *Microsoft Store* | what Windows lacks for HEVC, by the Store's names (*AV1-Videoerweiterung*, *VP9-Videoerweiterungen*, *MPEG-2-Videoerweiterung*; *Estensione video AV1*, …) |
+| *Media Feature Pack*, *Optional features* | *Media Feature Pack*, *Optionale Features* | *Media Feature Pack*, *Funzionalità facoltative* | what a Windows N lacks for every video, where Windows' Settings add it |
 
 The themes are *Graphit*, *Onyx*, *Anthrazit*, *Mitternacht* and *Papier* in German and *Grafite*, *Onice*,
 *Antracite*, *Mezzanotte* and *Carta* in Italian; the accents *Blau*, *Violett*, *Petrol*, *Limette*, *Bernstein* and

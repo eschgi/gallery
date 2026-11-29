@@ -1,5 +1,6 @@
 //! ISO base media files (MP4, MOV, HEIF), read for what the core needs: a video's dates, length, size and rotation,
-//! and its camera and place from QuickTime's metadata; a HEIF image's size and rotation.
+//! and its camera and place from QuickTime's metadata; its tracks' formats for the viewer (`read_tracks`); a HEIF
+//! image's size and rotation.
 //!
 //! Its own reader rather than `nom-exif`'s: that one cannot tell `com.apple.quicktime.creationdate` from the `mvhd`
 //! creation time, which the date taken keeps apart, and leaves out a track's rotation and version 1 headers.
@@ -466,6 +467,325 @@ fn parse_heif_meta(meta: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
+/// What a video's tracks tell of their formats: what the viewer's details show, and what the WebView is asked whether
+/// it plays the file as it is.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct Tracks {
+    pub duration_ms: Option<u32>,
+    pub video: Option<VideoTrack>,
+    pub audio: Option<AudioTrack>,
+}
+
+/// The first video track's format.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct VideoTrack {
+    /// The sample entry's kind: `avc1`, `hvc1`, `av01`, `vp09`, `mp4v`, `jpeg`, `apcn`…; `None` for a track without
+    /// a sample description.
+    pub entry: Option<[u8; 4]>,
+    /// For `mp4v`, the elementary stream's object type: MPEG-4 Part 2, or MPEG-1 or MPEG-2 video.
+    pub object_type: Option<u8>,
+    /// As displayed, the track's rotation applied.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// On average, frames a second.
+    pub frame_rate: Option<f64>,
+    /// The codec and its profile as RFC 6381 names them, from its configuration: `avc1.640028`, `hvc1.2.4.L153.B0`.
+    pub codec_string: Option<String>,
+    pub bit_depth: Option<u8>,
+    /// PQ (SMPTE ST 2084) or HLG, or Dolby Vision.
+    pub hdr: bool,
+}
+
+/// The first sound track's format.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct AudioTrack {
+    /// The sample entry's kind: `mp4a`, `ac-3`, `Opus`, `sowt`…
+    pub entry: [u8; 4],
+    /// For `mp4a`, the elementary stream's object type: 0x40 AAC, 0x69 and 0x6B MP3.
+    pub object_type: Option<u8>,
+    /// AAC's audio object type: 2 LC, 5 HE, 29 HE v2.
+    pub audio_object_type: Option<u8>,
+    pub channels: Option<u16>,
+    pub sample_rate: Option<u32>,
+}
+
+/// Reads the formats of a video's first video and first sound track; `None` when it has no `moov` box. Of each
+/// track's sample table it reads only the sample descriptions and their times (`stsd`, `stts`), not the tables of the
+/// samples' sizes and places, the bulk of a long video's `moov`.
+pub(crate) fn read_tracks(file: &mut (impl Read + Seek)) -> io::Result<Option<Tracks>> {
+    let end = file.seek(SeekFrom::End(0))?;
+    let Some(moov) = places(file, 0, end)?.into_iter().find(|place| &place.kind == b"moov") else {
+        return Ok(None);
+    };
+    let mut tracks = Tracks::default();
+    for place in places(file, moov.body_offset, moov.body_offset + moov.body_length)? {
+        match &place.kind {
+            b"mvhd" if place.body_length <= MAX_BOX_READ => {
+                let mut info = VideoInfo::default();
+                parse_mvhd(&read_body(file, &place)?, &mut info);
+                tracks.duration_ms = info.duration_ms;
+            }
+            b"trak" => parse_track(&read_track_formats(file, &place, 0)?, &mut tracks),
+            _ => {}
+        }
+    }
+    Ok(Some(tracks))
+}
+
+/// A track's boxes that tell its format, put together again: its header, its media's header and handler, and of its
+/// sample table the sample descriptions and their times.
+fn read_track_formats(file: &mut (impl Read + Seek), place: &Place, depth: u32) -> io::Result<Vec<u8>> {
+    let mut body = Vec::new();
+    for child in places(file, place.body_offset, place.body_offset + place.body_length)? {
+        let content = match &child.kind {
+            b"mdia" | b"minf" | b"stbl" if depth < 3 => read_track_formats(file, &child, depth + 1)?,
+            b"tkhd" | b"mdhd" | b"hdlr" | b"stsd" | b"stts" if child.body_length <= MAX_BOX_READ => {
+                read_body(file, &child)?
+            }
+            _ => continue,
+        };
+        body.extend_from_slice(&u32::try_from(content.len() + 8).unwrap_or(u32::MAX).to_be_bytes());
+        body.extend_from_slice(&child.kind);
+        body.extend_from_slice(&content);
+    }
+    Ok(body)
+}
+
+fn parse_track(trak: &[u8], tracks: &mut Tracks) {
+    let Some(mdia) = child(trak, b"mdia") else {
+        return;
+    };
+    let handler = child(mdia, b"hdlr").and_then(|hdlr| hdlr.get(8..12));
+    let stbl = child(mdia, b"minf").and_then(|minf| child(minf, b"stbl"));
+    let entry = stbl
+        .and_then(|stbl| child(stbl, b"stsd"))
+        .and_then(|stsd| boxes(stsd.get(8..)?).next());
+    match handler {
+        Some(b"vide") if tracks.video.is_none() => {
+            let mut video = entry.map_or_else(VideoTrack::default, |entry| parse_visual_entry(entry.kind, entry.body));
+            if let Some((width, height)) = child(trak, b"tkhd").and_then(parse_tkhd) {
+                video.width = Some(width);
+                video.height = Some(height);
+            }
+            let mdhd = child(mdia, b"mdhd");
+            video.frame_rate = stbl
+                .and_then(|stbl| child(stbl, b"stts"))
+                .zip(mdhd.and_then(mdhd_timescale))
+                .and_then(|(stts, timescale)| frame_rate(stts, timescale));
+            if tracks.duration_ms.is_none() {
+                tracks.duration_ms = mdhd.and_then(parse_mdhd);
+            }
+            tracks.video = Some(video);
+        }
+        Some(b"soun") if tracks.audio.is_none() => {
+            tracks.audio = entry.map(|entry| parse_audio_entry(entry.kind, entry.body));
+        }
+        _ => {}
+    }
+}
+
+/// A visual sample entry: 78 bytes of its own (the coded size among them), then boxes of its codec's configuration.
+fn parse_visual_entry(kind: [u8; 4], entry: &[u8]) -> VideoTrack {
+    let mut video = VideoTrack {
+        entry: Some(kind),
+        width: be_u16(entry, 24).map(u32::from).filter(|width| *width > 0),
+        height: be_u16(entry, 26).map(u32::from).filter(|height| *height > 0),
+        ..VideoTrack::default()
+    };
+    let prefix = String::from_utf8_lossy(&kind).into_owned();
+    for found in boxes(entry.get(78..).unwrap_or_default()) {
+        match &found.kind {
+            b"avcC" => {
+                if let Some(&[_, profile, constraints, level]) = found.body.get(..4) {
+                    video.codec_string = Some(format!("{prefix}.{profile:02X}{constraints:02X}{level:02X}"));
+                    // High 10 and the profiles above it carry more than 8 bits.
+                    video.bit_depth = Some(if profile >= 110 { 10 } else { 8 });
+                }
+            }
+            b"hvcC" => {
+                if let Some((codec, depth)) = hevc_codec(&prefix, found.body) {
+                    video.codec_string = Some(codec);
+                    video.bit_depth = Some(depth);
+                }
+            }
+            b"av1C" => {
+                if let Some(&[_, profile_and_level, flags]) = found.body.get(..3) {
+                    let profile = profile_and_level >> 5;
+                    let level = profile_and_level & 0x1F;
+                    let tier = if flags & 0x80 != 0 { 'H' } else { 'M' };
+                    let depth = if flags & 0x20 != 0 {
+                        12
+                    } else if flags & 0x40 != 0 {
+                        10
+                    } else {
+                        8
+                    };
+                    video.codec_string = Some(format!("av01.{profile}.{level:02}{tier}.{depth:02}"));
+                    video.bit_depth = Some(depth);
+                }
+            }
+            b"vpcC" => {
+                if let Some(&[profile, level, depth_and_chroma]) = found.body.get(4..7) {
+                    let depth = depth_and_chroma >> 4;
+                    video.codec_string = Some(format!("vp09.{profile:02}.{level:02}.{depth:02}"));
+                    video.bit_depth = Some(depth);
+                }
+            }
+            b"esds" => video.object_type = decoder_config(found.body).map(|(object_type, _)| object_type),
+            b"colr" => {
+                // `nclx` (ISO) and `nclc` (QuickTime): the colour primaries, then the transfer characteristics.
+                let kind = found.body.get(..4);
+                if (kind == Some(b"nclx") || kind == Some(b"nclc")) && matches!(be_u16(found.body, 6), Some(16 | 18)) {
+                    video.hdr = true;
+                }
+            }
+            b"dvcC" | b"dvvC" | b"dvwC" => video.hdr = true,
+            _ => {}
+        }
+    }
+    video
+}
+
+/// HEVC's codec string from its `hvcC` (ISO/IEC 14496-15, annex E of RFC 6381's successors), and its bit depth.
+fn hevc_codec(prefix: &str, hvcc: &[u8]) -> Option<(String, u8)> {
+    let first = *hvcc.get(1)?;
+    let space = match first >> 6 {
+        0 => "",
+        1 => "A",
+        2 => "B",
+        _ => "C",
+    };
+    let tier = if first & 0x20 != 0 { 'H' } else { 'L' };
+    let profile = first & 0x1F;
+    let compatibility = be_u32(hvcc, 2)?.reverse_bits();
+    let constraints = hvcc.get(6..12)?;
+    let level = *hvcc.get(12)?;
+    let depth = 8 + (hvcc.get(17)? & 0x07);
+    let kept = constraints
+        .iter()
+        .rposition(|byte| *byte != 0)
+        .map_or(0, |last| last + 1);
+    let mut codec = format!("{prefix}.{space}{profile}.{compatibility:X}.{tier}{level}");
+    for byte in &constraints[..kept] {
+        codec.push_str(&format!(".{byte:02X}"));
+    }
+    Some((codec, depth))
+}
+
+/// An audio sample entry: 28 bytes of its own (16 more in QuickTime's version 1, 36 more in its version 2), then
+/// boxes; in QuickTime the `esds` may sit in a `wave` box.
+fn parse_audio_entry(kind: [u8; 4], entry: &[u8]) -> AudioTrack {
+    let version = be_u16(entry, 8).unwrap_or(0);
+    let (channels, sample_rate, children) = match version {
+        2 => (
+            be_u32(entry, 40).and_then(|channels| u16::try_from(channels).ok()),
+            be_u64(entry, 32).map(f64::from_bits).map(|rate| rate.round() as u32),
+            64,
+        ),
+        1 => (be_u16(entry, 16), be_u32(entry, 24).map(|rate| rate >> 16), 44),
+        _ => (be_u16(entry, 16), be_u32(entry, 24).map(|rate| rate >> 16), 28),
+    };
+    let mut audio = AudioTrack {
+        entry: kind,
+        channels: channels.filter(|channels| *channels > 0),
+        sample_rate: sample_rate.filter(|rate| *rate > 0),
+        ..AudioTrack::default()
+    };
+    let children = entry.get(children..).unwrap_or_default();
+    let esds = child(children, b"esds").or_else(|| child(children, b"wave").and_then(|wave| child(wave, b"esds")));
+    if let Some((object_type, specific)) = esds.and_then(decoder_config) {
+        audio.object_type = Some(object_type);
+        if matches!(object_type, 0x40 | 0x66..=0x68) {
+            audio.audio_object_type = specific.and_then(audio_object_type);
+        }
+    }
+    audio
+}
+
+/// An `esds` box's decoder configuration: the object type, and the decoder's own configuration where there is one.
+fn decoder_config(esds: &[u8]) -> Option<(u8, Option<&[u8]>)> {
+    // A full box: version and flags, then the ES descriptor.
+    let (tag, es, _) = descriptor(esds.get(4..)?)?;
+    if tag != 0x03 {
+        return None;
+    }
+    let flags = *es.get(2)?;
+    let mut offset = 3;
+    if flags & 0x80 != 0 {
+        offset += 2;
+    }
+    if flags & 0x40 != 0 {
+        offset += 1 + usize::from(*es.get(offset)?);
+    }
+    if flags & 0x20 != 0 {
+        offset += 2;
+    }
+    let (tag, config, _) = descriptor(es.get(offset..)?)?;
+    if tag != 0x04 {
+        return None;
+    }
+    let object_type = *config.first()?;
+    let specific = config
+        .get(13..)
+        .and_then(descriptor)
+        .and_then(|(tag, specific, _)| (tag == 0x05).then_some(specific));
+    Some((object_type, specific))
+}
+
+/// An MPEG-4 descriptor: its tag, its body, and what follows it. Its length takes up to four bytes of seven bits.
+fn descriptor(data: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+    let tag = *data.first()?;
+    let mut length = 0usize;
+    let mut offset = 1;
+    loop {
+        let byte = *data.get(offset)?;
+        length = (length << 7) | usize::from(byte & 0x7F);
+        offset += 1;
+        if byte & 0x80 == 0 || offset > 4 {
+            break;
+        }
+    }
+    let body = data.get(offset..offset.checked_add(length)?)?;
+    Some((tag, body, &data[offset + length..]))
+}
+
+/// AAC's audio object type, the first five bits of its configuration (or, after 31, six more).
+fn audio_object_type(specific: &[u8]) -> Option<u8> {
+    let first = *specific.first()?;
+    let object_type = first >> 3;
+    if object_type == 31 {
+        let second = *specific.get(1)?;
+        Some(32 + (((first & 0x07) << 3) | (second >> 5)))
+    } else {
+        Some(object_type)
+    }
+}
+
+fn mdhd_timescale(mdhd: &[u8]) -> Option<u32> {
+    let version = mdhd.first().copied().unwrap_or(0);
+    be_u32(mdhd, if version == 1 { 20 } else { 12 }).filter(|timescale| *timescale > 0)
+}
+
+/// Frames a second on average: the samples' count over their time (`stts`), rounded to thousandths.
+fn frame_rate(stts: &[u8], timescale: u32) -> Option<f64> {
+    let entries = be_u32(stts, 4)? as usize;
+    let mut samples = 0u64;
+    let mut duration = 0u64;
+    for index in 0..entries.min(1 << 20) {
+        let offset = 8 + index * 8;
+        let (Some(count), Some(delta)) = (be_u32(stts, offset), be_u32(stts, offset + 4)) else {
+            break;
+        };
+        samples += u64::from(count);
+        duration += u64::from(count) * u64::from(delta);
+    }
+    if samples == 0 || duration == 0 {
+        return None;
+    }
+    let rate = samples as f64 * f64::from(timescale) / duration as f64;
+    Some((rate * 1000.0).round() / 1000.0)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::io::Cursor;
@@ -636,6 +956,190 @@ pub(crate) mod tests {
         meta.extend_from_slice(&concat(&[bx(b"pitm", &pitm), iprp]));
         let file = concat(&[bx(b"ftyp", b"heic\0\0\0\0mif1heic"), bx(b"meta", &meta)]);
         assert_eq!(read_heif_size(&mut Cursor::new(file)).unwrap(), Some((3024, 4032)));
+    }
+
+    fn mdhd(timescale: u32, duration: u32) -> Vec<u8> {
+        let mut body = vec![0; 4];
+        body.extend_from_slice(&[0; 8]);
+        body.extend_from_slice(&timescale.to_be_bytes());
+        body.extend_from_slice(&duration.to_be_bytes());
+        body.extend_from_slice(&[0; 4]);
+        bx(b"mdhd", &body)
+    }
+
+    fn handler(kind: &[u8; 4]) -> Vec<u8> {
+        let mut body = vec![0; 8];
+        body.extend_from_slice(kind);
+        body.extend_from_slice(&[0; 12]);
+        bx(b"hdlr", &body)
+    }
+
+    /// A sample description of one entry.
+    fn stsd(entry: Vec<u8>) -> Vec<u8> {
+        let mut body = vec![0; 4];
+        body.extend_from_slice(&1u32.to_be_bytes());
+        body.extend_from_slice(&entry);
+        bx(b"stsd", &body)
+    }
+
+    fn stts(entries: &[(u32, u32)]) -> Vec<u8> {
+        let mut body = vec![0; 4];
+        body.extend_from_slice(&u32::try_from(entries.len()).unwrap().to_be_bytes());
+        for (count, delta) in entries {
+            body.extend_from_slice(&count.to_be_bytes());
+            body.extend_from_slice(&delta.to_be_bytes());
+        }
+        bx(b"stts", &body)
+    }
+
+    fn visual_entry(kind: &[u8; 4], width: u16, height: u16, children: &[Vec<u8>]) -> Vec<u8> {
+        let mut body = vec![0; 24];
+        body.extend_from_slice(&width.to_be_bytes());
+        body.extend_from_slice(&height.to_be_bytes());
+        body.extend_from_slice(&[0; 50]);
+        body.extend_from_slice(&concat(children));
+        bx(kind, &body)
+    }
+
+    fn audio_entry(kind: &[u8; 4], version: u16, channels: u16, rate: u32, children: &[Vec<u8>]) -> Vec<u8> {
+        let mut body = vec![0; 8];
+        body.extend_from_slice(&version.to_be_bytes());
+        body.extend_from_slice(&[0; 6]);
+        body.extend_from_slice(&channels.to_be_bytes());
+        body.extend_from_slice(&16u16.to_be_bytes());
+        body.extend_from_slice(&[0; 4]);
+        body.extend_from_slice(&(rate << 16).to_be_bytes());
+        if version == 1 {
+            body.extend_from_slice(&[0; 16]);
+        }
+        body.extend_from_slice(&concat(children));
+        bx(kind, &body)
+    }
+
+    /// An `esds` with its ES descriptor, decoder configuration and, where given, the decoder's own.
+    fn esds(object_type: u8, specific: &[u8]) -> Vec<u8> {
+        let mut config = vec![object_type, 0x15];
+        config.extend_from_slice(&[0; 11]);
+        if !specific.is_empty() {
+            config.push(0x05);
+            config.push(u8::try_from(specific.len()).unwrap());
+            config.extend_from_slice(specific);
+        }
+        let mut es = vec![0, 1, 0, 0x04, u8::try_from(config.len()).unwrap()];
+        es.extend_from_slice(&config);
+        // The ES descriptor's length in four bytes, as some writers put it.
+        let length = u8::try_from(es.len()).unwrap();
+        let mut body = vec![0, 0, 0, 0, 0x03, 0x80, 0x80, 0x80, length];
+        body.extend_from_slice(&es);
+        bx(b"esds", &body)
+    }
+
+    fn track(handler_kind: &[u8; 4], tkhd_box: Vec<u8>, media: Vec<u8>, entry: Vec<u8>, times: Vec<u8>) -> Vec<u8> {
+        // A table of sample sizes of 20 MB, more than one box is read, which the formats leave out.
+        let sizes = bx(b"stsz", &vec![0; 20 * 1024 * 1024]);
+        let stbl = bx(b"stbl", &concat(&[stsd(entry), times, sizes]));
+        let minf = bx(b"minf", &stbl);
+        bx(
+            b"trak",
+            &concat(&[tkhd_box, bx(b"mdia", &concat(&[media, handler(handler_kind), minf]))]),
+        )
+    }
+
+    #[test]
+    fn reads_the_tracks_formats() {
+        let colr = bx(b"colr", &concat(&[b"nclx".to_vec(), vec![0, 9, 0, 16, 0, 9, 0]]));
+        let video = track(
+            b"vide",
+            tkhd(1920, 1080, false),
+            mdhd(30_000, 300_300),
+            visual_entry(b"avc1", 1920, 1080, &[bx(b"avcC", &[1, 0x64, 0x00, 0x28, 0xFF]), colr]),
+            stts(&[(300, 1001)]),
+        );
+        let sound = track(
+            b"soun",
+            tkhd(0, 0, false),
+            mdhd(48_000, 480_000),
+            audio_entry(b"mp4a", 0, 2, 48_000, &[esds(0x40, &[0x12, 0x10])]),
+            stts(&[(469, 1024)]),
+        );
+        let moov = bx(b"moov", &concat(&[mvhd(0, 1000, 10_010), video, sound]));
+        let file = concat(&[bx(b"ftyp", b"isom\0\0\0\0isom"), moov]);
+        let tracks = read_tracks(&mut Cursor::new(file)).unwrap().unwrap();
+        assert_eq!(tracks.duration_ms, Some(10_010));
+        let video = tracks.video.unwrap();
+        assert_eq!(video.entry, Some(*b"avc1"));
+        assert_eq!(video.codec_string.as_deref(), Some("avc1.640028"));
+        assert_eq!((video.width, video.height), (Some(1920), Some(1080)));
+        assert_eq!(video.frame_rate, Some(29.97));
+        assert_eq!(video.bit_depth, Some(8));
+        assert!(video.hdr);
+        let audio = tracks.audio.unwrap();
+        assert_eq!(&audio.entry, b"mp4a");
+        assert_eq!((audio.object_type, audio.audio_object_type), (Some(0x40), Some(2)));
+        assert_eq!((audio.channels, audio.sample_rate), (Some(2), Some(48_000)));
+    }
+
+    #[test]
+    fn reads_hevc_dolby_vision_and_a_quicktime_sound() {
+        // Main 10, the general profile 2 compatible, constraints B0, level 5.1, 10 bits.
+        let mut hvcc = vec![
+            1, 0x02, 0x20, 0, 0, 0, 0xB0, 0, 0, 0, 0, 0, 153, 0xF0, 0, 0xFC, 0xFD, 0xFA, 0xFA,
+        ];
+        hvcc.extend_from_slice(&[0; 4]);
+        let video = track(
+            b"vide",
+            tkhd(3840, 2160, true),
+            mdhd(600, 25_200),
+            visual_entry(
+                b"hvc1",
+                3840,
+                2160,
+                &[bx(b"hvcC", &hvcc), bx(b"dvvC", &[1, 0, 0x10, 0x35])],
+            ),
+            stts(&[(1, 10), (2518, 10)]),
+        );
+        // QuickTime's sound description version 1, the `esds` in its `wave`: HE-AAC, mono, 44.1 kHz.
+        let wave = bx(
+            b"wave",
+            &concat(&[bx(b"frma", b"mp4a"), esds(0x40, &[0x2B, 0x8A, 0x08])]),
+        );
+        let sound = track(
+            b"soun",
+            tkhd(0, 0, false),
+            mdhd(44_100, 0),
+            audio_entry(b"mp4a", 1, 1, 44_100, &[wave]),
+            stts(&[]),
+        );
+        let moov = bx(b"moov", &concat(&[mvhd(0, 600, 0), video, sound]));
+        let file = concat(&[bx(b"ftyp", b"qt  \0\0\0\0qt  "), moov]);
+        let tracks = read_tracks(&mut Cursor::new(file)).unwrap().unwrap();
+        // No length in the movie header: the video track's.
+        assert_eq!(tracks.duration_ms, Some(42_000));
+        let video = tracks.video.unwrap();
+        assert_eq!(video.codec_string.as_deref(), Some("hvc1.2.4.L153.B0"));
+        assert_eq!(video.bit_depth, Some(10));
+        // Turned a quarter: as displayed.
+        assert_eq!((video.width, video.height), (Some(2160), Some(3840)));
+        assert_eq!(video.frame_rate, Some(60.0));
+        assert!(video.hdr);
+        let audio = tracks.audio.unwrap();
+        assert_eq!((audio.object_type, audio.audio_object_type), (Some(0x40), Some(5)));
+        assert_eq!((audio.channels, audio.sample_rate), (Some(1), Some(44_100)));
+    }
+
+    #[test]
+    fn reads_av1_and_vp9_configurations() {
+        let av1 = parse_visual_entry(
+            *b"av01",
+            &visual_entry(b"av01", 0, 0, &[bx(b"av1C", &[0x81, 0x08, 0x40, 0])])[8..],
+        );
+        assert_eq!(av1.codec_string.as_deref(), Some("av01.0.08M.10"));
+        assert_eq!(av1.bit_depth, Some(10));
+        let vp9 = parse_visual_entry(
+            *b"vp09",
+            &visual_entry(b"vp09", 0, 0, &[bx(b"vpcC", &[1, 0, 0, 0, 0, 40, 0x80, 0])])[8..],
+        );
+        assert_eq!(vp9.codec_string.as_deref(), Some("vp09.00.40.08"));
     }
 
     #[test]

@@ -17,6 +17,10 @@ where they are and changes a file only when you ask: copied, moved or put in the
   name, folder or date when there are many. No album moves a file.
 - **Viewer** for photos and videos, with the details: when it was taken and where that date came from, the camera, the
   file, the location.
+- **Video player** with its speed, repeat, the time or the time left, a frame under the pointer on the track, keyboard
+  shortcuts, and *Save this frame as a photo*, beside the video. Videos the window cannot play as they are (old
+  cameras' AVI and MTS, WMV, MKV, MPEG, HEVC without the graphics card's decoder) are converted once with Windows' own
+  codecs, and where Windows lacks one, Gallery says which of Microsoft's extensions plays them.
 - **Slideshow and full screen**: play a day, an album, a selection or everything, full screen, with the seconds per
   photo and shuffle; F11 fills the screen with Gallery anywhere.
 - **From your phone**: turn on *Receive*, scan the code on the page *From phone* with the phone's camera and choose

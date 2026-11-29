@@ -305,6 +305,11 @@ mark.hit {
   left: 0;
 }
 
+.popover[data-side="above"] {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
 @keyframes pop-in {
   from {
     opacity: 0;

@@ -4,9 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use gallery_core::{
-    AlbumList, AlbumSummary, CacheInfo, CopyReport, FolderCount, IndexStatus, ItemDetails, Library, LibraryFolderInfo,
-    MoveReport, ReceiveState, ReceiveStatus, Settings, SettingsPatch, SystemInfo, Timeline, TimelineQuery,
+    AlbumList, AlbumSummary, CacheInfo, CopyReport, ErrorCode, FolderCount, IndexStatus, ItemDetails, Library,
+    LibraryFolderInfo, MissingCodec, MoveReport, ReceiveState, ReceiveStatus, SavedFrame, Settings, SettingsPatch,
+    SystemInfo, Timeline, TimelineQuery, VideoCacheInfo, VideoInfo, VideoPreparation,
 };
+use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::AppState;
@@ -231,6 +233,77 @@ pub async fn reveal_in_explorer(state: State<'_, AppState>, item_id: i64) -> Com
 pub async fn open_in_default_app(state: State<'_, AppState>, item_id: i64) -> CommandResult<()> {
     let path = with_library(&state, move |library| library.item_path(item_id)).await?;
     blocking(move || Ok(tauri_plugin_opener::open_path(path, None::<&str>)?)).await
+}
+
+#[tauri::command]
+pub async fn video_info(state: State<'_, AppState>, id: i64) -> CommandResult<VideoInfo> {
+    with_library(&state, move |library| library.video_info(id)).await
+}
+
+#[tauri::command]
+pub async fn prepare_video(state: State<'_, AppState>, id: i64) -> CommandResult<VideoPreparation> {
+    with_library(&state, move |library| library.prepare_video(id)).await
+}
+
+#[tauri::command]
+pub async fn cancel_video_preparation(state: State<'_, AppState>, id: i64) -> CommandResult<()> {
+    with_library(&state, move |library| {
+        library.cancel_video_preparation(id);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn video_cache(state: State<'_, AppState>) -> CommandResult<VideoCacheInfo> {
+    with_library(&state, |library| Ok(library.video_cache())).await
+}
+
+#[tauri::command]
+pub async fn clear_video_cache(state: State<'_, AppState>) -> CommandResult<()> {
+    with_library(&state, |library| library.clear_video_cache()).await
+}
+
+/// Saves a frame of a video as a photo beside it. The JPEG comes as the request's body and the item and the moment in
+/// its headers (`item-id`, `position-ms`), so that a frame of 4K is not sent as JSON.
+#[tauri::command]
+pub async fn save_video_frame(state: State<'_, AppState>, request: Request<'_>) -> CommandResult<SavedFrame> {
+    let InvokeBody::Raw(jpeg) = request.body() else {
+        return Err(CommandError::new(
+            ErrorCode::Invalid,
+            "the frame comes as the request's body",
+        ));
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|text| text.parse::<u64>().ok())
+    };
+    let (Some(id), Some(position_ms)) = (header("item-id"), header("position-ms")) else {
+        return Err(CommandError::new(
+            ErrorCode::Invalid,
+            "the frame's item and moment are missing",
+        ));
+    };
+    let id = i64::try_from(id).map_err(CommandError::other)?;
+    let jpeg = jpeg.clone();
+    with_library(&state, move |library| library.save_video_frame(id, position_ms, &jpeg)).await
+}
+
+/// Opens what lets Windows decode a video: the Microsoft Store at its extension, or, on a Windows N, Settings at its
+/// optional features, where the Media Feature Pack is. Gallery itself fetches nothing.
+#[tauri::command]
+pub async fn open_codec_page(codec: MissingCodec) -> CommandResult<()> {
+    let page = match codec {
+        MissingCodec::Hevc => "ms-windows-store://pdp/?ProductId=9NMZLZ57R3T7",
+        MissingCodec::Av1 => "ms-windows-store://pdp/?ProductId=9MVZQVXJBQ9V",
+        MissingCodec::Vp9 => "ms-windows-store://pdp/?ProductId=9N4D0MSMP0PT",
+        MissingCodec::Mpeg2 => "ms-windows-store://pdp/?ProductId=9N95Q1ZZPMH4",
+        MissingCodec::MediaFeaturePack => "ms-settings:optionalfeatures",
+    };
+    blocking(move || Ok(tauri_plugin_opener::open_url(page, None::<&str>)?)).await
 }
 
 #[tauri::command]

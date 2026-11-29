@@ -41,6 +41,11 @@ pub(crate) fn update(connection: &Connection, patch: &SettingsPatch) -> Result<S
     {
         return Err(Error::Invalid(format!("slideshow seconds {seconds}: they are 1 to 60")));
     }
+    if let Some(volume) = patch.video_volume
+        && volume > 100
+    {
+        return Err(Error::Invalid(format!("video volume {volume}: it is 0 to 100")));
+    }
     let Value::Object(changes) = serde_json::to_value(patch).map_err(|error| Error::Other(error.to_string()))? else {
         return Err(Error::Other("a settings patch is an object".into()));
     };
@@ -118,6 +123,28 @@ mod tests {
         let connection = db.get().unwrap();
         let patch = SettingsPatch {
             thumbnail_size: Some(9),
+            ..SettingsPatch::default()
+        };
+        assert!(matches!(update(&connection, &patch), Err(Error::Invalid(_))));
+    }
+
+    #[test]
+    fn keeps_the_videos_volume_and_refuses_one_beyond_100() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("library.sqlite"), Kind::Library).unwrap();
+        let connection = db.get().unwrap();
+        let settings = load(&connection).unwrap();
+        assert_eq!((settings.video_volume, settings.video_muted), (100, false));
+        let patch = SettingsPatch {
+            video_volume: Some(40),
+            video_muted: Some(true),
+            ..SettingsPatch::default()
+        };
+        update(&connection, &patch).unwrap();
+        let settings = load(&connection).unwrap();
+        assert_eq!((settings.video_volume, settings.video_muted), (40, true));
+        let patch = SettingsPatch {
+            video_volume: Some(101),
             ..SettingsPatch::default()
         };
         assert!(matches!(update(&connection, &patch), Err(Error::Invalid(_))));
