@@ -1,8 +1,9 @@
 // The timeline's justified rows, laid out from the items' aspect ratios alone: rows of one height, as Google Photos
 // and Immich have them, so that the scroll height and the scrubber are right before a thumbnail has loaded. The
-// timeline lays out every day this way and the page draws only the blocks near the viewport.
+// timeline lays out every day this way, or every month's days as one, and the page draws only the blocks near the
+// viewport.
 
-import type { TimelineGroup } from "../api/types";
+import type { GroupBy, TimelineGroup } from "../api/types";
 
 export interface JustifyOptions {
   /** The width the tiles fill. */
@@ -14,7 +15,7 @@ export interface JustifyOptions {
 }
 
 export interface TileBox {
-  /** The item's index in its group. */
+  /** The item's index in the aspect ratios laid out: in the timeline, its place in the order shown. */
   index: number;
   left: number;
   width: number;
@@ -42,23 +43,28 @@ export function clampAspect(aspect: number): number {
 }
 
 /**
- * Lays out items of the given aspect ratios into rows that fill the width exactly, each as close to the row height as
- * the items allow. The last row keeps the row height and starts at the left.
+ * Lays out the items from `from` to `to` (all of them unless told) of the given aspect ratios into rows that fill the
+ * width exactly, each as close to the row height as the items allow. The last row keeps the row height and starts at
+ * the left.
  */
-export function justify(aspects: ArrayLike<number>, options: JustifyOptions): { rows: JustifiedRow[]; height: number } {
+export function justify(
+  aspects: ArrayLike<number>,
+  options: JustifyOptions,
+  from = 0,
+  to = aspects.length,
+): { rows: JustifiedRow[]; height: number } {
   const { width, rowHeight, gap } = options;
   const rows: JustifiedRow[] = [];
-  const count = aspects.length;
-  if (count === 0 || width <= 0 || rowHeight <= 0) {
+  if (to <= from || width <= 0 || rowHeight <= 0) {
     return { rows, height: 0 };
   }
 
-  let start = 0;
+  let start = from;
   let top = 0;
-  while (start < count) {
+  while (start < to) {
     let sum = 0;
     let end = start;
-    while (end < count) {
+    while (end < to) {
       const aspect = clampAspect(aspects[end]!);
       const withIt = sum + aspect;
       const widthAtHeight = withIt * rowHeight + (end - start) * gap;
@@ -77,7 +83,7 @@ export function justify(aspects: ArrayLike<number>, options: JustifyOptions): { 
     }
 
     const itemCount = end - start;
-    const isLast = end >= count;
+    const isLast = end >= to;
     const gaps = (itemCount - 1) * gap;
     let height = (width - gaps) / sum;
     const fills = !(isLast && height > rowHeight) && height <= rowHeight * MAX_STRETCH;
@@ -104,10 +110,15 @@ export function justify(aspects: ArrayLike<number>, options: JustifyOptions): { 
   return { rows, height: top - gap };
 }
 
+/**
+ * What the timeline draws, from the top: a month's heading (its items the `count` from the place `first` on in the
+ * order shown), a day's heading (`group`, the day's index in the timeline's groups) and a row of tiles, each tile's
+ * `index` the item's place in the order shown.
+ */
 export type Block =
-  | { kind: "month"; top: number; height: number; month: string; year: number }
+  | { kind: "month"; top: number; height: number; month: string; year: number; first: number; count: number }
   | { kind: "day"; top: number; height: number; group: number; year: number }
-  | { kind: "row"; top: number; height: number; group: number; year: number; tiles: TileBox[] };
+  | { kind: "row"; top: number; height: number; year: number; tiles: TileBox[] };
 
 export interface TimelineLayout {
   blocks: Block[];
@@ -116,10 +127,11 @@ export interface TimelineLayout {
 }
 
 export interface TimelineLayoutOptions extends JustifyOptions {
-  grouped: boolean;
+  /** Each day under its heading, or each month's days together under the month's; null for one grid. */
+  groupBy: GroupBy | null;
   monthHeight: number;
   dayHeight: number;
-  /** Below a day's last row. */
+  /** Below a day's last row, or by month below a month's. */
   dayGap: number;
 }
 
@@ -132,33 +144,71 @@ export function rowHeightFor(size: number): number {
 }
 
 /**
- * The whole timeline as blocks from top to bottom: each month's heading, each day's heading and the day's rows; or,
- * when the sort shows one grid, its rows alone.
+ * The whole timeline as blocks from top to bottom: each month's heading, each day's heading and the day's rows; by
+ * month, each month's heading and the rows of all its days together; or, when the sort shows one grid, its rows alone.
  */
 export function layoutTimeline(groups: readonly TimelineGroup[], options: TimelineLayoutOptions): TimelineLayout {
+  // Every item's aspect ratio in the order shown, so that a month's rows run on from one day into the next.
+  let count = 0;
+  for (const group of groups) {
+    count += group.items.length;
+  }
+  const aspects = new Float64Array(count);
+  let place = 0;
+  for (const group of groups) {
+    for (const entry of group.items) {
+      aspects[place] = entry[1] / 1000;
+      place += 1;
+    }
+  }
+
   const blocks: Block[] = [];
   let top = 0;
-  let month = "";
-  groups.forEach((group, groupIndex) => {
-    const aspects = group.items.map((entry) => entry[1] / 1000);
-    const { rows, height } = justify(aspects, options);
-    const day = options.grouped ? group.day : null;
-    const year = day ? Number(day.slice(0, 4)) : 0;
-    if (day) {
-      const groupMonth = day.slice(0, 7);
-      if (groupMonth !== month) {
-        month = groupMonth;
-        blocks.push({ kind: "month", top, height: options.monthHeight, month, year });
-        top += options.monthHeight;
+  /** The rows of the items from `from` to `to`, below everything so far, and the gap after them. */
+  const rows = (from: number, to: number, year: number, gapAfter: number) => {
+    const laid = justify(aspects, options, from, to);
+    for (const row of laid.rows) {
+      blocks.push({ kind: "row", top: top + row.top, height: row.height, year, tiles: row.tiles });
+    }
+    top += laid.height + gapAfter;
+  };
+
+  let start = 0;
+  let index = 0;
+  while (index < groups.length) {
+    const group = groups[index]!;
+    const day = options.groupBy === null ? null : group.day;
+    if (!day) {
+      rows(start, start + group.items.length, 0, options.gap);
+      start += group.items.length;
+      index += 1;
+      continue;
+    }
+    // Sorted by a date, newest or oldest first, a month's days follow one another.
+    const month = day.slice(0, 7);
+    const year = Number(day.slice(0, 4));
+    let end = index;
+    let monthEnd = start;
+    while (end < groups.length && groups[end]!.day?.slice(0, 7) === month) {
+      monthEnd += groups[end]!.items.length;
+      end += 1;
+    }
+    blocks.push({ kind: "month", top, height: options.monthHeight, month, year, first: start, count: monthEnd - start });
+    top += options.monthHeight;
+    if (options.groupBy === "month") {
+      rows(start, monthEnd, year, options.dayGap);
+    } else {
+      for (let dayIndex = index; dayIndex < end; dayIndex += 1) {
+        const dayEnd = start + groups[dayIndex]!.items.length;
+        blocks.push({ kind: "day", top, height: options.dayHeight, group: dayIndex, year });
+        top += options.dayHeight;
+        rows(start, dayEnd, year, options.dayGap);
+        start = dayEnd;
       }
-      blocks.push({ kind: "day", top, height: options.dayHeight, group: groupIndex, year });
-      top += options.dayHeight;
     }
-    for (const row of rows) {
-      blocks.push({ kind: "row", top: top + row.top, height: row.height, group: groupIndex, year, tiles: row.tiles });
-    }
-    top += height + (day ? options.dayGap : options.gap);
-  });
+    start = monthEnd;
+    index = end;
+  }
   return { blocks, height: Math.max(0, top), width: options.width };
 }
 

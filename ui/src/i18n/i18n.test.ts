@@ -103,10 +103,19 @@ describe("dates and numbers", () => {
     expect(formatter("it").monthHeading("2026-11")).toBe("Novembre 2026");
   });
 
-  it("writes Italian days small inside a sentence", () => {
+  it("writes Italian days and months small inside a sentence", () => {
     const { t, f } = createI18n("it", "it-IT");
     expect(t.fromDay(f.day("2026-11-28"))).toBe("di sabato 28 novembre");
     expect(f.dayInSentence("2024-11-28", 2026)).toBe("giovedì 28 novembre 2024");
+    expect(t.fromMonth(f.month("2026-11"))).toBe("di novembre 2026");
+  });
+
+  it("says where a selection is from, a whole month too", () => {
+    const de = createI18n("de", "de-DE");
+    expect(de.t.fromMonth(de.f.month("2026-11"))).toBe("vom November 2026");
+    const en = createI18n("en", "en-GB");
+    expect(en.t.fromMonth(en.f.month("2026-11"))).toBe("from November 2026");
+    expect(en.t.selectMonth(214, en.f.month("2026-11"))).toBe("Select all 214 items of November 2026");
   });
 
   it("follows Windows' region for numbers", () => {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Captures the key screens on the mock backend for review (the timeline, a day selected, the viewer, a slideshow,
-// Albums, From phone, Settings and the first start), in English and the timeline and From phone in German and Italian,
-// where longer words find a button too narrow; and the phone's page, from its build (npm run build), with Gallery's
-// answers stood in for:
+// Captures the key screens on the mock backend for review (the timeline, a day selected, the timeline by month, the
+// viewer, a slideshow, Albums, From phone, Settings and the first start), in English and the timeline and From phone
+// in German and Italian, where longer words find a button too narrow; and the phone's page, from its build (npm run
+// build), with Gallery's answers stood in for:
 //
 //     node scripts/screenshots.mjs <folder>
 //
@@ -142,6 +142,16 @@ async function main() {
     await capture(page, "selected-day");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: /^Sort: / }).click();
+    await page.getByRole("menuitemradio", { name: "Month" }).click();
+    await page.waitForSelector(".month[data-selectable]");
+    // Off the tiles, which show their circle under the pointer.
+    await page.mouse.move(4, 4);
+    await capture(page, "timeline-by-month");
+    await page.getByRole("button", { name: /^Sort: / }).click();
+    await page.getByRole("menuitemradio", { name: "Day" }).click();
+    await page.waitForSelector(".day");
 
     await page.locator(".tile-open").nth(3).click();
     await page.waitForSelector(".viewer .details-sections");

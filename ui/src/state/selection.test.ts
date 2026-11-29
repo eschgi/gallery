@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  dayState,
+  groupState,
   keepShown,
   NOTHING_SELECTED,
   selectAll,
   selectedCount,
   selectRange,
-  toggleDay,
+  toggleGroup,
   toggleItem,
 } from "./selection";
 
@@ -23,22 +23,22 @@ describe("toggleItem", () => {
   });
 });
 
-describe("a day's circle", () => {
+describe("a day's or a month's circle", () => {
   it("is empty, partial or full", () => {
-    expect(dayState(NOTHING_SELECTED, day)).toBe("none");
-    expect(dayState(new Set([12]), day)).toBe("some");
-    expect(dayState(new Set(day), day)).toBe("all");
-    expect(dayState(new Set([99]), day)).toBe("none");
-    expect(dayState(new Set([1]), [])).toBe("none");
+    expect(groupState(NOTHING_SELECTED, day)).toBe("none");
+    expect(groupState(new Set([12]), day)).toBe("some");
+    expect(groupState(new Set(day), day)).toBe("all");
+    expect(groupState(new Set([99]), day)).toBe("none");
+    expect(groupState(new Set([1]), [])).toBe("none");
   });
 
   it("selects the whole day from nothing and from part of it", () => {
-    expect([...toggleDay(NOTHING_SELECTED, day)].sort()).toEqual(day);
-    expect([...toggleDay(new Set([12, 99]), day)].sort()).toEqual([...day, 99]);
+    expect([...toggleGroup(NOTHING_SELECTED, day)].sort()).toEqual(day);
+    expect([...toggleGroup(new Set([12, 99]), day)].sort()).toEqual([...day, 99]);
   });
 
   it("deselects the whole day when all of it is selected, keeping other days", () => {
-    const next = toggleDay(new Set([...day, 99]), day);
+    const next = toggleGroup(new Set([...day, 99]), day);
     expect([...next]).toEqual([99]);
   });
 

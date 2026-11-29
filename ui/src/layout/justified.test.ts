@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TimelineGroup } from "../api/types";
+import type { TimelineEntry, TimelineGroup } from "../api/types";
 import {
   clampAspect,
   firstBlockBelow,
@@ -8,6 +8,8 @@ import {
   rowHeightFor,
   TIMELINE_METRICS,
   visibleBlocks,
+  type Block,
+  type TimelineLayout,
 } from "./justified";
 
 const options = { width: 1000, rowHeight: 180, gap: 4 };
@@ -15,6 +17,19 @@ const options = { width: 1000, rowHeight: 180, gap: 4 };
 function rightEdge(row: { tiles: { left: number; width: number }[] }): number {
   const last = row.tiles[row.tiles.length - 1]!;
   return last.left + last.width;
+}
+
+/** Every tile's place, from the top. */
+function places(layout: TimelineLayout): number[] {
+  return layout.blocks.flatMap((block) => (block.kind === "row" ? block.tiles.map((tile) => tile.index) : []));
+}
+
+function monthsOf(layout: TimelineLayout) {
+  return layout.blocks.filter((block): block is Extract<Block, { kind: "month" }> => block.kind === "month");
+}
+
+function rowsOf(layout: TimelineLayout) {
+  return layout.blocks.filter((block): block is Extract<Block, { kind: "row" }> => block.kind === "row");
 }
 
 describe("justify", () => {
@@ -80,6 +95,13 @@ describe("justify", () => {
     expect(rows[0]!.height).toBeLessThan(options.rowHeight);
   });
 
+  it("lays out a part of the aspects, its tiles at their index in all of them", () => {
+    const aspects = [1.5, 1.5, 0.75, 1.78, 1, 1.33];
+    const { rows } = justify(aspects, options, 2, 5);
+    expect(rows.flatMap((row) => row.tiles.map((tile) => tile.index))).toEqual([2, 3, 4]);
+    expect(justify(aspects, options, 3, 3)).toEqual({ rows: [], height: 0 });
+  });
+
   it("crops aspects beyond 1:2 and 3:1", () => {
     expect(clampAspect(10)).toBe(3);
     expect(clampAspect(0.1)).toBe(0.5);
@@ -94,7 +116,7 @@ describe("layoutTimeline", () => {
     { day: "2026-11-27", items: [[4, 1500, 0, 0, 600, 1]] },
     { day: "2026-10-31", items: [[5, 1778, 0, 0, 600, 1], [6, 1000, 0, 0, 601, 1]] },
   ];
-  const metrics = { ...options, ...TIMELINE_METRICS, grouped: true };
+  const metrics = { ...options, ...TIMELINE_METRICS, groupBy: "day" as const };
 
   it("heads each month and each day", () => {
     const layout = layoutTimeline(groups, metrics);
@@ -117,9 +139,79 @@ describe("layoutTimeline", () => {
   it("shows one grid without headings when the sort is by name or size", () => {
     const layout = layoutTimeline([{ day: null, items: groups.flatMap((group) => group.items) }], {
       ...metrics,
-      grouped: false,
+      groupBy: null,
     });
     expect(layout.blocks.every((block) => block.kind === "row")).toBe(true);
+  });
+
+  it("runs a month's days together under the month's heading when grouped by month", () => {
+    const layout = layoutTimeline(groups, { ...metrics, groupBy: "month" });
+    expect(layout.blocks.map((block) => block.kind)).toEqual(["month", "row", "month", "row"]);
+    // November's two days share one row.
+    expect(rowsOf(layout).map((row) => row.tiles.map((tile) => tile.index))).toEqual([
+      [0, 1, 2, 3],
+      [4, 5],
+    ]);
+  });
+
+  it("gives each month's heading the places of its items, by day and by month", () => {
+    for (const groupBy of ["day", "month"] as const) {
+      const months = monthsOf(layoutTimeline(groups, { ...metrics, groupBy }));
+      expect(months.map((block) => [block.month, block.first, block.count])).toEqual([
+        ["2026-11", 0, 4],
+        ["2026-10", 4, 2],
+      ]);
+    }
+  });
+
+  it("points each tile at the item's place in the whole timeline, every item once", () => {
+    for (const groupBy of ["day", "month", null] as const) {
+      expect(places(layoutTimeline(groups, { ...metrics, groupBy }))).toEqual([0, 1, 2, 3, 4, 5]);
+    }
+  });
+
+  it("fills the width with every row of a month but its last, across its days", () => {
+    const aspectsMilli = [1500, 750, 1333];
+    const days: TimelineGroup[] = Array.from({ length: 12 }, (_, day) => ({
+      day: `2026-11-${String(28 - day).padStart(2, "0")}`,
+      items: aspectsMilli.slice(0, 1 + (day % 3)).map((aspect, at): TimelineEntry => [day * 10 + at, aspect, 0, 0, 600, 1]),
+    }));
+    const rows = rowsOf(layoutTimeline(days, { ...metrics, groupBy: "month" }));
+    expect(rows.length).toBeGreaterThan(2);
+    for (const row of rows.slice(0, -1)) {
+      expect(rightEdge(row)).toBe(options.width);
+    }
+  });
+
+  it("is far shorter by month where the days hold few items", () => {
+    const days: TimelineGroup[] = Array.from({ length: 28 }, (_, day) => ({
+      day: `2026-11-${String(28 - day).padStart(2, "0")}`,
+      items: [
+        [day * 2, 1500, 0, 0, 600, 1],
+        [day * 2 + 1, 1333, 0, 0, 610, 1],
+      ],
+    }));
+    const byDay = layoutTimeline(days, metrics);
+    const byMonth = layoutTimeline(days, { ...metrics, groupBy: "month" });
+    expect(byMonth.height).toBeLessThan(byDay.height / 2);
+    expect(places(byMonth)).toEqual(places(byDay));
+  });
+
+  it("lays out 100,000 items by month, each once and in order", () => {
+    const days: TimelineGroup[] = [];
+    let id = 0;
+    for (let day = 0; day < 4000; day += 1) {
+      const date = new Date(Date.UTC(2026, 10, 28) - day * 86_400_000).toISOString().slice(0, 10);
+      days.push({
+        day: date,
+        items: Array.from({ length: 25 }, (_, at): TimelineEntry => [(id += 1), [1500, 750, 1333, 1778, 1000][at % 5]!, 0, 0, 600, 1]),
+      });
+    }
+    const layout = layoutTimeline(days, { ...metrics, groupBy: "month" });
+    const laidOut = places(layout);
+    expect(laidOut).toHaveLength(100_000);
+    expect(laidOut.every((place, at) => place === at)).toBe(true);
+    expect(monthsOf(layout).reduce((sum, block) => sum + block.count, 0)).toBe(100_000);
   });
 
   it("finds the blocks near the viewport", () => {

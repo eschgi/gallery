@@ -14,14 +14,14 @@ import {
   NOTHING_SELECTED,
   selectAll,
   selectRange,
-  toggleDay,
+  toggleGroup,
   toggleItem,
   type Selection,
 } from "../state/selection";
 import { Viewer } from "../viewer/Viewer";
 import { AlbumPicker } from "./AlbumPicker";
 import { ShowControl, SizeControl, SortControl } from "./HeaderControls";
-import { daysOf, entryOf, inOrder, useTimelineModel, type TimelineModel } from "./model";
+import { daysOf, entryOf, inOrder, useTimelineModel, wholeMonthOf, type TimelineModel } from "./model";
 import { moveMessage } from "./moveMessage";
 import { TimelineGrid, type GridHandlers } from "./TimelineGrid";
 import "./timeline.css";
@@ -145,12 +145,9 @@ export function TimelineView({
 
   const handlers = useMemo<GridHandlers>(
     () => ({
-      onToggleDay: (group) => {
-        const ids = modelRef.current?.groupIds[group];
-        if (ids) {
-          setSelection((current) => toggleDay(current, ids));
-          lastClicked.current = ids[0] ?? null;
-        }
+      onToggleGroup: (ids) => {
+        setSelection((current) => toggleGroup(current, ids));
+        lastClicked.current = ids[0] ?? null;
       },
       onOpen: (id) => {
         setViewerIndex(modelRef.current?.position.get(id) ?? 0);
@@ -180,6 +177,10 @@ export function TimelineView({
 
   const selectedIds = useMemo(() => (model ? inOrder(model, selection) : []), [model, selection]);
   const days = useMemo(() => (model ? daysOf(model, selection) : []), [model, selection]);
+  const month = useMemo(
+    () => (model ? wholeMonthOf(model, days, selectedIds.length) : null),
+    [model, days, selectedIds.length],
+  );
 
   const fail = useCallback(
     (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }),
@@ -293,10 +294,19 @@ export function TimelineView({
   }, [keysElsewhere]);
 
   const [currentYear] = useState(() => new Date().getFullYear());
-  const suggestedName =
-    days.length === 1 ? f.dateLong(days[0]!) : days.length > 1 ? f.dayRange(days[0]!, days[days.length - 1]!) : t.untitledAlbum;
-  const selectionFrom =
-    days.length === 1 ? t.fromDay(f.dayInSentence(days[0]!, currentYear)) : days.length > 1 ? t.fromDays(days.length) : null;
+  // A new album is named after what is selected: a day, a whole month, or the days from the first to the last.
+  let suggestedName = t.untitledAlbum;
+  let selectionFrom: string | null = null;
+  if (month) {
+    suggestedName = f.monthHeading(month);
+    selectionFrom = t.fromMonth(f.month(month));
+  } else if (days.length === 1) {
+    suggestedName = f.dateLong(days[0]!);
+    selectionFrom = t.fromDay(f.dayInSentence(days[0]!, currentYear));
+  } else if (days.length > 1) {
+    suggestedName = f.dayRange(days[0]!, days[days.length - 1]!);
+    selectionFrom = t.fromDays(days.length);
+  }
   const [headerBar, setHeaderBar] = useState<HTMLElement | null>(null);
   useCompactActions(headerBar);
 
@@ -428,6 +438,7 @@ export function TimelineView({
         key={memoryKey}
         model={model}
         rowHeight={rowHeightFor(settings.thumbnailSize)}
+        groupBy={settings.groupBy}
         selection={selection}
         memoryKey={memoryKey}
         handlers={handlers}

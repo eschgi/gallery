@@ -341,6 +341,16 @@ mark.hit {
   background: var(--surface-2);
 }
 
+.menu-item:disabled {
+  background: none;
+  color: var(--text-3);
+  cursor: default;
+}
+
+.menu-item:disabled .menu-check {
+  color: var(--text-3);
+}
+
 .menu-item .menu-check {
   flex: none;
   width: 16px;

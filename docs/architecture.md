@@ -193,11 +193,16 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   ratios (rows of one height, as Google Photos and Immich have them) without loading every item, so the scroll height and
   the scrubber are right from the start.
 - Only the rows near the viewport are in the page (virtualized); their items are fetched a month at a time and cached.
-- **Selecting.** A day's circle selects or deselects the whole day, a half-selected day shows a dash; an item's circle
-  (on hover, and on every item while something is selected) selects it; Shift-click selects a range, Ctrl+A everything,
-  Esc clears. While something is selected, the top bar carries the selection's actions.
+- **Selecting.** A day's circle (a month's, grouped by month) selects or deselects the whole day or month, a
+  half-selected one shows a dash; an item's circle (on hover, and on every item while something is selected) selects it;
+  Shift-click selects a range, Ctrl+A everything, Esc clears. While something is selected, the top bar carries the
+  selection's actions.
 - **Sorting.** Date taken (the default), date modified, date added, name and file size, newest or oldest first. The
-  dates group into days; name and size show one grid.
+  dates group into days, or into months (the setting `groupBy`); name and size show one grid.
+- **By month.** The core groups into days whichever the grouping, so that the timeline's data, the viewer's place in
+  its day and the selection's days stay as they are. The UI lays out a month's days as one run of rows
+  (`ui/src/layout/justified.ts`), each tile pointing at its item's place in the whole order, and takes the month from the
+  day's first seven characters, so that no date is worked out again. Switching keeps the item at the top where it was.
 
 ### Videos
 

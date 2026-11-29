@@ -90,13 +90,16 @@ export function makeIt(f: Formatter): Dictionary {
       largest: "Più grandi prima",
       smallest: "Più piccoli prima",
     },
-    sortNote: "Le date dividono la cronologia in giorni. Nome e dimensione mostrano un’unica griglia.",
+    groupBy: "Raggruppa per",
+    groupings: { day: "Giorno", month: "Mese" },
+    sortNote: "Le date dividono la cronologia in giorni o mesi. Nome e dimensione mostrano un’unica griglia.",
     sortLabel: (field, order) => `Ordine: ${field}, ${order}`,
     thumbnailSize: "Dimensione delle miniature",
 
     clearSelection: "Annulla la selezione",
     selected: (count) => pick(count, `${n(count)} selezionato`, `${n(count)} selezionati`),
     fromDay: (day) => `di ${day}`,
+    fromMonth: (month) => `di ${month}`,
     fromDays: (count) => pick(count, `da ${n(count)} giorno`, `da ${n(count)} giorni`, `da ${n(count)} di giorni`),
     addToAlbum: "Aggiungi all’album",
     copyTo: "Copia in…",
@@ -144,13 +147,17 @@ export function makeIt(f: Formatter): Dictionary {
     recycleDetail: (count) => (one(count) ? "Puoi ripristinarlo dal Cestino." : "Puoi ripristinarli dal Cestino."),
     cancel: "Annulla",
 
-    dayCount: (count, selectedCount) =>
+    groupCount: (count, selectedCount) =>
       selectedCount > 0
         ? `${items(count)} · ${pick(selectedCount, `${n(selectedCount)} selezionato`, `${n(selectedCount)} selezionati`)}`
         : items(count),
     selectDay: (count, day) => (one(count) ? `Seleziona l’elemento di ${day}` : `Seleziona tutti gli elementi di ${day}`),
     deselectDay: (count, day) =>
       one(count) ? `Deseleziona l’elemento di ${day}` : `Deseleziona tutti gli elementi di ${day}`,
+    selectMonth: (count, month) =>
+      one(count) ? `Seleziona l’elemento di ${month}` : `Seleziona tutti gli elementi di ${month}`,
+    deselectMonth: (count, month) =>
+      one(count) ? `Deseleziona l’elemento di ${month}` : `Deseleziona tutti gli elementi di ${month}`,
     itemLabel: (kind, day, time) =>
       day ? `${kind === "video" ? "Video" : "Foto"} di ${day}, ore ${time}` : `${kind === "video" ? "Video" : "Foto"}, ore ${time}`,
     selectItem: (kind: ItemKind, time) => `Seleziona ${kind === "video" ? "il video" : "la foto"} delle ${time}`,

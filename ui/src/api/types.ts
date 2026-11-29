@@ -15,6 +15,8 @@ export type TakenSource =
 export type SortField = "taken" | "modified" | "added" | "name" | "size";
 export type SortOrder = "desc" | "asc";
 export type ShowFilter = "all" | "photos" | "videos";
+/** How the timeline groups its items while sorted by a date: each day, or each month's days together. */
+export type GroupBy = "day" | "month";
 
 export type AlbumRef = { kind: "own"; id: number } | { kind: "folder"; id: number };
 
@@ -134,6 +136,8 @@ export interface Settings {
   sort: SortField;
   order: SortOrder;
   show: ShowFilter;
+  /** Days or months, while the sort is by a date. */
+  groupBy: GroupBy;
   firstRunDone: boolean;
   /** How long a slideshow shows a photo, in seconds: 3, 5, 10 or 20. */
   slideshowSeconds: number;

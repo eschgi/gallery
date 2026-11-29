@@ -1,11 +1,12 @@
-// Selecting in the timeline: an item at a time, a whole day by its circle, a range with Shift, everything with Ctrl+A.
-// A selection is a set of item ids; these functions return a new set and leave the old one as it was.
+// Selecting in the timeline: an item at a time, a whole day or month by its circle, a range with Shift, everything with
+// Ctrl+A. A selection is a set of item ids; these functions return a new set and leave the old one as it was.
 
 export type Selection = ReadonlySet<number>;
 
 export const NOTHING_SELECTED: Selection = new Set<number>();
 
-export type DayState = "none" | "some" | "all";
+/** A day's or a month's circle. */
+export type GroupState = "none" | "some" | "all";
 
 export function toggleItem(selection: Selection, id: number): Selection {
   const next = new Set(selection);
@@ -30,8 +31,8 @@ export function selectedCount(selection: Selection, ids: readonly number[]): num
   return count;
 }
 
-/** A day's circle: empty, a dash when part of the day is selected, a tick when all of it is. */
-export function dayState(selection: Selection, ids: readonly number[]): DayState {
+/** A day's or a month's circle: empty, a dash when part of its items are selected, a tick when all of them are. */
+export function groupState(selection: Selection, ids: readonly number[]): GroupState {
   const count = selectedCount(selection, ids);
   if (count === 0 || ids.length === 0) {
     return "none";
@@ -39,10 +40,10 @@ export function dayState(selection: Selection, ids: readonly number[]): DayState
   return count === ids.length ? "all" : "some";
 }
 
-/** Selects the whole day, or deselects it when all of it is selected. */
-export function toggleDay(selection: Selection, ids: readonly number[]): Selection {
+/** Selects the whole day or month, or deselects it when all of it is selected. */
+export function toggleGroup(selection: Selection, ids: readonly number[]): Selection {
   const next = new Set(selection);
-  if (dayState(selection, ids) === "all") {
+  if (groupState(selection, ids) === "all") {
     for (const id of ids) {
       next.delete(id);
     }

@@ -8,11 +8,12 @@ where they are and changes a file only when you ask: copied, moved or put in the
 
 ## What it does
 
-- **Timeline**: photos and videos in justified rows under their day, sorted by the date they were taken (from their
-  EXIF or QuickTime data), or by date modified, date added, name or size. A scrubber jumps through the years.
-- **Select a day with one click**, or single items, a range, or everything; then add them to an album, copy or move
-  them to a folder, show them in Explorer or move them to the Recycle Bin. Moved within your folders, they keep their
-  albums.
+- **Timeline**: photos and videos in justified rows under their day, or under their month for an overview, sorted by the
+  date they were taken (from their EXIF or QuickTime data), or by date modified, date added, name or size. A scrubber
+  jumps through the years.
+- **Select a day with one click**, or a whole month when grouped by month, single items, a range, or everything; then
+  add them to an album, copy or move them to a folder, show them in Explorer or move them to the Recycle Bin. Moved
+  within your folders, they keep their albums.
 - **Albums**: your own, and one for each folder with photos or videos, found by themselves. A search finds them by
   name, folder or date when there are many. No album moves a file.
 - **Viewer** for photos and videos, with the details: when it was taken and where that date came from, the camera, the
