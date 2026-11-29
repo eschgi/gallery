@@ -323,8 +323,9 @@ Gallery speaks English, German and Italian.
 - **CI** on GitHub Actions (`.github/workflows/build.yml`, for pull requests, `main` and by hand): Ubuntu runs every
   check (the UI's lint, types, tests and build, `cargo fmt`, `cargo clippy` and `cargo test` of the workspace, the Git
   hook's tests); `windows-latest` tests the Rust code, builds the program and its ZIP (`tauri build --no-bundle`, then
-  `packaging/package.ps1`), installs it with Windows PowerShell 5.1, starts it, uninstalls it with PowerShell 7 and
-  keeps the ZIP as the run's artifact.
+  `packaging/package.ps1`), installs it with Windows PowerShell 5.1, starts it (its window and WebView shown; with
+  `--background` neither, until a second start makes them), uninstalls it with PowerShell 7 and keeps the ZIP as the
+  run's artifact.
 - **Licenses.** `LICENSES.txt` lists what the program ships: the Rust crates through `cargo-about`, the UI's npm
   packages from `package-lock.json`, and Inter (`packaging/licenses/`). A component under a license not accepted there
   fails the ZIP.

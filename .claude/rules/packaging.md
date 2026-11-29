@@ -26,6 +26,8 @@ paths:
 - A running Gallery is ended with `Gallery.exe --quit`, never by closing its window, which only hides it in the
   notification area; what has not ended 15 seconds later is stopped by force.
 - CI (`.github/workflows/build.yml`) parses the scripts in both PowerShells, builds the ZIP, installs it with 5.1,
-  starts `Gallery.exe` with `GALLERY_DATA_DIR`, ends it with `--quit`, starts it with `--background` (no window) and ends
-  it again, and uninstalls it with 7, a startup entry with it: a change to what is installed changes those checks with
-  it.
+  starts `Gallery.exe` with `GALLERY_DATA_DIR`, ends it with `--quit`, starts it with `--background` (no window and no
+  WebView until a second start makes them) and ends it again, and uninstalls it with 7, a startup entry with it: a
+  change to what is installed changes those checks with it. Windows counts windows of Gallery's that are never drawn as
+  visible (tao's event loop's, the single instance's), so `MainWindowHandle` is never zero: a check finds Gallery's
+  window by its title, `Gallery`, and its WebView by the `msedgewebview2.exe` it starts.

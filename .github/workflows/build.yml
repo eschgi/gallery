@@ -152,7 +152,60 @@ jobs:
           Write-Host "Settings > Apps lists Gallery $($entry.DisplayVersion) in $($entry.InstallLocation)"
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Gallery.lnk'))) { throw 'No Start menu shortcut' }
 
-          # The program starts, opens its library in a data folder of its own and keeps running.
+          # Windows counts as visible windows of Gallery's that are never drawn (tao's for its event loop, the single
+          # instance's): its own window is told apart by its title, and its WebView by the msedgewebview2.exe it starts.
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Collections.Generic;
+          using System.Runtime.InteropServices;
+          using System.Text;
+
+          public static class GalleryWindows
+          {
+              private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
+
+              [DllImport("user32.dll")]
+              private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
+
+              [DllImport("user32.dll")]
+              private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+              [DllImport("user32.dll")]
+              private static extern bool IsWindowVisible(IntPtr window);
+
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+              private static extern int GetWindowText(IntPtr window, StringBuilder text, int length);
+
+              // The titles of the process's top-level windows; with visibleOnly, of those shown.
+              public static string[] Titles(int processId, bool visibleOnly)
+              {
+                  var titles = new List<string>();
+                  EnumWindows((window, parameter) =>
+                  {
+                      uint owner;
+                      GetWindowThreadProcessId(window, out owner);
+                      if (owner == (uint)processId && (!visibleOnly || IsWindowVisible(window)))
+                      {
+                          var text = new StringBuilder(256);
+                          if (GetWindowText(window, text, text.Capacity) > 0)
+                          {
+                              titles.Add(text.ToString());
+                          }
+                      }
+                      return true;
+                  }, IntPtr.Zero);
+                  return titles.ToArray();
+              }
+          }
+          '@
+          function Test-GalleryWindow([System.Diagnostics.Process] $process, [bool] $visibleOnly) {
+            [GalleryWindows]::Titles($process.Id, $visibleOnly) -contains 'Gallery'
+          }
+          function Get-WebViewCount([System.Diagnostics.Process] $process) {
+            @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id) AND Name = 'msedgewebview2.exe'").Count
+          }
+
+          # The program starts, opens its library in a data folder of its own, shows its window and keeps running.
           $data = Join-Path $env:RUNNER_TEMP 'gallery-data'
           $env:GALLERY_DATA_DIR = $data
           $gallery = Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -PassThru
@@ -161,6 +214,8 @@ jobs:
           if (Test-Path $log) { Get-Content $log }
           if ($gallery.HasExited) { throw "Gallery.exe ended with exit code $($gallery.ExitCode)" }
           if (-not (Test-Path (Join-Path $data 'library.sqlite'))) { throw 'Gallery.exe made no library.sqlite' }
+          if (-not (Test-GalleryWindow $gallery $true)) { throw 'Gallery.exe showed no window' }
+          if ((Get-WebViewCount $gallery) -eq 0) { throw 'Gallery.exe started no WebView' }
 
           # Closing the window only hides it in the notification area; --quit, as install.ps1 and uninstall.ps1 run it,
           # ends the Gallery running.
@@ -171,18 +226,32 @@ jobs:
           }
           Write-Host 'Gallery quit when asked to.'
 
-          # Started as Windows starts it at sign-in, Gallery runs in the notification area without its window.
+          # Started as Windows starts it at sign-in, Gallery runs in the notification area: no window and no WebView
+          # until it is opened.
           $background = Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -ArgumentList '--background' -PassThru
           Start-Sleep -Seconds 10
           if ($background.HasExited) { throw "Gallery.exe --background ended with exit code $($background.ExitCode)" }
-          $background.Refresh()
-          if ($background.MainWindowHandle -ne [IntPtr]::Zero) { throw 'Gallery.exe --background showed a window' }
+          if (Test-GalleryWindow $background $false) { throw 'Gallery.exe --background made a window' }
+          if ((Get-WebViewCount $background) -ne 0) { throw 'Gallery.exe --background started a WebView' }
+
+          # Started again, as from the Start menu, the Gallery running makes its window then, on a thread of its own.
+          Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -Wait
+          $shown = $false
+          for ($second = 0; ($second -lt 30) -and (-not $shown); $second++) {
+            Start-Sleep -Seconds 1
+            $shown = Test-GalleryWindow $background $true
+          }
+          if (-not $shown) {
+            if (Test-Path $log) { Get-Content $log }
+            throw 'Gallery.exe --background showed no window when started again'
+          }
+          if ((Get-WebViewCount $background) -eq 0) { throw 'Gallery.exe --background started no WebView when started again' }
           Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -ArgumentList '--quit' -Wait
           if (-not $background.WaitForExit(15000)) {
             Stop-Process -Id $background.Id -Force
             throw 'Gallery.exe --background did not quit when asked to'
           }
-          Write-Host 'Gallery started in the background without its window, and quit when asked to.'
+          Write-Host 'Gallery started in the background without its window, showed it when started again and quit.'
           Remove-Item Env:\GALLERY_DATA_DIR
 
           # Started with Windows, Gallery has an entry among the startup apps, as it writes it: the uninstall removes it.
