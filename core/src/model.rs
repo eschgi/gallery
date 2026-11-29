@@ -242,6 +242,10 @@ pub struct Settings {
     pub stay_in_tray: bool,
     /// Whether the window, closed the first time, said that Gallery stays in the notification area.
     pub close_hint_shown: bool,
+    /// The viewer's volume for videos, 0 to 100.
+    pub video_volume: u8,
+    /// Whether the viewer plays videos without sound.
+    pub video_muted: bool,
 }
 
 impl Default for Settings {
@@ -265,6 +269,8 @@ impl Default for Settings {
             receive_at_start: false,
             stay_in_tray: true,
             close_hint_shown: false,
+            video_volume: 100,
+            video_muted: false,
         }
     }
 }
@@ -291,6 +297,8 @@ pub struct SettingsPatch {
     pub receive_at_start: Option<bool>,
     pub stay_in_tray: Option<bool>,
     pub close_hint_shown: Option<bool>,
+    pub video_volume: Option<u8>,
+    pub video_muted: Option<bool>,
 }
 
 /// What the indexer is doing.
@@ -393,6 +401,93 @@ pub struct CacheInfo {
     pub path: String,
 }
 
+/// A video's facts, as its file tells them, and what the viewer needs to play it (`Library::video_info`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoInfo {
+    pub duration_ms: Option<u64>,
+    /// As displayed, its rotation applied.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// Frames a second, on average.
+    pub frame_rate: Option<f64>,
+    /// The picture's format by its name: `H.264`, `HEVC`, `AV1`, `VP9`, `Motion JPEG`, `MPEG-2`, `DV`…
+    pub video_codec: Option<String>,
+    /// PQ, HLG or Dolby Vision.
+    pub hdr: bool,
+    /// The whole file's, bits a second.
+    pub bit_rate: Option<u64>,
+    /// The sound's format by its name: `AAC`, `MP3`, `PCM`, `Dolby Digital`…; `None` without sound.
+    pub audio_codec: Option<String>,
+    pub audio_channels: Option<u32>,
+    pub audio_sample_rate: Option<u32>,
+    /// The file's type with its codecs (RFC 6381), as the WebView is asked whether it plays the file as it is
+    /// (`canPlayType`): `video/mp4; codecs="avc1.640028, mp4a.40.2"`. `None` for a container the WebView does not read.
+    pub mime_type: Option<String>,
+    /// Whether the system decodes the picture, so that Gallery can convert the video for the WebView.
+    pub convertible: bool,
+    /// Whether it decodes the sound too: converted without it, a video plays silent.
+    pub audio_convertible: bool,
+    /// What the system lacks to decode the picture, where Microsoft offers it.
+    pub missing: Option<MissingCodec>,
+}
+
+/// What Windows lacks to decode a video: an extension from the Microsoft Store, or its media features.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MissingCodec {
+    /// *HEVC Video Extensions*.
+    Hevc,
+    /// *AV1 Video Extension*.
+    Av1,
+    /// *VP9 Video Extensions*.
+    Vp9,
+    /// *MPEG-2 Video Extension*.
+    Mpeg2,
+    /// Windows' media features themselves: an N edition without its *Media Feature Pack*.
+    MediaFeaturePack,
+}
+
+/// A video converted for the WebView, or on its way there (`Library::prepare_video`; the event `video-progress`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoPreparation {
+    pub item_id: i64,
+    pub state: PreparationState,
+    /// While it is prepared, 0 to 1.
+    pub progress: f32,
+    /// Once it is ready: the converted copy, which the WebView plays.
+    pub path: Option<String>,
+    /// Once it failed: why.
+    pub error: Option<crate::ErrorCode>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PreparationState {
+    Preparing,
+    Ready,
+    Failed,
+}
+
+/// The videos converted for the WebView, kept to play them again at once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoCacheInfo {
+    pub bytes: u64,
+    pub videos: u32,
+    /// The most kept: beyond it, the copies played longest ago go.
+    pub limit_bytes: u64,
+}
+
+/// A video's frame, saved as a photo beside it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedFrame {
+    pub path: String,
+    pub file_name: String,
+}
+
 /// What changed in the library, so that the UI fetches it again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -402,14 +497,16 @@ pub struct LibraryChange {
     pub folders: bool,
 }
 
-/// What the core tells the app, which passes it on to the UI as the events `index-status`, `library-changed` and
-/// `receive-status`.
+/// What the core tells the app, which passes it on to the UI as the events `index-status`, `library-changed`,
+/// `receive-status` and `video-progress`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LibraryEvent {
     Status(IndexStatus),
     Changed(LibraryChange),
     /// Receiving from phones changed: started or stopped, a phone sent, a file arrived (`receive-status`).
     Receive(ReceiveStatus),
+    /// A video being converted for the WebView came further, is ready or failed (`video-progress`).
+    Video(VideoPreparation),
 }
 
 /// A known folder the first start suggests.

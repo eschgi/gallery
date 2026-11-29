@@ -1,6 +1,6 @@
 //! The library through its API, on real files in temporary folders: scanning and scanning again, the timeline's sorts
-//! and filters, albums of one's own and from folders, library folders, thumbnails, copying, the Recycle Bin, settings
-//! and watching.
+//! and filters, albums of one's own and from folders, library folders, thumbnails, copying, the Recycle Bin, settings,
+//! watching, and videos: their facts, converting them, and saving a frame as a photo.
 
 mod common;
 
@@ -13,8 +13,8 @@ use common::{Exif, TestLibrary, Video, file_names, id_of, timeline_ids, wait_for
 use image::GenericImageView;
 
 use gallery_core::{
-    AlbumRef, Error, FolderState, IndexState, Library, LibraryEvent, PauseReason, SettingsPatch, ShowFilter, SortField,
-    SortOrder, ThumbnailSize, TimelineQuery,
+    AlbumRef, Error, ErrorCode, FolderState, IndexState, Library, LibraryEvent, PauseReason, PreparationState,
+    SettingsPatch, ShowFilter, SortField, SortOrder, TakenSource, ThumbnailSize, TimelineQuery,
 };
 
 fn photo_taken(path: &Path, date: &str, width: u32, height: u32) {
@@ -849,6 +849,104 @@ fn indexing_quietly_finishes_as_well() {
     test.library.set_quiet_indexing(false);
     test.wait_until_idle();
     assert_eq!(timeline_ids(&test.library).len(), 12);
+}
+
+#[test]
+fn a_videos_frame_becomes_a_photo_on_its_day_beside_it() {
+    let test = TestLibrary::new();
+    no_watching(&test);
+    let photos = test.folder("Photos");
+    let clip = photos.join("Alps").join("IMG_0931.MOV");
+    write_video(
+        &clip,
+        &Video {
+            brand: b"qt  ",
+            movie_header_unix: None,
+            duration_ms: 42_000,
+            width: 1920,
+            height: 1080,
+            turned: false,
+            keys: &[("com.apple.quicktime.creationdate", "2026-11-28T16:50:12+0100")],
+        },
+    );
+    photo_taken(&photos.join("Alps").join("IMG_0930.jpg"), "2026:11:28 16:49:00", 64, 48);
+    let original = fs::read(&clip).unwrap();
+    test.library.start();
+    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
+    test.wait_until_idle();
+    let library = &test.library;
+    let video = id_of(library, "IMG_0931.MOV");
+    let photo = id_of(library, "IMG_0930.jpg");
+
+    // The facts its boxes tell; it is a QuickTime file, which the WebView is asked about as an MP4 one.
+    let info = library.video_info(video).unwrap();
+    assert_eq!(info.duration_ms, Some(42_000));
+    assert_eq!((info.width, info.height), (Some(1920), Some(1080)));
+    assert!(info.mime_type.as_deref().unwrap().starts_with("video/mp4"));
+    assert!(matches!(library.video_info(photo), Err(Error::Invalid(_))));
+
+    // A frame 12.48 seconds in, as the viewer draws it.
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&common::quarters(48, 27))
+        .unwrap();
+    let saved = library.save_video_frame(video, 12_480, &jpeg).unwrap();
+    assert_eq!(saved.file_name, "IMG_0931_00m12s.jpg");
+    assert_eq!(Path::new(&saved.path).parent(), clip.parent());
+    // Saved again at the same moment, it never replaces the first.
+    let again = library.save_video_frame(video, 12_900, &jpeg).unwrap();
+    assert_eq!(again.file_name, "IMG_0931_00m12s (2).jpg");
+    assert!(matches!(
+        library.save_video_frame(video, 0, b"no jpeg"),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        library.save_video_frame(photo, 0, &jpeg),
+        Err(Error::Invalid(_))
+    ));
+
+    // The library reads it at once: taken at the video's moment, on its day, in the video's zone.
+    assert!(wait_for(20, || timeline_ids(library).len() == 4));
+    test.wait_until_idle();
+    let frame = library.item_details(id_of(library, "IMG_0931_00m12s.jpg")).unwrap();
+    assert_eq!(frame.taken_local, "2026-11-28T16:50:24");
+    assert_eq!(frame.taken_offset_minutes, Some(60));
+    assert_eq!(frame.taken_source, TakenSource::ExifOriginal);
+    assert_eq!((frame.width, frame.height), (Some(48), Some(27)));
+    // The video itself is as it was.
+    assert_eq!(fs::read(&clip).unwrap(), original);
+}
+
+#[test]
+fn a_video_the_system_cannot_convert_says_so() {
+    let test = TestLibrary::new();
+    no_watching(&test);
+    let photos = test.folder("Photos");
+    // An AVI file with nothing in it Gallery can read: no system decodes it, Windows' Media Foundation least of all.
+    fs::write(photos.join("MVI_2041.AVI"), b"RIFF\x04\0\0\0AVI ").unwrap();
+    test.library.start();
+    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
+    test.wait_until_idle();
+    let library = &test.library;
+    let video = id_of(library, "MVI_2041.AVI");
+    let info = library.video_info(video).unwrap();
+    assert_eq!(info.mime_type, None);
+    assert!(!info.convertible);
+
+    let started = library.prepare_video(video).unwrap();
+    assert_eq!(started.state, PreparationState::Preparing);
+    let failed = |events: &[LibraryEvent]| {
+        events.iter().any(|event| {
+            matches!(event, LibraryEvent::Video(preparation)
+                if preparation.item_id == video
+                    && preparation.state == PreparationState::Failed
+                    && preparation.error == Some(ErrorCode::Decode))
+        })
+    };
+    assert!(wait_for(20, || failed(&test.events.lock().unwrap())));
+    assert_eq!(library.video_cache().videos, 0);
+    library.clear_video_cache().unwrap();
+    assert!(library.converted_videos_dir().ends_with("videos"));
 }
 
 #[test]

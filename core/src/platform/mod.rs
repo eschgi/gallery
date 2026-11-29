@@ -6,7 +6,12 @@
 //!
 //! Receiving from a phone asks for the PC's network addresses and a few things of the file system: free space, the
 //! largest file a drive takes, a rename that never replaces a file, and hiding a folder.
+//!
+//! A video the WebView does not play as it is, Windows' Media Foundation reads and converts (`media_foundation.rs`);
+//! macOS and Linux do without for now.
 
+#[cfg(windows)]
+mod media_foundation;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
@@ -15,6 +20,7 @@ mod windows;
 use std::io;
 use std::net::Ipv4Addr;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 
 use crate::model::NetworkKind;
 
@@ -45,6 +51,44 @@ pub fn system_thumbnail(path: &Path, max_edge: u32) -> Option<image::RgbaImage> 
     {
         let _ = (path, max_edge);
         None
+    }
+}
+
+/// What the system's media framework reads of a video, and whether it decodes its picture and its sound: Media
+/// Foundation on Windows; none elsewhere yet.
+pub(crate) fn probe_video(path: &Path) -> crate::video::SystemProbe {
+    #[cfg(windows)]
+    {
+        media_foundation::probe(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        crate::video::SystemProbe::Unavailable {
+            missing_features: false,
+        }
+    }
+}
+
+/// Converts a video with the system's codecs into an MP4 file of H.264 and AAC, which the WebView plays, telling how
+/// far it came, and giving up (`Interrupted`) once `cancel` is set.
+pub(crate) fn convert_video(
+    source: &Path,
+    destination: &Path,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(f32),
+) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        media_foundation::convert(source, destination, cancel, progress)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (source, destination, cancel, progress);
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "converting a video takes Windows' Media Foundation",
+        ))
     }
 }
 

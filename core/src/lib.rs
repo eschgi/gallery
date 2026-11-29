@@ -2,8 +2,9 @@
 //!
 //! The library keeps the folders the user chose, the items found in them and all their subfolders, the albums and the
 //! thumbnails, in two SQLite databases in its data folder (`docs/architecture.md`). It reads files and never writes
-//! them: only [`Library::copy_items`], [`Library::move_items`], [`Library::move_to_recycle_bin`] and receiving from a
-//! phone touch the disk, when the user asks.
+//! them: only [`Library::copy_items`], [`Library::move_items`], [`Library::move_to_recycle_bin`],
+//! [`Library::save_video_frame`] and receiving from a phone touch the disk, when the user asks. Videos the WebView does
+//! not play are converted into copies of its own, in the data folder ([`Library::prepare_video`]).
 //!
 //! [`Library`] is the whole API the app uses. It is cheap to clone, and every method may be called from any thread.
 
@@ -16,6 +17,7 @@ mod bmff;
 mod db;
 mod files;
 mod folders;
+mod frame;
 mod indexer;
 mod metadata;
 mod names;
@@ -27,6 +29,7 @@ mod taken;
 mod thumbnails;
 mod time;
 mod timeline;
+mod video;
 mod watcher;
 
 use std::fs;
@@ -86,6 +89,20 @@ pub(crate) struct Inner {
     started: AtomicBool,
     /// Receiving from phones, off until the app turns it on.
     pub(crate) receiving: receive::Receiving,
+    /// The copies of videos converted for the WebView.
+    videos: Arc<video::VideoCache>,
+    /// Converting a video, one at a time.
+    preparations: video::Preparations,
+}
+
+/// A video as the viewer plays it, converts it or saves a frame of it.
+struct VideoItem {
+    path: PathBuf,
+    format: String,
+    size_bytes: u64,
+    stamp: i64,
+    taken_local: String,
+    taken_offset_minutes: Option<i32>,
 }
 
 /// An item as its thumbnail is made from it.
@@ -177,6 +194,39 @@ impl Inner {
             })
             .optional()?;
         Ok(item)
+    }
+
+    /// A video's file, its version and its date taken; a photo is refused.
+    fn video_item(&self, id: i64) -> Result<VideoItem> {
+        let connection = self.library.get()?;
+        let item = connection
+            .prepare_cached(
+                "select i.kind, i.relative_path, l.path, i.format, i.size_bytes, i.stamp, i.taken_local,
+                     i.taken_offset_minutes
+                 from item i join library_folder l on l.id = i.library_folder_id where i.id = ?1",
+            )?
+            .query_row([id], |row| {
+                let kind: i64 = row.get(0)?;
+                let relative: String = row.get(1)?;
+                let root: String = row.get(2)?;
+                Ok((
+                    kind,
+                    VideoItem {
+                        path: folders::absolute(Path::new(&root), &relative),
+                        format: row.get(3)?,
+                        size_bytes: row.get(4)?,
+                        stamp: row.get(5)?,
+                        taken_local: row.get(6)?,
+                        taken_offset_minutes: row.get(7)?,
+                    },
+                ))
+            })
+            .optional()?;
+        match item {
+            Some((kind, item)) if kind == scan::kind_code(ItemKind::Video) => Ok(item),
+            Some(_) => Err(Error::Invalid(format!("item {id} is no video"))),
+            None => Err(Error::NotFound(format!("item {id}"))),
+        }
     }
 
     /// The thumbnail kept, or made now and kept. `None` when no decoder can read the file.
@@ -378,8 +428,11 @@ impl Library {
                 threads: Mutex::new(Vec::new()),
                 started: AtomicBool::new(false),
                 receiving: receive::Receiving::new(data_dir),
+                videos: Arc::new(video::VideoCache::new(data_dir)),
+                preparations: video::Preparations::new(platform::convert_video),
             }),
         })
+        .inspect(|library: &Library| library.inner.videos.remove_partials())
     }
 
     /// The folder the library keeps its databases in.
@@ -818,6 +871,85 @@ impl Library {
         self.inner.status_changed(|status| status.thumbnails_done = 0);
         self.inner.indexer.wake();
         Ok(())
+    }
+
+    /// A video's facts for the details, the file's type with its codecs, which the UI asks the WebView whether it
+    /// plays, and whether the system can convert it for the WebView.
+    pub fn video_info(&self, id: i64) -> Result<VideoInfo> {
+        let item = self.inner.video_item(id)?;
+        Ok(video::info(&item.path, &item.format, item.size_bytes))
+    }
+
+    /// The video converted for the WebView: at once where it was before, else on its way, telling how far it came
+    /// with `video-progress` events ([`LibraryEvent::Video`]) until it is ready or failed. One video at a time: asking
+    /// for another stops the one before. The file itself is only read; the copy is kept in the data folder, the copies
+    /// played longest ago giving way beyond a limit.
+    pub fn prepare_video(&self, id: i64) -> Result<VideoPreparation> {
+        let item = self.inner.video_item(id)?;
+        let library = Arc::downgrade(&self.inner);
+        let tell: video::Tell = Arc::new(move |preparation| {
+            if let Some(inner) = library.upgrade() {
+                inner.emit(LibraryEvent::Video(preparation));
+            }
+        });
+        Ok(self
+            .inner
+            .preparations
+            .prepare(id, item.stamp, item.path, &self.inner.videos, tell)?)
+    }
+
+    /// Stops converting the video, when the viewer moved on from it before it was ready.
+    pub fn cancel_video_preparation(&self, id: i64) {
+        self.inner.preparations.cancel(id);
+    }
+
+    /// The folder the converted videos are kept in, which the app lets the WebView play from.
+    pub fn converted_videos_dir(&self) -> PathBuf {
+        let dir = self.inner.videos.dir().to_path_buf();
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
+
+    pub fn video_cache(&self) -> VideoCacheInfo {
+        self.inner.videos.info()
+    }
+
+    /// Deletes the converted videos; each is converted again when it is played next.
+    pub fn clear_video_cache(&self) -> Result<()> {
+        Ok(self.inner.videos.clear()?)
+    }
+
+    /// Saves a frame of a video, as the viewer drew it (a JPEG), as a new photo beside the video: named after the
+    /// video and the moment, numbered where that name is taken and never over a file, with the moment's date taken in
+    /// its EXIF. The library reads it at once.
+    pub fn save_video_frame(&self, id: i64, position_ms: u64, jpeg: &[u8]) -> Result<SavedFrame> {
+        let item = self.inner.video_item(id)?;
+        let taken = chrono::NaiveDateTime::parse_from_str(&item.taken_local, "%Y-%m-%dT%H:%M:%S")
+            .map_err(|error| Error::Other(format!("the video's date taken {}: {error}", item.taken_local)))?
+            + chrono::Duration::milliseconds(i64::try_from(position_ms).unwrap_or(i64::MAX));
+        let bytes = frame::with_date_taken(jpeg, taken, item.taken_offset_minutes)
+            .ok_or_else(|| Error::Invalid("the frame is no JPEG".into()))?;
+        let file_name = item
+            .path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let folder = item
+            .path
+            .parent()
+            .ok_or_else(|| Error::NotFound(format!("the folder of item {id}")))?;
+        let saved = frame::save(folder, &frame::name(&file_name, position_ms), bytes.as_slice())?;
+        // Indexed at once, without waiting for the watcher.
+        if let Ok(path) = folders::normalize(&saved) {
+            self.inner.indexer.queue_paths(vec![path]);
+        }
+        Ok(SavedFrame {
+            file_name: saved
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            path: saved.to_string_lossy().into_owned(),
+        })
     }
 
     /// Tells the library how to receive from phones: the port, the folder to use until the user chooses one, and the
