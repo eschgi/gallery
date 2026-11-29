@@ -2,9 +2,10 @@
 
 Gallery shows the photos and videos in the folders its user chooses: a timeline grouped by day, albums, and a viewer
 with each item's details. It reads the files where they are and changes none of them; only an operation the user asks
-for (copy or move to a folder, move to the Recycle Bin) touches the disk, and receiving from a phone, which puts the
-files the phone sends into the upload folder as new ones. It runs on Windows first; macOS and Linux follow from the same
-code.
+for (copy or move to a folder, move to the Recycle Bin, save a video's frame as a new photo beside it) touches the disk,
+and receiving from a phone, which puts the files the phone sends into the upload folder as new ones. A video the WebView
+cannot play is converted with Windows' own codecs into a copy in Gallery's data folder. It runs on Windows first; macOS
+and Linux follow from the same code.
 
 This page records the decisions and how the code carries them out. The screens are in [`ui.md`](ui.md), installing in
 [`installation.md`](installation.md).
@@ -163,15 +164,17 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   `hide_folder_album`, `copy_to`, `move_to_recycle_bin`, `reveal_in_explorer`, `open_in_default_app`,
   `library_folders`, `pick_folder`, `add_library_folders`, `remove_library_folder`, `rescan_library_folder`,
   `count_folder`, `index_status`, `pause_indexing`, `settings`, `set_settings`, `thumbnail_cache`, `clear_thumbnails`,
-  `open_data_folder`, `open_licenses` and `system_info`. Album search runs in the UI over `albums`.
+  `open_data_folder`, `open_licenses` and `system_info`; for videos `video_info`, `prepare_video`,
+  `cancel_video_preparation`, `video_cache`, `clear_video_cache`, `save_video_frame` (its JPEG as the request's raw
+  body, the item and the moment in its headers) and `open_codec_page`. Album search runs in the UI over `albums`.
 - **Events** the core sends and the app passes on: `index-status`, the indexing's progress, a few times a second at
   most; `library-changed`, which says whether items, albums or library folders changed, so that the UI fetches them
-  again and keeps its place.
+  again and keeps its place; `video-progress`, a video being converted for the WebView, at most once a percent.
 - **Protocols.** `thumb` (`http://thumb.localhost/<id>?size=grid|preview&v=<stamp>` on Windows) serves thumbnails out of
   `thumbnails.sqlite`, made then and there when one is missing, cached by the WebView for good as the stamp changes
   with the file. A few threads of the app's own answer it, the newest request first: what the timeline asked for last
-  is what is on screen. Originals come through Tauri's asset protocol, scoped to the library folders alone, with range
-  requests so that videos seek.
+  is what is on screen. Originals come through Tauri's asset protocol, scoped to the library folders and the converted
+  videos alone, with range requests so that videos seek.
 - **Dialogs.** The folder pickers are `rfd`'s, over the window, in Windows' own language.
 - **Capabilities.** The WebView gets these commands, the events and three calls on its window (`show`, `setTheme`,
   `setFullscreen`), and nothing else: no file system, dialog or shell of its own (`app/capabilities/main.json`).
@@ -198,13 +201,43 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
 
 ### Videos
 
-The WebView's `<video>` plays H.264 and AAC in MP4 and MOV and VP9 and AV1 in WebM; HEVC where Windows and the graphics
-card decode it. A video the WebView cannot play opens in the default app with one click.
+The viewer plays a video in the WebView's `<video>`, with controls of its own (`docs/ui.md`, *The video player*). The
+WebView plays H.264 and AAC in MP4 and MOV, VP9 and AV1 in WebM, and through its demuxer Matroska with those codecs;
+HEVC only where the graphics card decodes it. Whatever else Windows decodes, Gallery converts once with Windows' own
+codecs, so that it ships none:
+
+- **What a video is** (`core/src/video/`, `Library::video_info`): its tracks' formats from its MP4 or MOV boxes
+  (`bmff::read_tracks`: the codec and its profile from `avcC`, `hvcC`, `av1C` or `vpcC`, the frame rate from `stts`,
+  HDR from `colr` or Dolby Vision's box, the sound from `esds`), and on Windows what Media Foundation reads of any video
+  and whether it has the decoders (`platform/media_foundation.rs`). The core gives the file's type with its codecs as
+  RFC 6381 writes them (`video/mp4; codecs="hvc1.2.4.L153.B0, mp4a.40.2"`), and the UI asks the WebView
+  (`canPlayType`, `ui/src/viewer/playback.ts`): only the WebView knows what it plays.
+- **How it plays.** As it is where the WebView says it may; converted where it does not but Windows decodes the
+  picture, or where playing it as it is failed; else the viewer says what Windows lacks (HEVC's, AV1's, VP9's or
+  MPEG-2's extension from the Microsoft Store, or a Windows N's Media Feature Pack, `open_codec_page`) and offers the
+  default app. macOS and Linux convert nothing yet.
+- **Converting** (`Library::prepare_video`, `core/src/video/preparation.rs`): Media Foundation's Source Reader decodes
+  the picture to NV12 (progressive, resized to what the encoder takes: 4096 × 2304 pixels' worth, even sides) and the
+  sound to 16-bit PCM, which Gallery mixes down to two channels and makes 48 kHz unless it is 44.1 or 48 kHz already;
+  the Sink Writer encodes H.264 High (about 0.12 bits a pixel a frame, 1 to 40 Mbit/s) and AAC into an MP4 file,
+  on the graphics card's encoder where there is one. The rotation a phone wrote is kept. One video at a time, on a
+  thread of its own: the viewer asks for the one it shows, and moving on stops it. A sound Windows cannot decode leaves
+  the copy silent, and the viewer says so.
+- **The copies** are kept in `videos\` in the data folder, one per item and version (`<item>-<stamp>.mp4`), up to
+  10 GB: beyond it the copies played longest ago go; a copy on its way is a `.partial.mp4` of its own, and what an end
+  of the program cut off goes at the next start. Settings shows their space and deletes them.
+- **Media Foundation is loaded when first needed** (`LoadLibraryExW`), not linked: a Windows N without its Media Feature
+  Pack has no `mfplat.dll`, and Gallery starts there all the same.
+- **A frame saved as a photo** (`Library::save_video_frame`): the UI draws the frame on the screen from a `<video>` of
+  its own, which asks for the file with CORS so that the canvas may be read, and sends it as a JPEG; the core writes it
+  beside the video, named after it and the moment (`IMG_0931_00m12s.jpg`), numbered where that is taken and never over
+  a file, with the moment as its date taken in an EXIF segment (`DateTimeOriginal`, `OffsetTimeOriginal`,
+  `SubSecTimeOriginal`), so that it lands on the video's day, and indexes it at once.
 
 ### Where the data lives
 
-`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite`, `logs\` and `webview\`, WebView2's own cache
-and storage, which the app points there so that nothing of Gallery's lies elsewhere. With an empty file named
+`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite`, `videos\` (the converted videos), `logs\` and
+`webview\`, WebView2's own cache and storage, which the app points there so that nothing of Gallery's lies elsewhere. With an empty file named
 `portable` beside `Gallery.exe`, everything is kept in `data\` beside it instead, for a USB stick. A development build
 keeps its data in `%LOCALAPPDATA%\Gallery Development\`, and `GALLERY_DATA_DIR` names any other folder
 (`app/src/data_dir.rs`).

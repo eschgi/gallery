@@ -2,7 +2,7 @@
 // is a function that picks its plural through Intl.PluralRules (Formatter.plural); a day reaches a function as a
 // sentence writes it (Formatter.day).
 
-import type { DeviceKind, ErrorCode, ItemKind, NetworkKind, ReceiveState, TakenSource } from "../api/types";
+import type { DeviceKind, ErrorCode, ItemKind, MissingCodec, NetworkKind, ReceiveState, TakenSource } from "../api/types";
 import type { Formatter } from "./format";
 
 function thing(kind: ItemKind): string {
@@ -178,6 +178,59 @@ export function makeEn(f: Formatter) {
     position: "Position",
     cannotPlay: "This video cannot be played here.",
 
+    // The video player
+    back10: "Back 10 seconds",
+    forward10: "Forward 10 seconds",
+    showTimeLeft: "Show the time left",
+    showTimePlayed: "Show the time played",
+    speed: "Speed",
+    speedNormal: "Normal",
+    speedValue: (rate: number) => `${f.decimal(rate, 2)}×`,
+    repeat: "Repeat",
+    saveFrame: "Save this frame as a photo",
+    frameSaved: (name: string) => `Saved as ${name}, beside the video`,
+    volume: "Volume",
+    keyboardShortcuts: "Keyboard shortcuts",
+    keyNames: { space: "Space", shift: "Shift", esc: "Esc" },
+    keys: {
+      playPause: "Play or pause",
+      seekShort: "5 seconds back or forward",
+      seekLong: "10 seconds back or forward",
+      frame: "One frame back or forward, when paused",
+      volume: "Volume",
+      mute: "Mute or sound on",
+      speed: "Slower or faster",
+      repeat: "Repeat the video",
+      previousNext: "The previous or next item",
+      fullScreen: "Full screen",
+      exitFullScreen: "Leave full screen",
+      shortcuts: "Show these keys",
+    },
+    preparing: "Preparing for playback…",
+    preparingWhat: (codec: string | null, format: string) =>
+      codec
+        ? `${codec} in ${format}: Gallery converts it once with Windows’ own codecs and then plays it straight away. The file itself stays as it is.`
+        : "Gallery converts this video once with Windows’ own codecs and then plays it straight away. The file itself stays as it is.",
+    preparingSilent: (sound: string) => `Windows can’t decode its ${sound} sound, so it plays without it.`,
+    prepareFailed: "Gallery couldn’t prepare this video for playback.",
+    cannotPlayTitle: "Gallery can’t play this video",
+    windowsCannotPlay: "Windows can’t play this video yet",
+    missingCodec: {
+      hevc: "It’s HEVC (H.265), the format iPhones record in. Once Windows has Microsoft’s HEVC Video Extensions, Gallery plays it here and shows its thumbnail.",
+      av1: "It’s AV1. Once Windows has Microsoft’s AV1 Video Extension, Gallery plays it here and shows its thumbnail.",
+      vp9: "It’s VP9. Once Windows has Microsoft’s VP9 Video Extensions, Gallery plays it here and shows its thumbnail.",
+      mpeg2: "It’s MPEG-2. Once Windows has Microsoft’s MPEG-2 Video Extension, Gallery plays it here and shows its thumbnail.",
+      mediaFeaturePack:
+        "This edition of Windows comes without its media features. Once its Media Feature Pack is added in Settings, under Optional features, Gallery plays videos like this one here.",
+    } satisfies Record<MissingCodec, string>,
+    getCodec: {
+      hevc: "Get them in the Microsoft Store",
+      av1: "Get it in the Microsoft Store",
+      vp9: "Get them in the Microsoft Store",
+      mpeg2: "Get it in the Microsoft Store",
+      mediaFeaturePack: "Open Settings",
+    } satisfies Record<MissingCodec, string>,
+
     // The slideshow
     slideshow: "Slideshow",
     endSlideshow: "End the slideshow",
@@ -185,6 +238,20 @@ export function makeEn(f: Formatter) {
     shuffle: "Shuffle",
     taken: "Taken",
     camera: "Camera",
+    video: "Video",
+    framesPerSecond: (rate: string) => `${rate} frames a second`,
+    megabitsPerSecond: (value: string) => `${value} Mbit/s`,
+    kilohertz: (value: string) => `${value} kHz`,
+    sound: (line: string) => `Sound: ${line}`,
+    noSound: "No sound",
+    channels: (count: number) =>
+      count === 1 ? "mono" : count === 2 ? "stereo" : count === 6 ? "5.1" : `${n(count)} channels`,
+    playback: {
+      direct: "Plays in Gallery as it is",
+      convert: "Converted for playback with Windows’ codecs",
+      unsupported: "Gallery can’t play it",
+      missing: "Windows lacks its decoder",
+    },
     file: "File",
     location: "Location",
     modified: "Modified",
@@ -265,6 +332,12 @@ export function makeEn(f: Formatter) {
     forItems: (count: number) => `for ${items(count)}`,
     openTheFolder: "Open the folder",
     makeThemAgain: "Make them again",
+    convertedVideos: "Converted videos",
+    convertedVideosNote: (limit: string) =>
+      `Videos the window can’t play as they are, Gallery converts once with Windows’ own codecs and keeps here, up to ${limit}; the ones played longest ago make way. The files themselves stay as they are.`,
+    forVideos: (count: number) => (one(count) ? `for ${n(count)} video` : `for ${n(count)} videos`),
+    deleteThem: "Delete them",
+    convertedDeleted: "The converted videos are deleted. They’re converted again when they’re played.",
     appearance: "Appearance",
     appearanceNote: "A theme and an accent colour. Photos and videos always open on black.",
     theme: "Theme",

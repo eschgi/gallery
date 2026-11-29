@@ -4,7 +4,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Backend } from "./backend";
-import type { IndexStatus, LibraryChange, ReceiveStatus } from "./types";
+import type { IndexStatus, LibraryChange, ReceiveStatus, VideoPreparation } from "./types";
 
 function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
   let stop: (() => void) | undefined;
@@ -55,6 +55,18 @@ export const tauriBackend: Backend = {
   revealInExplorer: (itemId) => invoke("reveal_in_explorer", { itemId }),
   openInDefaultApp: (itemId) => invoke("open_in_default_app", { itemId }),
 
+  videoInfo: (id) => invoke("video_info", { id }),
+  prepareVideo: (id) => invoke("prepare_video", { id }),
+  cancelVideoPreparation: (id) => invoke("cancel_video_preparation", { id }),
+  videoCache: () => invoke("video_cache"),
+  clearVideoCache: () => invoke("clear_video_cache"),
+  // The JPEG as the request's body, so that a frame of 4K is not sent as JSON.
+  saveVideoFrame: (id, positionMs, jpeg) =>
+    invoke("save_video_frame", jpeg, {
+      headers: { "item-id": String(id), "position-ms": String(Math.max(0, Math.round(positionMs))) },
+    }),
+  openCodecPage: (codec) => invoke("open_codec_page", { codec }),
+
   thumbnailCache: () => invoke("thumbnail_cache"),
   clearThumbnails: () => invoke("clear_thumbnails"),
   openDataFolder: () => invoke("open_data_folder"),
@@ -80,5 +92,6 @@ export const tauriBackend: Backend = {
   onIndexStatus: (listener) => subscribe<IndexStatus>("index-status", listener),
   onLibraryChanged: (listener) => subscribe<LibraryChange>("library-changed", listener),
   onReceiveStatus: (listener) => subscribe<ReceiveStatus>("receive-status", listener),
+  onVideoProgress: (listener) => subscribe<VideoPreparation>("video-progress", listener),
   onCloseRequested: (listener) => subscribe<null>("close-requested", () => listener()),
 };

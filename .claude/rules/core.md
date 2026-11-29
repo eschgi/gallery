@@ -15,9 +15,17 @@ paths:
   numbered file, and one that shipped is never edited.
 - Files are read, never written: only `copy_items` (into the folder the user chose, never overwriting), `move_items`
   (renamed into it without replacing a file, or copied, flushed and the original removed across drives; the item keeps
-  its row, and waits for the indexer's step through `Indexer::hold_files`), `move_to_recycle_bin` (the `trash` crate)
-  and receiving (`src/receive/finish.rs`, what a phone sends, into the upload folder as new files, renamed without ever
-  replacing one) touch the disk.
+  its row, and waits for the indexer's step through `Indexer::hold_files`), `move_to_recycle_bin` (the `trash` crate),
+  receiving (`src/receive/finish.rs`, what a phone sends, into the upload folder as new files, renamed without ever
+  replacing one) and `save_video_frame` (`src/frame.rs`, a new JPEG beside the video, `create_new` under a free name)
+  touch the disk. Converted videos go into `videos\` in the data folder alone (`src/video/cache.rs`).
+- Videos (`src/video/`): the core tells a video's codecs (`bmff::read_tracks`, and Media Foundation on Windows) and
+  whether the system decodes it; the WebView decides what it plays as it is (`canPlayType` in the UI). Converting is
+  `platform::convert_video` behind `video::Preparations`, one at a time, which takes the converter as a function so
+  that its tests run anywhere. Media Foundation is loaded with `LoadLibraryExW` when first needed, never linked
+  (`src/platform/media_foundation.rs`): its functions through `GetProcAddress`, its objects through their COM
+  interfaces, so that Gallery starts on a Windows N without it. Its tests build an MJPEG AVI byte by byte and run on
+  Windows (CI).
 - Receiving is `src/receive/`: the tus protocol (`tus.rs`, after tus-rs: the data file's size is the offset, a PATCH
   that fails keeps nothing), the HTTP server and its guard (`server.rs`: private peers, `Host`, `Origin`, sessions, the
   password, the limits), finishing (`finish.rs`) and what lasts in `<data>\receiving` (`sessions.rs`, `received.rs`,
@@ -30,10 +38,11 @@ paths:
   (`platform::background_thread`, Windows' background mode): for a Gallery started with Windows, until its window
   opens. A thread switches itself only: the indexer's between steps, a worker when a batch starts it.
 - Windows' calls live in `src/platform/windows.rs` (the Shell's thumbnails, the power state, the network addresses and
-  names through IP Helper and the Network List Manager, free space, a rename that never replaces), Linux's and macOS's in
-  `src/platform/unix.rs`, and `src/platform/mod.rs` chooses. The Shell is asked for thumbnails only
-  (`SIIGBF_THUMBNAILONLY`): otherwise a file it has none of gets its type's icon. The WLAN API is not used: it asks for
-  the location since Windows 11 24H2. Lint them for Windows:
+  names through IP Helper and the Network List Manager, free space, a rename that never replaces) and
+  `src/platform/media_foundation.rs` (reading and converting videos), Linux's and macOS's in `src/platform/unix.rs`,
+  and `src/platform/mod.rs` chooses. The Shell is asked for thumbnails only (`SIIGBF_THUMBNAILONLY`): otherwise a file
+  it has none of gets its type's icon. The WLAN API is not used: it asks for the location since Windows 11 24H2. Lint
+  them for Windows:
   `cargo clippy -p gallery-core --target x86_64-pc-windows-gnu --all-targets -- -D warnings` (MinGW).
 - The tests write their files byte by byte (`tests/common/`), with no binary fixtures; `tests/performance.rs` holds a
   library of 100,000 items to its time limits, in a debug build too.

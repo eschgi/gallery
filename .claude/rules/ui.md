@@ -22,6 +22,11 @@ paths:
 - Full screen is the window's, through `useFullscreen` (`src/state/fullscreen.tsx`), never the DOM's
   `requestFullscreen`, which fills only the WebView. Esc leaves it first, unless a dialog, a popover or the slideshow is
   open: those close themselves.
+- A video plays as it is where the WebView's `canPlayType` takes the type the core gives (`src/viewer/playback.ts`),
+  converted where it does not and the core says Windows decodes it, else the viewer says what Windows lacks: the
+  decision is `decidePlayback`, a pure function, and the player `useVideoPlayer` with `VideoPlayer.tsx`. A frame is
+  drawn from a `<video>` of its own with `crossOrigin` (`src/viewer/frame.ts`), never the one on the screen. jsdom
+  plays nothing and lays nothing out: the player's tests stub `canPlayType`, the stage's size and `captureFrame`.
 - Layout runs in WebView2 on Windows and in WebKitGTK on Linux: check what WebKit does differently (a block's margin
   carried over a column break, animation frames that stop in a hidden window) as well as Chromium.
 - The timeline is laid out by `src/layout/justified.ts` from the items' aspect ratios and only the rows near the

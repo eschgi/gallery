@@ -44,16 +44,17 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
 
 ## Rules
 - **Files are read, never written.** Only an operation the user asked for touches the disk: copying or moving to a
-  folder (never replacing a file), moving to the Recycle Bin (never deleting outright), and receiving from a phone,
-  which puts what it sends into the upload folder as new files, never over one. No metadata is written back into a
-  file.
+  folder (never replacing a file), moving to the Recycle Bin (never deleting outright), receiving from a phone, which
+  puts what it sends into the upload folder as new files, never over one, and saving a video's frame as a new photo
+  beside it, never over a file. No metadata is written back into a file. A video the WebView cannot play is converted
+  into a copy in the data folder, never beside the original.
 - **The date taken has one home**: one module of `core/` holds its rules, tested with real sample files, and every view
   reads `taken_day` and `taken_local` from the database rather than working a date out again.
 - **No network requests** from the app: no telemetry, no fetched fonts or map tiles. While *Receive* is on, it answers
   on the local network: the phone's page and tus, to private addresses only (`docs/architecture.md`, *Receiving from a
   phone*).
 - **The WebView gets only what it needs**: the app's commands through Tauri's capabilities, originals through the asset
-  protocol scoped to the library folders. No file system or shell plugin for the UI.
+  protocol scoped to the library folders and the converted videos. No file system or shell plugin for the UI.
 - **Themes** come from the tokens in `docs/ui.md`; the accent is chosen apart from the theme and marks only the primary
   action, the selection, the active page and focus.
 - **The UI's words** follow the table in `docs/ui.md`; no pop-up the browser draws (select, date picker): the app's own.

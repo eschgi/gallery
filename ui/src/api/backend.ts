@@ -11,14 +11,19 @@ import type {
   ItemDetails,
   LibraryChange,
   LibraryFolderInfo,
+  MissingCodec,
   MoveReport,
   ReceiveStatus,
+  SavedFrame,
   Settings,
   StartupState,
   SettingsPatch,
   SystemInfo,
   Timeline,
   TimelineQuery,
+  VideoCacheInfo,
+  VideoInfo,
+  VideoPreparation,
 } from "./types";
 
 export type ThumbnailSize = "grid" | "preview";
@@ -61,6 +66,18 @@ export interface Backend {
   revealInExplorer(itemId: number): Promise<void>;
   openInDefaultApp(itemId: number): Promise<void>;
 
+  /** A video's facts, its type with its codecs for the WebView's `canPlayType`, and whether Gallery can convert it. */
+  videoInfo(id: number): Promise<VideoInfo>;
+  /** The video converted for the window: ready at once where it was before, else on its way (onVideoProgress). */
+  prepareVideo(id: number): Promise<VideoPreparation>;
+  cancelVideoPreparation(id: number): Promise<void>;
+  videoCache(): Promise<VideoCacheInfo>;
+  clearVideoCache(): Promise<void>;
+  /** Saves a frame (a JPEG) of the video as a photo beside it; the moment in milliseconds. */
+  saveVideoFrame(id: number, positionMs: number, jpeg: Uint8Array): Promise<SavedFrame>;
+  /** Opens the Microsoft Store at the extension Windows lacks, or Settings at its optional features. */
+  openCodecPage(codec: MissingCodec): Promise<void>;
+
   thumbnailCache(): Promise<CacheInfo>;
   clearThumbnails(): Promise<void>;
   openDataFolder(): Promise<void>;
@@ -100,6 +117,8 @@ export interface Backend {
   onIndexStatus(listener: (status: IndexStatus) => void): () => void;
   onLibraryChanged(listener: (change: LibraryChange) => void): () => void;
   onReceiveStatus(listener: (status: ReceiveStatus) => void): () => void;
+  /** A video being converted came further, is ready or failed. */
+  onVideoProgress(listener: (preparation: VideoPreparation) => void): () => void;
   /** The window was closed the first time while Gallery stays in the notification area: the UI says so, then hides it. */
   onCloseRequested(listener: () => void): () => void;
 }

@@ -1,14 +1,30 @@
-// The details beside the viewer: when it was taken and where that date comes from, the camera, the file, the place,
-// the albums it is in, and when the file changed and Gallery found it.
+// The details beside the viewer: when it was taken and where that date comes from, the camera, a video's picture and
+// sound and how Gallery plays it, the file, the place, the albums it is in, and when the file changed and Gallery found
+// it.
 
-import { Camera, CalendarClock, Check, ExternalLink, FileImage, Film, Folder, Images, MapPin, Plus, X } from "lucide-react";
+import {
+  Camera,
+  CalendarClock,
+  Check,
+  CircleAlert,
+  Clapperboard,
+  ExternalLink,
+  FileImage,
+  Film,
+  Folder,
+  Images,
+  MapPin,
+  Plus,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
-import type { AlbumSummary, ItemDetails } from "../api/types";
+import type { AlbumSummary, ItemDetails, VideoInfo } from "../api/types";
 import type { Formatter } from "../i18n/format";
 import type { Dictionary } from "../i18n/en";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useLibrary, useNavigation, useToast } from "../state/app";
 import { AlbumCover, AlbumPicker } from "../timeline/AlbumPicker";
+import type { Playback } from "./playback";
 
 function Section({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
@@ -66,6 +82,63 @@ function fileLine(details: ItemDetails, t: Dictionary, f: Formatter): string {
   return parts.join(" · ");
 }
 
+/** A video's picture: its length, size and frames a second; its codec, HDR and bit rate. */
+function pictureLines(info: VideoInfo, t: Dictionary, f: Formatter): string[] {
+  const first: string[] = [];
+  if (info.durationMs !== null) {
+    first.push(f.duration(info.durationMs));
+  }
+  if (info.width !== null && info.height !== null) {
+    first.push(`${f.number(info.width)} × ${f.number(info.height)}`);
+  }
+  if (info.frameRate !== null) {
+    first.push(t.framesPerSecond(f.decimal(info.frameRate, 3)));
+  }
+  const second: string[] = [];
+  if (info.videoCodec) {
+    second.push(info.videoCodec);
+  }
+  if (info.hdr) {
+    second.push("HDR");
+  }
+  if (info.bitRate !== null) {
+    const megabits = info.bitRate / 1_000_000;
+    second.push(t.megabitsPerSecond(f.decimal(megabits, megabits < 10 ? 1 : 0)));
+  }
+  return [first.join(" · "), second.join(" · ")].filter(Boolean);
+}
+
+/** A video's sound: its codec, its channels and its rate. */
+function soundLine(info: VideoInfo, t: Dictionary, f: Formatter): string {
+  if (!info.audioCodec && info.audioChannels === null) {
+    return t.noSound;
+  }
+  const parts: string[] = [];
+  if (info.audioCodec) {
+    parts.push(info.audioCodec);
+  }
+  if (info.audioChannels !== null) {
+    parts.push(t.channels(info.audioChannels));
+  }
+  if (info.audioSampleRate !== null) {
+    parts.push(t.kilohertz(f.decimal(info.audioSampleRate / 1000, 1)));
+  }
+  return t.sound(parts.join(" · "));
+}
+
+function playbackChip(playback: Playback, t: Dictionary): string | null {
+  switch (playback.kind) {
+    case "direct":
+      return t.playback.direct;
+    case "convert":
+      return t.playback.convert;
+    case "unsupported":
+      return playback.missing ? t.playback.missing : t.playback.unsupported;
+    default:
+      return null;
+  }
+}
+
 function coordinates(details: NonNullable<ItemDetails["location"]>, t: Dictionary, f: Formatter): string {
   const latitude = `${f.decimal(Math.abs(details.latitude), 4, 4)}° ${details.latitude >= 0 ? t.compass.north : t.compass.south}`;
   const longitude = `${f.decimal(Math.abs(details.longitude), 4, 4)}° ${details.longitude >= 0 ? t.compass.east : t.compass.west}`;
@@ -74,11 +147,14 @@ function coordinates(details: NonNullable<ItemDetails["location"]>, t: Dictionar
 
 export function Details({
   details,
+  video,
   failed,
   onHide,
   onAdded,
 }: {
   details: ItemDetails | null;
+  /** For a video: its facts, once read, and how the viewer plays it. */
+  video: { info: VideoInfo | null; playback: Playback } | null;
   failed: boolean;
   onHide(): void;
   onAdded(): void;
@@ -140,6 +216,27 @@ export function Details({
               {cameraName(details.camera) && <p className="details-value">{cameraName(details.camera)}</p>}
               {details.camera.lens && <p className="details-line">{details.camera.lens}</p>}
               {exposureLine(details.camera, f) && <p className="details-line">{exposureLine(details.camera, f)}</p>}
+            </Section>
+          )}
+
+          {video?.info && (
+            <Section icon={<Clapperboard size={18} strokeWidth={2} />} label={t.video}>
+              {pictureLines(video.info, t, f).map((line, index) => (
+                <p key={line} className={index === 0 ? "details-value" : "details-line"}>
+                  {line}
+                </p>
+              ))}
+              <p className="details-line">{soundLine(video.info, t, f)}</p>
+              {playbackChip(video.playback, t) && (
+                <span className="details-chip">
+                  {video.playback.kind === "unsupported" ? (
+                    <CircleAlert size={13} strokeWidth={2.5} aria-hidden />
+                  ) : (
+                    <Check size={13} strokeWidth={2.5} aria-hidden />
+                  )}
+                  {playbackChip(video.playback, t)}
+                </span>
+              )}
             </Section>
           )}
 

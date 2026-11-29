@@ -269,7 +269,10 @@ pub async fn clear_video_cache(state: State<'_, AppState>) -> CommandResult<()> 
 #[tauri::command]
 pub async fn save_video_frame(state: State<'_, AppState>, request: Request<'_>) -> CommandResult<SavedFrame> {
     let InvokeBody::Raw(jpeg) = request.body() else {
-        return Err(CommandError::new(ErrorCode::Invalid, "the frame comes as the request's body"));
+        return Err(CommandError::new(
+            ErrorCode::Invalid,
+            "the frame comes as the request's body",
+        ));
     };
     let header = |name: &str| {
         request
@@ -279,7 +282,10 @@ pub async fn save_video_frame(state: State<'_, AppState>, request: Request<'_>) 
             .and_then(|text| text.parse::<u64>().ok())
     };
     let (Some(id), Some(position_ms)) = (header("item-id"), header("position-ms")) else {
-        return Err(CommandError::new(ErrorCode::Invalid, "the frame's item and moment are missing"));
+        return Err(CommandError::new(
+            ErrorCode::Invalid,
+            "the frame's item and moment are missing",
+        ));
     };
     let id = i64::try_from(id).map_err(CommandError::other)?;
     let jpeg = jpeg.clone();

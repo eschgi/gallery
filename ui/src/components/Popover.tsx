@@ -1,4 +1,5 @@
-// A pop-up the app draws itself, under the control that opened it: closes on a click elsewhere and on Esc.
+// A pop-up the app draws itself, under the control that opened it (or above it, at the bottom of the screen): closes on
+// a click elsewhere and on Esc.
 
 import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 
@@ -8,6 +9,7 @@ export function Popover({
   trigger,
   children,
   align = "end",
+  side = "below",
   className,
   label,
 }: {
@@ -16,6 +18,7 @@ export function Popover({
   trigger: ReactNode;
   children: ReactNode;
   align?: "start" | "end";
+  side?: "below" | "above";
   className?: string;
   label?: string;
 }) {
@@ -50,7 +53,13 @@ export function Popover({
     <div className="anchor" ref={anchor}>
       {trigger}
       {open && (
-        <div className={className ? `popover ${className}` : "popover"} data-align={align} role="dialog" aria-label={label}>
+        <div
+          className={className ? `popover ${className}` : "popover"}
+          data-align={align}
+          data-side={side}
+          role="dialog"
+          aria-label={label}
+        >
           {children}
         </div>
       )}
