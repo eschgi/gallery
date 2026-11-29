@@ -46,6 +46,13 @@ pub(crate) fn update(connection: &Connection, patch: &SettingsPatch) -> Result<S
     {
         return Err(Error::Invalid(format!("video volume {volume}: it is 0 to 100")));
     }
+    if let Some(searches) = &patch.recent_searches
+        && (searches.len() > 10 || searches.iter().any(|search| search.len() > 500))
+    {
+        return Err(Error::Invalid(
+            "recent searches: at most 10, of at most 500 bytes".into(),
+        ));
+    }
     let Value::Object(changes) = serde_json::to_value(patch).map_err(|error| Error::Other(error.to_string()))? else {
         return Err(Error::Other("a settings patch is an object".into()));
     };

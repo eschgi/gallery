@@ -1,19 +1,23 @@
-//! The files that arrived, newest last, kept in `received.json` for a week: the page *From phone* lists them, and an
-//! upload finished already is answered as complete, so that a phone whose last answer got lost does not send it again.
+//! The files that arrived, newest last, kept in `received.json` for a week: the page *From phone* lists those still
+//! there, and an upload finished already is answered as complete, so that a phone whose last answer got lost does not
+//! send it again. A file deleted since keeps its entry for that answer; the page leaves it out.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 use super::sessions::write_atomically;
-use crate::model::{DeviceKind, ItemKind};
+use crate::model::{DeviceKind, FileKind, ReceivedPlace};
 use crate::time;
 
 const KEEP_MS: i64 = 7 * 24 * 3600 * 1000;
 const KEEP_AT_MOST: usize = 2000;
+/// How long the files found gone stay so before they are looked for again.
+const GONE_FOR: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,11 +27,14 @@ pub(crate) struct Received {
     /// The session that sent it.
     pub owner: String,
     pub device: DeviceKind,
-    /// Its name in the upload folder, and where it is.
+    /// Its name in its folder, and where it is.
     pub name: String,
     pub path: PathBuf,
     pub size: u64,
-    pub kind: ItemKind,
+    /// `photo` and `video` are an item's kinds too, as entries from before any file was taken say.
+    pub kind: FileKind,
+    #[serde(default)]
+    pub place: ReceivedPlace,
     pub received_ms: i64,
     /// The folder held this very file already.
     pub duplicate: bool,
@@ -37,6 +44,8 @@ pub(crate) struct Received {
 pub(crate) struct ReceivedList {
     path: PathBuf,
     entries: Mutex<VecDeque<Received>>,
+    /// The files no longer where they arrived, and when that was looked at.
+    gone: Mutex<(Option<Instant>, HashSet<PathBuf>)>,
 }
 
 impl ReceivedList {
@@ -54,6 +63,7 @@ impl ReceivedList {
         let list = ReceivedList {
             path,
             entries: Mutex::new(entries),
+            gone: Mutex::new((None, HashSet::new())),
         };
         list.prune();
         Ok(list)
@@ -106,9 +116,65 @@ impl ReceivedList {
         self.lock().iter().rev().take(count).cloned().collect()
     }
 
-    /// How many files arrived in the week kept, and were kept rather than found in the folder already.
+    /// The files held for the user, the newest first.
+    pub(crate) fn held(&self) -> Vec<Received> {
+        self.lock()
+            .iter()
+            .rev()
+            .filter(|entry| entry.place == ReceivedPlace::Held)
+            .cloned()
+            .collect()
+    }
+
+    /// An entry by its upload's id.
+    pub(crate) fn get(&self, id: &str) -> Option<Received> {
+        self.lock().iter().rev().find(|entry| entry.id == id).cloned()
+    }
+
+    /// Changes an entry, a held file the user kept, and saves the list.
+    pub(crate) fn update(&self, id: &str, change: impl FnOnce(&mut Received)) {
+        let mut entries = self.lock();
+        if let Some(entry) = entries.iter_mut().rev().find(|entry| entry.id == id) {
+            change(entry);
+            self.save(&entries);
+        }
+        drop(entries);
+        self.look_again();
+    }
+
+    /// The phone each file listed came from, by its path.
+    pub(crate) fn devices(&self) -> HashMap<PathBuf, DeviceKind> {
+        self.lock()
+            .iter()
+            .map(|entry| (entry.path.clone(), entry.device))
+            .collect()
+    }
+
+    /// The files listed that are no longer there: deleted, or moved away. Looked at again after a few seconds, or
+    /// sooner after [`ReceivedList::look_again`]; a file that just arrived counts as there.
+    pub(crate) fn gone(&self) -> HashSet<PathBuf> {
+        let mut gone = self.gone.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if gone.0.is_none_or(|at| at.elapsed() >= GONE_FOR) {
+            let paths: Vec<PathBuf> = self.lock().iter().map(|entry| entry.path.clone()).collect();
+            gone.1 = paths.into_iter().filter(|path| !path.is_file()).collect();
+            gone.0 = Some(Instant::now());
+        }
+        gone.1.clone()
+    }
+
+    /// Files were deleted or moved: the next status looks again.
+    pub(crate) fn look_again(&self) {
+        self.gone.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).0 = None;
+    }
+
+    /// How many files arrived in the week kept, were kept rather than found in the folder already, and are still there.
     pub(crate) fn kept(&self) -> u32 {
-        let kept = self.lock().iter().filter(|entry| !entry.duplicate).count();
+        let gone = self.gone();
+        let kept = self
+            .lock()
+            .iter()
+            .filter(|entry| !entry.duplicate && !gone.contains(&entry.path))
+            .count();
         u32::try_from(kept).unwrap_or(u32::MAX)
     }
 
@@ -133,7 +199,8 @@ mod tests {
             name: format!("{id}.jpg"),
             path: PathBuf::from(format!("/pictures/{id}.jpg")),
             size: 100,
-            kind: ItemKind::Photo,
+            kind: FileKind::Photo,
+            place: ReceivedPlace::Library,
             received_ms,
             duplicate: false,
             batch: batch.map(str::to_string),
@@ -160,5 +227,39 @@ mod tests {
         let again = ReceivedList::open(dir.path()).unwrap();
         assert_eq!(again.finished("old", "me"), None, "a week later it is forgotten");
         assert_eq!(again.finished("b", "me"), Some(100));
+    }
+
+    #[test]
+    fn a_file_deleted_since_is_not_counted_but_still_answered_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let list = ReceivedList::open(dir.path()).unwrap();
+        let (kept, deleted) = (dir.path().join("kept.jpg"), dir.path().join("deleted.jpg"));
+        std::fs::write(&kept, b"k").unwrap();
+        std::fs::write(&deleted, b"d").unwrap();
+        for (id, path) in [("kept", &kept), ("deleted", &deleted)] {
+            list.add(Received {
+                path: path.clone(),
+                ..entry(id, "me", None, time::now_ms())
+            });
+        }
+        assert_eq!(list.kept(), 2);
+        std::fs::remove_file(&deleted).unwrap();
+        list.look_again();
+        assert_eq!(list.kept(), 1);
+        assert_eq!(list.gone(), HashSet::from([deleted]));
+        assert_eq!(list.finished("deleted", "me"), Some(100));
+    }
+
+    #[test]
+    fn reads_the_entries_from_before_any_file_was_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let json = format!(
+            r#"[{{"id":"u1","owner":"s","device":"iPhone","name":"a.jpg","path":"/p/a.jpg","size":5,"kind":"video","receivedMs":{},"duplicate":false,"batch":null}}]"#,
+            time::now_ms()
+        );
+        std::fs::write(dir.path().join("received.json"), json).unwrap();
+        let list = ReceivedList::open(dir.path()).unwrap();
+        let entry = list.get("u1").unwrap();
+        assert_eq!((entry.kind, entry.place), (FileKind::Video, ReceivedPlace::Library));
     }
 }

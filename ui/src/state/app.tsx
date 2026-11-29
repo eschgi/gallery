@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Backend } from "../api/backend";
+import type { SearchState } from "../search/query";
 import type {
   AlbumList,
   AlbumRef,
@@ -270,7 +271,11 @@ export type Route =
   | { page: "timeline" }
   | { page: "albums"; tab: AlbumsTab }
   | { page: "album"; album: AlbumRef }
+  /** The files folder, with these files selected and in sight. */
+  | { page: "files"; select?: readonly string[] }
   | { page: "receive" }
+  /** A search's results; the viewer open on an item, when one was chosen in the search window. */
+  | { page: "search"; search: SearchState; open?: number | null }
   | { page: "settings" };
 
 interface NavigationValue {

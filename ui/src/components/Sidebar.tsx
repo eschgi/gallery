@@ -1,10 +1,10 @@
-// The sidebar: Search albums (Ctrl K), Timeline, Albums, the recent albums, the library's state and Settings.
+// The sidebar: Search (Ctrl K, the search window), Timeline, Albums, Files, From phone, the recent albums, the
+// library's state and Settings.
 
 import {
-  ArrowRight,
   BookImage,
   CircleCheck,
-  Folder,
+  FileText,
   Image as ImageIcon,
   Images,
   LoaderCircle,
@@ -14,12 +14,9 @@ import {
   Search,
   Settings as SettingsIcon,
   Smartphone,
-  X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import type { AlbumSummary } from "../api/types";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/i18n";
-import { findRanges, queryWords, searchAlbums, type AlbumMatch } from "../search/albumSearch";
 import {
   errorText,
   useBackend,
@@ -32,198 +29,16 @@ import {
 import { useReceive } from "../state/receive";
 import { AlbumCover } from "../timeline/AlbumPicker";
 import { NameDialog } from "./Dialog";
-import { Highlight } from "./Highlight";
 
-const RESULTS = 6;
-
-/** The albums the search goes through: one's own, and those from folders that are not hidden. */
-export function searchableAlbums(own: readonly AlbumSummary[], folders: readonly AlbumSummary[], folderAlbums: boolean) {
-  return [...own, ...(folderAlbums ? folders.filter((album) => !album.hidden) : [])];
-}
-
-function AlbumSearch({ query, onQuery }: { query: string; onQuery(query: string): void }) {
-  const { t, f } = useI18n();
-  const { albums } = useLibrary();
-  const { settings } = useSettings();
-  const { route, navigate } = useNavigation();
-  const input = useRef<HTMLInputElement>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const [focused, setFocused] = useState(false);
-  const [active, setActive] = useState(0);
-  const onAlbumsPage = route.page === "albums";
-
-  useEffect(() => {
-    const key = (event: globalThis.KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && (event.key === "k" || event.key === "K")) {
-        event.preventDefault();
-        input.current?.focus();
-        input.current?.select();
-      }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
-
-  const matches = useMemo<AlbumMatch[]>(() => {
-    if (queryWords(query).length === 0) {
-      return [];
-    }
-    return searchAlbums(searchableAlbums(albums.own, albums.folders, settings.folderAlbums), query, (album) =>
-      album.firstDay && album.lastDay ? f.monthWords(album.firstDay, album.lastDay) : "",
-    );
-  }, [albums, query, settings.folderAlbums, f]);
-
-  const open = focused && !onAlbumsPage && queryWords(query).length > 0;
-  const shown = matches.slice(0, RESULTS);
-  const rows = shown.length + 1;
-  const activeRow = Math.min(active, rows - 1);
-
-  const openAlbum = (album: AlbumSummary) => {
-    navigate({ page: "album", album: { kind: album.kind, id: album.id } });
-    onQuery("");
-    input.current?.blur();
-  };
-  const showAll = () => {
-    navigate({ page: "albums", tab: "all" });
-    input.current?.blur();
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      if (query) {
-        onQuery("");
-      } else {
-        input.current?.blur();
-      }
-      return;
-    }
-    if (!open) {
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setActive((activeRow + 1) % rows);
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setActive((activeRow - 1 + rows) % rows);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      const match = shown[activeRow];
-      if (match) {
-        openAlbum(match.album);
-      } else {
-        showAll();
-      }
-    }
-  };
-
-  const words = queryWords(query);
+/** The sidebar's way into the search window, which Ctrl K opens from any page too. */
+function SearchButton({ onSearch }: { onSearch(): void }) {
+  const { t } = useI18n();
   return (
-    <div
-      className="album-search"
-      ref={box}
-      onBlur={(event) => {
-        if (!box.current?.contains(event.relatedTarget as Node | null)) {
-          setFocused(false);
-        }
-      }}
-    >
-      <label className="field search-field">
-        <Search size={16} strokeWidth={2} aria-hidden />
-        <span className="visually-hidden">{t.searchAlbums}</span>
-        <input
-          ref={input}
-          type="search"
-          value={query}
-          placeholder={t.searchAlbums}
-          onChange={(event) => {
-            onQuery(event.target.value);
-            setActive(0);
-          }}
-          onFocus={() => setFocused(true)}
-          onKeyDown={onKeyDown}
-          role="combobox"
-          aria-expanded={open}
-          aria-controls="album-search-results"
-          aria-activedescendant={open ? `album-search-${activeRow}` : undefined}
-          aria-autocomplete="list"
-        />
-        {query ? (
-          <button
-            type="button"
-            className="search-clear"
-            aria-label={t.clearSearch}
-            title={t.clearSearch}
-            onClick={() => {
-              onQuery("");
-              input.current?.focus();
-            }}
-          >
-            <X size={14} strokeWidth={2.25} aria-hidden />
-          </button>
-        ) : (
-          <kbd className="search-hint">{t.searchShortcut}</kbd>
-        )}
-      </label>
-      {open && (
-        <div className="search-results" id="album-search-results" role="listbox" aria-label={t.albumsFound}>
-          <div className="menu-title">{t.albumsFound}</div>
-          {shown.map((match, index) => {
-            const parentRanges = match.album.parentPath ? findRanges(match.album.parentPath, words) : [];
-            return (
-              <button
-                key={`${match.album.kind}:${match.album.id}`}
-                id={`album-search-${index}`}
-                type="button"
-                role="option"
-                aria-selected={activeRow === index}
-                className="search-row"
-                data-active={activeRow === index || undefined}
-                onMouseEnter={() => setActive(index)}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => openAlbum(match.album)}
-              >
-                <AlbumCover album={match.album} size="row" />
-                <span className="search-row-text">
-                  <span className="search-row-name">
-                    <Highlight text={match.album.name} ranges={match.nameRanges} />
-                  </span>
-                  <span className="search-row-meta">
-                    {match.album.kind === "folder" && match.album.parentPath ? (
-                      <>
-                        <Folder size={13} strokeWidth={2} aria-hidden />
-                        <span className="search-row-path">
-                          <Highlight text={match.album.parentPath} ranges={parentRanges} />
-                        </span>
-                      </>
-                    ) : (
-                      t.albumMeta(match.album.itemCount, f.span(match.album.firstDay, match.album.lastDay))
-                    )}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-          {shown.length === 0 && <p className="search-empty">{t.noAlbumMatches(query.trim())}</p>}
-          <div className="menu-divider" />
-          <button
-            type="button"
-            id={`album-search-${shown.length}`}
-            role="option"
-            aria-selected={activeRow === shown.length}
-            className="search-all"
-            data-active={activeRow === shown.length || undefined}
-            onMouseEnter={() => setActive(shown.length)}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={showAll}
-          >
-            {matches.length > 0 ? t.showAllInAlbums(matches.length) : t.openAlbums}
-            <ArrowRight size={15} strokeWidth={2} aria-hidden />
-          </button>
-        </div>
-      )}
-    </div>
+    <button type="button" className="sidebar-search" onClick={onSearch}>
+      <Search size={16} strokeWidth={2} aria-hidden />
+      <span className="sidebar-search-label">{t.search}</span>
+      <kbd className="sidebar-search-key">{t.searchShortcut}</kbd>
+    </button>
   );
 }
 
@@ -231,6 +46,7 @@ function NavRow({
   icon,
   label,
   count,
+  countLabel,
   dot,
   active,
   onClick,
@@ -238,6 +54,8 @@ function NavRow({
   icon: ReactNode;
   label: string;
   count?: string;
+  /** What the count stands for, where it is no plain number of things: a program waiting. */
+  countLabel?: string;
   /** A green dot that says the page's thing is on, with its words for a screen reader. */
   dot?: string;
   active: boolean;
@@ -247,7 +65,14 @@ function NavRow({
     <button type="button" className="nav-row" aria-current={active ? "page" : undefined} onClick={onClick}>
       <span className="nav-icon">{icon}</span>
       <span className="nav-label">{label}</span>
-      {count && <span className="nav-count">{count}</span>}
+      {count &&
+        (countLabel ? (
+          <span className="nav-badge" role="img" aria-label={countLabel} title={countLabel}>
+            {count}
+          </span>
+        ) : (
+          <span className="nav-count">{count}</span>
+        ))}
       {dot && <span className="nav-dot" role="img" aria-label={dot} title={dot} />}
     </button>
   );
@@ -340,7 +165,27 @@ function IndexingCard() {
   );
 }
 
-export function Sidebar({ query, onQuery }: { query: string; onQuery(query: string): void }) {
+/** How many files the files folder holds, counted again when what arrived changes. */
+function useFileCount(): number {
+  const backend = useBackend();
+  const { status } = useReceive();
+  // What arrived, kept or deleted, as one text: when it changes, the folder is counted again.
+  const received = `${status?.receivedThisWeek ?? 0}|${status?.received.map((file) => `${file.id}:${file.place}`).join("|") ?? ""}`;
+  const [count, setCount] = useState<{ received: string; count: number } | null>(null);
+  useEffect(() => {
+    let current = true;
+    backend.files().then(
+      (list) => current && setCount({ received, count: list.files.length }),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [backend, received]);
+  return count?.count ?? 0;
+}
+
+export function Sidebar({ onSearch }: { onSearch(): void }) {
   const backend = useBackend();
   const { t, f } = useI18n();
   const { albums, folders, reloadAlbums } = useLibrary();
@@ -351,6 +196,8 @@ export function Sidebar({ query, onQuery }: { query: string; onQuery(query: stri
   const [naming, setNaming] = useState(false);
 
   const items = folders.reduce((sum, folder) => sum + folder.itemCount, 0);
+  const held = receiving?.received.filter((file) => file.place === "held").length ?? 0;
+  const files = useFileCount();
   const albumCount = albums.own.length + (settings.folderAlbums ? albums.folders.filter((album) => !album.hidden).length : 0);
   const recent = useMemo(
     () => [...albums.own].sort((a, b) => (b.changedAt ?? "").localeCompare(a.changedAt ?? "")).slice(0, 4),
@@ -365,7 +212,7 @@ export function Sidebar({ query, onQuery }: { query: string; onQuery(query: stri
         </span>
         <span className="brand-name">Gallery</span>
       </div>
-      <AlbumSearch query={query} onQuery={onQuery} />
+      <SearchButton onSearch={onSearch} />
       <nav className="sidebar-nav">
         <NavRow
           icon={<Images size={18} strokeWidth={2} />}
@@ -382,8 +229,17 @@ export function Sidebar({ query, onQuery }: { query: string; onQuery(query: stri
           onClick={() => navigate({ page: "albums", tab: "all" })}
         />
         <NavRow
+          icon={<FileText size={18} strokeWidth={2} />}
+          label={t.filesPage}
+          count={files > 0 ? f.number(files) : undefined}
+          active={route.page === "files"}
+          onClick={() => navigate({ page: "files" })}
+        />
+        <NavRow
           icon={<Smartphone size={18} strokeWidth={2} />}
           label={t.fromPhone}
+          count={held > 0 ? f.number(held) : undefined}
+          countLabel={held > 0 ? t.programWaiting(held) : undefined}
           dot={receiving?.state === "on" ? t.receivingState.on : undefined}
           active={route.page === "receive"}
           onClick={() => navigate({ page: "receive" })}

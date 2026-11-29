@@ -13,6 +13,24 @@ pub enum ItemKind {
     Video,
 }
 
+/// What any file is, by its extension: for its icon, the search's kinds and what receiving does with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FileKind {
+    Photo,
+    Video,
+    Pdf,
+    /// A text, or a word processor's document.
+    Document,
+    Spreadsheet,
+    Presentation,
+    Audio,
+    Archive,
+    /// A program, an installer, a script or a shortcut: what Gallery holds until the user keeps it.
+    Program,
+    Other,
+}
+
 /// Where an item's date taken came from, the most trusted first (`docs/architecture.md`, *The date taken*).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +107,9 @@ pub struct TimelineQuery {
     pub show: ShowFilter,
     /// Only this album's items, when set.
     pub album: Option<AlbumRef>,
+    /// Only the items a search found, when set (the page of a search's results).
+    #[serde(default)]
+    pub search: Option<SearchFilter>,
 }
 
 /// One item of the timeline, as a tuple so that 100,000 of them stay small:
@@ -248,6 +269,9 @@ pub struct Settings {
     /// The folder photos and videos from a phone go into; empty until receiving first starts, which makes the default
     /// one (`Pictures\From phone` in the UI's language).
     pub receive_folder: String,
+    /// The folder every other file from a phone goes into; empty until receiving first starts, which makes the default
+    /// one (`Downloads\From phone` in the UI's language). It is no library folder: the page *Files* lists it.
+    pub receive_files_folder: String,
     /// Whether Gallery receives from phones as soon as it starts.
     pub receive_at_start: bool,
     /// Whether closing the window leaves Gallery in the notification area, receiving and watching.
@@ -258,6 +282,8 @@ pub struct Settings {
     pub video_volume: u8,
     /// Whether the viewer plays videos without sound.
     pub video_muted: bool,
+    /// What was searched for lately, the latest first (at most 5), for the search to offer again.
+    pub recent_searches: Vec<String>,
 }
 
 impl Default for Settings {
@@ -279,11 +305,13 @@ impl Default for Settings {
             slideshow_seconds: 5,
             slideshow_shuffle: false,
             receive_folder: String::new(),
+            receive_files_folder: String::new(),
             receive_at_start: false,
             stay_in_tray: true,
             close_hint_shown: false,
             video_volume: 100,
             video_muted: false,
+            recent_searches: Vec::new(),
         }
     }
 }
@@ -308,11 +336,13 @@ pub struct SettingsPatch {
     pub slideshow_seconds: Option<u8>,
     pub slideshow_shuffle: Option<bool>,
     pub receive_folder: Option<String>,
+    pub receive_files_folder: Option<String>,
     pub receive_at_start: Option<bool>,
     pub stay_in_tray: Option<bool>,
     pub close_hint_shown: Option<bool>,
     pub video_volume: Option<u8>,
     pub video_muted: Option<bool>,
+    pub recent_searches: Option<Vec<String>>,
 }
 
 /// What the indexer is doing.
@@ -619,6 +649,7 @@ pub struct ReceiveAddress {
 pub struct SendingFile {
     pub id: String,
     pub name: String,
+    pub kind: FileKind,
     pub size_bytes: u64,
     pub received_bytes: u64,
 }
@@ -636,20 +667,41 @@ pub struct SendingPhone {
     pub bytes_total: u64,
     /// At the speed of the last moments; none until that is known.
     pub seconds_left: Option<u32>,
+    /// The files it chose at once: those of them that arrived carry it too ([`ReceivedFile::batch`]).
+    pub batch: Option<String>,
     pub files: Vec<SendingFile>,
 }
 
-/// A file that arrived.
+/// Where a file from a phone went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ReceivedPlace {
+    /// A photo or a video, into the upload folder, a library folder: the timeline shows it.
+    #[default]
+    Library,
+    /// Any other file, into the files folder, which the page *Files* lists.
+    Files,
+    /// A program, a script or a shortcut ([`FileKind::Program`]): it waits in Gallery's data folder until the user keeps
+    /// it (into the files folder) or deletes it.
+    Held,
+}
+
+/// A file that arrived, and is still there: one deleted since leaves the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceivedFile {
     pub id: String,
-    /// Its name in the upload folder.
+    /// Its name in its folder.
     pub name: String,
     pub size_bytes: u64,
-    pub kind: ItemKind,
+    pub kind: FileKind,
+    pub place: ReceivedPlace,
     pub received_at: String,
     pub device: DeviceKind,
+    /// The phone that sent it, as [`SendingPhone::id`] tells it.
+    pub sender: String,
+    /// The files the phone chose at once: the page shows them as one delivery.
+    pub batch: Option<String>,
     /// The folder held this very file already: it was not kept twice.
     pub duplicate: bool,
     /// Its item, once the library has read it.
@@ -664,16 +716,145 @@ pub struct ReceiveStatus {
     pub state: ReceiveState,
     pub failure: Option<ReceiveFailure>,
     pub port: u16,
-    /// The upload folder.
+    /// The upload folder, for photos and videos.
     pub folder: String,
+    /// The folder for every other file.
+    pub files_folder: String,
     pub addresses: Vec<ReceiveAddress>,
     /// Whether a phone gives a password before it sends.
     pub password: bool,
     /// The PC's name, as the phone's page shows it.
     pub computer_name: String,
     pub sending: Vec<SendingPhone>,
-    /// The latest files that arrived, the newest first.
+    /// The latest files that arrived and are still there, the newest first, and every file held.
     pub received: Vec<ReceivedFile>,
-    /// The files that arrived in the last week and were kept: those already there are not counted.
+    /// The files that arrived in the last week, were kept and are still there: those already there are not counted.
     pub received_this_week: u32,
+}
+
+/// A file in the files folder, for the page *Files* and the search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileEntry {
+    pub name: String,
+    pub size_bytes: u64,
+    pub kind: FileKind,
+    /// When it came into the folder: its date created where the system keeps one, else its date modified. RFC 3339 in
+    /// UTC.
+    pub added_at: String,
+    /// That day on this PC's clock, `2026-11-29`: the page groups by it.
+    pub added_day: String,
+    /// RFC 3339 in UTC.
+    pub modified_at: String,
+    /// Changes when the file changes, so that its thumbnail is asked for again.
+    pub stamp: i64,
+    /// The phone it came from, while the list of what arrived (a week) tells.
+    pub device: Option<DeviceKind>,
+}
+
+/// The files folder and what it holds, the newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileList {
+    /// The folder; empty until receiving first started and made it.
+    pub folder: String,
+    pub files: Vec<FileEntry>,
+}
+
+/// What files' operations did: how many went as asked and how many failed, and where to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilesReport {
+    pub done: u32,
+    pub failed: u32,
+    pub destination: Option<String>,
+}
+
+/// What a search looks for. Every word of the text must be found, ignoring case and accents: in an album's name, an
+/// item's file name, its folders below the library folder, its camera or the names of its albums, a file's name. The
+/// filters narrow it further: what does not apply to albums leaves them out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchFilter {
+    #[serde(default)]
+    pub text: String,
+    /// Taken (an item) or added (a file) on these days, both included: `2026-11-01`, `2026-11-30`.
+    #[serde(default)]
+    pub from_day: Option<String>,
+    #[serde(default)]
+    pub to_day: Option<String>,
+    /// Taken with this camera, as [`CameraCount::camera`] names it; only items have one.
+    #[serde(default)]
+    pub camera: Option<String>,
+    /// Files with this extension, lowercase without its dot: `pdf`, `heic`.
+    #[serde(default)]
+    pub extension: Option<String>,
+}
+
+/// A search as the search window asks it: what it looks for, which items it lists (it counts them all), and how many.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchQuery {
+    pub filter: SearchFilter,
+    pub show: ShowFilter,
+    /// At most this many items, the latest taken first.
+    pub limit: u32,
+}
+
+/// What a search found.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResults {
+    pub albums: Vec<AlbumSummary>,
+    /// How many photos and videos it found, whatever it lists.
+    pub photos: u32,
+    pub videos: u32,
+    /// The latest items found, at most the limit, grouped into days as the timeline does.
+    pub items: Vec<TimelineGroup>,
+    /// The files found in the files folder, the newest first.
+    pub files: Vec<FileEntry>,
+}
+
+/// How many items were taken in a month.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthCount {
+    /// `2026-11`.
+    pub month: String,
+    pub count: u32,
+}
+
+/// A camera the items were taken with: its model as the metadata names it, else its make.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraCount {
+    pub camera: String,
+    pub make: Option<String>,
+    pub count: u32,
+}
+
+/// An extension among the items and the files, and how many of each have it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionCount {
+    /// Lowercase without its dot: `heic`.
+    pub extension: String,
+    pub items: u32,
+    pub files: u32,
+}
+
+/// What there is to search, for the search window's suggestions: the counts, the months, the cameras, the extensions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchOverview {
+    pub photos: u32,
+    pub videos: u32,
+    pub albums: u32,
+    pub files: u32,
+    /// The newest first.
+    pub months: Vec<MonthCount>,
+    /// The most used first.
+    pub cameras: Vec<CameraCount>,
+    /// The most used first.
+    pub extensions: Vec<ExtensionCount>,
 }

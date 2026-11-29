@@ -203,6 +203,39 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// Marks a file a phone sent as from elsewhere, as a browser marks a download (the *Mark of the Web*: the stream
+/// `Zone.Identifier`, zone 3): Windows asks before it runs a program, and Office opens a document protected. A drive
+/// without streams (FAT32, exFAT) takes no mark; other systems have none.
+pub fn mark_from_elsewhere(path: &Path) {
+    #[cfg(windows)]
+    {
+        let mut stream = path.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        if let Err(error) = std::fs::write(&stream, b"[ZoneTransfer]\r\nZoneId=3\r\n") {
+            log::info!("{} takes no mark of where it came from: {error}", path.display());
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = path;
+}
+
+/// Whether Explorer hides a file: one with the hidden or the system attribute (`desktop.ini`, `Thumbs.db`), or one
+/// whose name starts with a dot.
+pub fn is_hidden(name: &str, metadata: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+        const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+        if metadata.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0 {
+            return true;
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = metadata;
+    name.starts_with('.')
+}
+
 /// Hides a folder in Explorer; elsewhere its leading dot hides it.
 pub fn hide(path: &Path) {
     #[cfg(windows)]

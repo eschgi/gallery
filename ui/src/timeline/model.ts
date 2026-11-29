@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Backend } from "../api/backend";
-import type { AlbumRef, ItemKind, Timeline, TimelineEntry, TimelineQuery } from "../api/types";
+import type { AlbumRef, ItemKind, SearchFilter, Timeline, TimelineEntry, TimelineQuery } from "../api/types";
 
 export interface TimelineModel {
   timeline: Timeline;
@@ -128,11 +128,14 @@ export function useTimelineModel(
   const { sort, order, show, album } = query;
   const albumKind = album?.kind ?? null;
   const albumId = album?.id ?? null;
+  // A search by its value, so that a new object with the same filter fetches nothing again.
+  const searchKey = query.search ? JSON.stringify(query.search) : null;
 
   useEffect(() => {
     const current = ++request.current;
     const albumRef: AlbumRef | null = albumKind === null || albumId === null ? null : { kind: albumKind, id: albumId };
-    backend.timeline({ sort, order, show, album: albumRef }).then(
+    const search = searchKey === null ? null : (JSON.parse(searchKey) as SearchFilter);
+    backend.timeline({ sort, order, show, album: albumRef, search }).then(
       (timeline) => {
         if (current === request.current) {
           setState({ model: buildModel(timeline), failed: null, version });
@@ -144,7 +147,7 @@ export function useTimelineModel(
         }
       },
     );
-  }, [backend, sort, order, show, albumKind, albumId, version]);
+  }, [backend, sort, order, show, albumKind, albumId, searchKey, version]);
 
   return state;
 }

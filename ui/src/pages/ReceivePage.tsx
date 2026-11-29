@@ -1,122 +1,294 @@
-// The page From phone (docs/ui.md): how a phone connects, in three steps (one network, the QR code, the files), what
-// arrives, and the switch that turns receiving on. The QR code holds the PC's address on the network it shares with
-// the phone, so that nothing needs typing.
+// The page From phone (docs/ui.md): the code a phone scans, what a phone sends now, and what arrived this week as
+// deliveries, the files a phone chose at once. Photos and videos go to the timeline, any other file to Files, and a
+// program waits here until it is kept. The QR code holds the PC's address on the network it shares with the phone, so
+// that nothing needs typing; the help dialog says what to do when the phone still cannot connect.
 
-import {
-  Cable,
-  Check,
-  ChevronDown,
-  CircleAlert,
-  Folder,
-  ImageOff,
-  Info,
-  Lock,
-  ShieldCheck,
-  Smartphone,
-  Video,
-  Wifi,
-} from "lucide-react";
+import { Cable, CircleAlert, CircleHelp, Lock, ShieldCheck, Smartphone, Video, Wifi } from "lucide-react";
 import { useState } from "react";
 import type { ReceiveAddress, ReceivedFile, ReceiveStatus, SendingPhone } from "../api/types";
-import { Popover } from "../components/Popover";
+import { Dialog } from "../components/Dialog";
 import { QrCode } from "../components/QrCode";
+import { badgeOf, FileKindIcon, typeLabel } from "../files/kinds";
 import { useI18n } from "../i18n/i18n";
-import { errorText, useBackend, useNavigation, useToast } from "../state/app";
+import { countKinds, deliveries, type Delivery } from "../receive/deliveries";
+import { folderInWords, HeldCard } from "../receive/HeldCard";
+import { errorText, useBackend, useNavigation, useSettings, useToast } from "../state/app";
 import { useReceive } from "../state/receive";
 import "./receive.css";
 
-function Network({
+/** How many thumbnails a delivery shows before its +n. */
+const THUMBNAILS = 8;
+
+function NetworkLine({ address }: { address: ReceiveAddress }) {
+  const { t } = useI18n();
+  const Icon = address.kind === "ethernet" ? Cable : Wifi;
+  const kind = address.public ? `${t.networkKinds[address.kind]} · ${t.publicNetwork}` : t.networkKinds[address.kind];
+  return (
+    <div className="receive-network">
+      <Icon size={17} strokeWidth={2} aria-hidden className="receive-network-icon" />
+      <span className="receive-network-name">{address.network ?? address.interface}</span>
+      <span className="receive-network-kind">{kind}</span>
+      <span className="receive-mono selectable">{address.url.replace(/^http:\/\//, "")}</span>
+    </div>
+  );
+}
+
+function HelpDialog({
   addresses,
   address,
   onChoose,
+  onClose,
 }: {
   addresses: readonly ReceiveAddress[];
   address: ReceiveAddress | null;
   onChoose(address: string): void;
+  onClose(): void;
 }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  if (!address) {
-    return (
-      <p className="receive-network receive-network-none">
-        <CircleAlert size={17} strokeWidth={2} aria-hidden />
-        <span>{t.noNetwork}</span>
-      </p>
-    );
-  }
-  const Icon = address.kind === "ethernet" ? Cable : Wifi;
-  const kind = address.public ? `${t.networkKinds[address.kind]} · ${t.publicNetwork}` : t.networkKinds[address.kind];
+  const steps = [
+    { title: t.helpNetworkTitle, text: t.helpNetwork },
+    { title: t.helpFirewallTitle, text: t.helpFirewall },
+    { title: t.helpAddressTitle, text: t.helpAddress },
+  ];
   return (
-    <>
-      <div className="receive-network">
-        <Icon size={17} strokeWidth={2} aria-hidden className="receive-network-icon" />
-        <div className="receive-network-text">
-          <span className="receive-network-name">{address.network ?? address.interface}</span>
-          <span className="receive-network-kind">{kind}</span>
-        </div>
-        <span className="receive-mono selectable">{address.address}</span>
-        {addresses.length > 1 && (
-          <Popover
-            open={open}
-            onClose={() => setOpen(false)}
-            label={t.networkForPhone}
-            trigger={
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                aria-expanded={open}
-                onClick={() => setOpen((value) => !value)}
-              >
-                {t.otherNetwork}
-                <ChevronDown size={15} strokeWidth={2} aria-hidden />
-              </button>
-            }
-          >
-            <div role="radiogroup" aria-label={t.networkForPhone}>
-              <p className="menu-title">{t.networkForPhone}</p>
-              {addresses.map((other) => (
-                <button
-                  key={other.address}
-                  type="button"
-                  role="radio"
-                  aria-checked={other.address === address.address}
-                  className="menu-item"
-                  onClick={() => {
-                    onChoose(other.address);
-                    setOpen(false);
-                  }}
-                >
-                  <span className="menu-check" aria-hidden>
-                    {other.address === address.address && <Check size={15} strokeWidth={2.5} />}
-                  </span>
-                  <span className="menu-label">
-                    {other.network ?? other.interface}
-                    <span className="menu-detail">{other.address}</span>
-                  </span>
-                </button>
-              ))}
+    <Dialog title={t.helpTitle} onCancel={onClose} initialFocus="confirm" wide>
+      <ol className="help-steps">
+        {steps.map((step, index) => (
+          <li key={step.title}>
+            <span className="help-number" aria-hidden>
+              {index + 1}
+            </span>
+            <div>
+              <span className="help-title">{step.title}</span>
+              <span className="help-text">{step.text}</span>
+              {index === 2 && address && (
+                <span className="receive-mono help-address selectable">{address.url.replace(/^http:\/\//, "")}</span>
+              )}
             </div>
-          </Popover>
-        )}
+          </li>
+        ))}
+      </ol>
+      {addresses.length > 1 && (
+        <>
+          <p className="help-networks-title">{t.codeIsFor}</p>
+          <div role="radiogroup" aria-label={t.codeIsFor} className="help-networks">
+            {addresses.map((other) => (
+              <button
+                key={other.address}
+                type="button"
+                role="radio"
+                aria-checked={other.address === address?.address}
+                className="help-network"
+                onClick={() => onChoose(other.address)}
+              >
+                <span className="help-radio" aria-hidden />
+                <span className="help-network-text">
+                  <span className="help-network-name">{other.network ?? other.interface}</span>
+                  <span className="help-network-kind">{t.networkKindDetails[other.kind]}</span>
+                </span>
+                <span className="receive-mono">{other.address}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="dialog-actions">
+        <button type="button" className="btn btn-outline" data-confirm onClick={onClose}>
+          {t.done}
+        </button>
       </div>
-      {address.kind === "wifi" && <p className="receive-hint">{t.guestNetworkHint}</p>}
-    </>
+    </Dialog>
   );
 }
 
-function Sending({ phone }: { phone: SendingPhone }) {
+/** The code to scan, with the network it is for and what to do when the phone does not connect. */
+function ConnectCard({
+  status,
+  address,
+  onHelp,
+  onHide,
+}: {
+  status: ReceiveStatus;
+  address: ReceiveAddress | null;
+  onHelp(): void;
+  /** While a phone sends, the code folds back into its line. */
+  onHide?(): void;
+}) {
+  const { t } = useI18n();
+  return (
+    <section className="receive-card connect-card" aria-label={t.scanCode}>
+      {address ? (
+        <div className="connect-qr">
+          <QrCode text={address.url} label={t.qrCodeLabel} />
+        </div>
+      ) : (
+        <div className="connect-qr connect-qr-none">
+          <CircleAlert size={28} strokeWidth={1.75} aria-hidden />
+        </div>
+      )}
+      <div className="connect-text">
+        <h2>{t.scanCode}</h2>
+        <p className="connect-detail">{t.scanCodeDetail}</p>
+        {address ? (
+          <>
+            <NetworkLine address={address} />
+            <p className="connect-hint">{address.kind === "wifi" ? t.sameNetwork : t.sameWiredNetwork}</p>
+          </>
+        ) : (
+          <p className="connect-hint">{t.noNetwork}</p>
+        )}
+        {status.password && (
+          <p className="connect-password">
+            <Lock size={15} strokeWidth={2} aria-hidden />
+            <span>{t.passwordOnce}</span>
+          </p>
+        )}
+        <div className="connect-actions">
+          <button type="button" className="btn btn-outline btn-sm" onClick={onHelp}>
+            <CircleHelp size={15} strokeWidth={2} aria-hidden />
+            {t.cantConnect}
+          </button>
+          {onHide && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onHide}>
+              {t.hideCode}
+            </button>
+          )}
+        </div>
+        <p className="connect-safety">
+          <ShieldCheck size={15} strokeWidth={2} aria-hidden />
+          <span>{t.onlyThisNetwork}</span>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** Receiving is on and a phone is connected: the code folds into one line. */
+function ConnectLine({ address, onShowCode, onHelp }: { address: ReceiveAddress | null; onShowCode(): void; onHelp(): void }) {
+  const { t } = useI18n();
+  return (
+    <div className="receive-card connect-line">
+      <span className="receive-dot" data-state="on" aria-hidden />
+      <span className="connect-line-state">{t.receivingOn}</span>
+      {address && <NetworkLine address={address} />}
+      <span className="connect-line-spacer" />
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onShowCode}>
+        {t.showCode}
+      </button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onHelp}>
+        {t.cantConnect}
+      </button>
+    </div>
+  );
+}
+
+function OffCard({ disabled, onTurnOn }: { disabled: boolean; onTurnOn(): void }) {
+  const { t } = useI18n();
+  return (
+    <section className="receive-card off-card" aria-labelledby="receive-off-title">
+      <span className="off-icon" aria-hidden>
+        <Smartphone size={26} strokeWidth={1.75} />
+      </span>
+      <h2 id="receive-off-title">{t.offTitle}</h2>
+      <p>{t.offDetail}</p>
+      <button type="button" className="btn btn-primary" disabled={disabled} onClick={onTurnOn}>
+        {t.turnOnReceiving}
+      </button>
+      <p className="off-note">
+        <ShieldCheck size={15} strokeWidth={2} aria-hidden />
+        <span>{t.onlyThisNetwork}</span>
+      </p>
+    </section>
+  );
+}
+
+function Thumbnail({ file, onClick, overlay }: { file: ReceivedFile | null; onClick?(): void; overlay?: string }) {
+  const backend = useBackend();
+  const [failed, setFailed] = useState(false);
+  const url =
+    file && file.itemId !== null && !failed ? backend.thumbnailUrl(file.itemId, file.stamp ?? 0, "grid") : null;
+  const content = (
+    <>
+      {url ? (
+        <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} />
+      ) : (
+        <span className="thumb-empty" aria-hidden>
+          {file?.kind === "video" ? <Video size={18} strokeWidth={2} /> : <Smartphone size={18} strokeWidth={2} />}
+        </span>
+      )}
+      {file?.kind === "video" && url && (
+        <span className="thumb-video" aria-hidden>
+          <Video size={13} strokeWidth={2.25} />
+        </span>
+      )}
+      {overlay && <span className="thumb-overlay">{overlay}</span>}
+    </>
+  );
+  return onClick ? (
+    <button type="button" className="delivery-thumb" title={file?.name} onClick={onClick}>
+      {content}
+    </button>
+  ) : (
+    <span className="delivery-thumb">{content}</span>
+  );
+}
+
+/** Opens the timeline at an item: its place is where the timeline's view is kept while the user is elsewhere. */
+function useShowInTimeline() {
+  const { navigate, scrollMemory } = useNavigation();
+  const { settings } = useSettings();
+  return (itemId: number | null) => {
+    if (itemId !== null) {
+      scrollMemory.set(`timeline|${settings.sort}|${settings.order}|${settings.show}`, { itemId, offset: 120 });
+    }
+    navigate({ page: "timeline" });
+  };
+}
+
+function FileRow({ file, state, onOpen }: { file: { name: string; kind: ReceivedFile["kind"]; sizeBytes: number }; state: string; onOpen?(): void }) {
   const { t, f } = useI18n();
+  return (
+    <li className="sending-row">
+      <span className="file-badge" data-kind={file.kind} aria-hidden>
+        {badgeOf(file.name) || <FileKindIcon name={file.name} kind={file.kind} size={16} />}
+      </span>
+      <span className="sending-row-text">
+        <span className="sending-row-name">{file.name}</span>
+        <span className="sending-row-facts">{t.fileFacts(typeLabel(t, file.name, file.kind), f.bytes(file.sizeBytes))}</span>
+      </span>
+      <span className="sending-row-state">{state}</span>
+      {onOpen && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onOpen}>
+          {t.open}
+        </button>
+      )}
+    </li>
+  );
+}
+
+function SendingCard({ phone, received, filesFolder }: { phone: SendingPhone; received: readonly ReceivedFile[]; filesFolder: string }) {
+  const backend = useBackend();
+  const { t, f } = useI18n();
+  const toast = useToast();
   const fraction = phone.bytesTotal > 0 ? Math.min(1, phone.bytesDone / phone.bytesTotal) : 0;
   const name = t.devices[phone.device];
+  const arrived = received.filter((file) => file.sender === phone.id && phone.batch !== null && file.batch === phone.batch);
+  const arrivedItems = arrived.filter((file) => file.place === "library");
+  const arrivedFiles = arrived.filter((file) => file.place !== "library");
+  const sendingItems = phone.files.filter((file) => file.kind === "photo" || file.kind === "video");
+  const sendingFiles = phone.files.filter((file) => file.kind !== "photo" && file.kind !== "video");
+  const toCome = Math.max(0, phone.filesTotal - phone.filesDone - phone.files.length);
+  const anyFile = arrivedFiles.length > 0 || sendingFiles.length > 0;
+  const showInTimeline = useShowInTimeline();
   return (
-    <div className="receive-sending">
-      <div className="receive-sending-head">
+    <section className="receive-card sending-card" aria-label={t.phoneSending(name, phone.filesTotal)}>
+      <div className="sending-head">
         <Smartphone size={18} strokeWidth={2} aria-hidden />
-        <span className="receive-sending-device">{name}</span>
-        <span className="receive-sending-count">
-          {t.sendingOf(phone.filesDone, phone.filesTotal)} · {t.bytesOf(f.bytes(phone.bytesDone), f.bytes(phone.bytesTotal))}
+        <span className="sending-title">{t.phoneSending(name, phone.filesTotal)}</span>
+        {phone.secondsLeft !== null && <span className="sending-left">{t.timeLeft(phone.secondsLeft)}</span>}
+        <span className="sending-count">
+          {t.sendingProgress(phone.filesDone, phone.filesTotal, t.bytesOf(f.bytes(phone.bytesDone), f.bytes(phone.bytesTotal)))}
         </span>
-        <span className="receive-sending-left">{phone.secondsLeft !== null ? t.timeLeft(phone.secondsLeft) : ""}</span>
       </div>
       <div
         className="receive-progress"
@@ -128,59 +300,117 @@ function Sending({ phone }: { phone: SendingPhone }) {
       >
         <span style={{ width: `${fraction * 100}%` }} />
       </div>
-      <ul className="receive-rows">
-        {phone.files.map((file) => {
-          const share = file.sizeBytes > 0 ? file.receivedBytes / file.sizeBytes : 0;
-          return (
-            <li key={file.id} className="receive-row" data-state="sending">
-              <span className="receive-thumb receive-thumb-empty" aria-hidden>
-                {/\.(mov|mp4|m4v|3gp|webm|mkv|avi)$/i.test(file.name) ? (
-                  <Video size={18} strokeWidth={2} />
-                ) : (
-                  <Smartphone size={18} strokeWidth={2} />
-                )}
-              </span>
-              <div className="receive-row-text">
-                <span className="receive-row-name">{file.name}</span>
-                <span className="receive-row-meta">{f.bytes(file.sizeBytes)}</span>
-                <span className="receive-progress receive-progress-thin" aria-hidden>
-                  <span style={{ width: `${share * 100}%` }} />
-                </span>
-              </div>
-              <span className="receive-row-state">{f.percent(share)}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+      {(arrivedItems.length > 0 || sendingItems.length > 0) && (
+        <div className="delivery-thumbs">
+          {arrivedItems.slice(0, THUMBNAILS).map((file) => (
+            <Thumbnail key={file.id} file={file} onClick={() => showInTimeline(file.itemId)} />
+          ))}
+          {sendingItems.map((file) => (
+            <Thumbnail
+              key={file.id}
+              file={null}
+              overlay={f.percent(file.sizeBytes > 0 ? file.receivedBytes / file.sizeBytes : 0)}
+            />
+          ))}
+          {arrivedItems.length > THUMBNAILS && <span className="delivery-more">{t.more(arrivedItems.length - THUMBNAILS)}</span>}
+        </div>
+      )}
+      {(arrivedFiles.length > 0 || sendingFiles.length > 0 || toCome > 0) && (
+        <ul className="sending-rows">
+          {arrivedFiles.map((file) => (
+            <FileRow
+              key={file.id}
+              file={file}
+              state={t.arrived}
+              onOpen={
+                file.place === "files"
+                  ? () => void backend.openReceived(file.id).catch((error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }))
+                  : undefined
+              }
+            />
+          ))}
+          {sendingFiles.map((file) => (
+            <FileRow key={file.id} file={file} state={f.percent(file.sizeBytes > 0 ? file.receivedBytes / file.sizeBytes : 0)} />
+          ))}
+          {toCome > 0 && <li className="sending-more">{t.moreToCome(toCome)}</li>}
+        </ul>
+      )}
+      <p className="sending-note">{anyFile ? t.sendingNoteFiles(folderInWords(filesFolder)) : t.sendingNotePhotos}</p>
+    </section>
   );
 }
 
-function ReceivedRow({ file }: { file: ReceivedFile }) {
+function DeliveryCard({ delivery }: { delivery: Delivery }) {
   const backend = useBackend();
   const { t, f } = useI18n();
-  const [failed, setFailed] = useState(false);
-  const thumbnail = file.itemId !== null && !failed ? backend.thumbnailUrl(file.itemId, file.stamp ?? 0, "grid") : null;
+  const toast = useToast();
+  const { navigate } = useNavigation();
+  const showInTimeline = useShowInTimeline();
+  const { photos, videos } = countKinds(delivery.items);
+  const parts = [
+    ...(photos > 0 ? [t.photoCount(photos)] : []),
+    ...(videos > 0 ? [t.videoCount(videos)] : []),
+    ...(delivery.files.length > 0 ? [t.fileCount(delivery.files.length)] : []),
+    ...(delivery.held.length > 0 ? [t.programWaiting(delivery.held.length)] : []),
+  ];
+  const newestItem = delivery.items.find((file) => file.itemId !== null)?.itemId ?? null;
   return (
-    <li className="receive-row" data-state={file.duplicate ? "duplicate" : "received"}>
-      {thumbnail ? (
-        <img className="receive-thumb" src={thumbnail} alt="" loading="lazy" onError={() => setFailed(true)} />
-      ) : (
-        <span className="receive-thumb receive-thumb-empty" aria-hidden>
-          {file.kind === "video" ? <Video size={18} strokeWidth={2} /> : <ImageOff size={18} strokeWidth={2} />}
-        </span>
+    <article className="delivery">
+      <header className="delivery-head">
+        <Smartphone size={17} strokeWidth={2} aria-hidden />
+        <span className="delivery-device">{t.devices[delivery.device]}</span>
+        <span className="delivery-when">{f.when(delivery.at)}</span>
+        <span className="delivery-summary">· {f.list(parts)}</span>
+        <span className="delivery-spacer" />
+        {delivery.items.length > 0 && (
+          <button type="button" className="btn btn-link" onClick={() => showInTimeline(newestItem)}>
+            {t.showInTimeline}
+          </button>
+        )}
+        {delivery.files.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-link"
+            onClick={() => navigate({ page: "files", select: delivery.files.map((file) => file.name) })}
+          >
+            {t.showInFiles}
+          </button>
+        )}
+      </header>
+      {delivery.items.length > 0 && (
+        <div className="delivery-thumbs">
+          {delivery.items.slice(0, THUMBNAILS).map((file) => (
+            <Thumbnail key={file.id} file={file} onClick={() => showInTimeline(file.itemId)} />
+          ))}
+          {delivery.items.length > THUMBNAILS && (
+            <span className="delivery-more">{t.more(delivery.items.length - THUMBNAILS)}</span>
+          )}
+        </div>
       )}
-      <div className="receive-row-text">
-        <span className="receive-row-name">{file.name}</span>
-        <span className="receive-row-meta">
-          {f.bytes(file.sizeBytes)} · {f.instantTime(file.receivedAt)}
-        </span>
-      </div>
-      <span className="receive-row-state">
-        {!file.duplicate && <Check size={15} strokeWidth={2.5} aria-hidden />}
-        {file.duplicate ? t.alreadyThere : t.receivedFile}
-      </span>
-    </li>
+      {delivery.files.length > 0 && (
+        <ul className="delivery-files">
+          {delivery.files.map((file) => (
+            <li key={file.id}>
+              <button
+                type="button"
+                className="delivery-file"
+                title={file.name}
+                onClick={() =>
+                  void backend.openReceived(file.id).catch((error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }))
+                }
+              >
+                <FileKindIcon name={file.name} kind={file.kind} size={18} />
+                <span className="delivery-file-name">{file.name}</span>
+                <span className="delivery-file-size">{f.bytes(file.sizeBytes)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {delivery.held.map((file) => (
+        <HeldCard key={file.id} file={file} />
+      ))}
+    </article>
   );
 }
 
@@ -212,10 +442,11 @@ export function ReceivePage() {
   const backend = useBackend();
   const { t } = useI18n();
   const { status, set } = useReceive();
-  const { navigate } = useNavigation();
   const toast = useToast();
   const [chosen, setChosen] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+  const [help, setHelp] = useState(false);
   const fail = (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" });
 
   const on = status?.state === "on";
@@ -236,7 +467,10 @@ export function ReceivePage() {
 
   const addresses = status?.addresses ?? [];
   const address = addresses.find((candidate) => candidate.address === chosen) ?? addresses[0] ?? null;
-  const stateText = status ? t.receivingState[status.state] : "";
+  const sending = on ? (status?.sending ?? []) : [];
+  // What a phone sends now shows in its card, not yet among the arrivals.
+  const onTheirWay = new Set(sending.map((phone) => `${phone.id}|${phone.batch}`));
+  const arrivals = deliveries(status?.received ?? []).filter((delivery) => !onTheirWay.has(delivery.key));
 
   return (
     <section className="receive-page">
@@ -245,8 +479,8 @@ export function ReceivePage() {
           <h1>{t.fromPhone}</h1>
           {status && (
             <span className="receive-chip" data-state={status.state}>
-              <span className="receive-dot" aria-hidden />
-              {stateText}
+              <span className="receive-dot" data-state={status.state} aria-hidden />
+              {t.receivingState[status.state]}
             </span>
           )}
         </div>
@@ -264,137 +498,43 @@ export function ReceivePage() {
         </label>
       </header>
       <div className="receive-scroll">
-        {status && <Failure status={status} onChangeFolder={changeFolder} />}
-        <div className="receive-grid">
-          <section className="receive-column receive-connect" aria-labelledby="receive-connect">
-            <h2 id="receive-connect">{t.connectPhone}</h2>
-            <p className="receive-subtitle">{t.connectPhoneNote}</p>
-            <div className="receive-card">
-              <div className="receive-step">
-                <span className="receive-step-number" aria-hidden>
-                  1
-                </span>
-                <div className="receive-step-body">
-                  <h3>{t.stepNetwork}</h3>
-                  <p>{t.stepNetworkDetail}</p>
-                  <Network addresses={addresses} address={address} onChoose={setChosen} />
-                </div>
-              </div>
-              <div className="receive-step">
-                <span className="receive-step-number" aria-hidden>
-                  2
-                </span>
-                <div className="receive-step-body receive-step-scan">
-                  <div className="receive-step-text">
-                    <h3>{t.stepScan}</h3>
-                    <p>{t.stepScanDetail}</p>
-                    {address && (
-                      <div className="receive-fallback">
-                        <span>{t.noCamera}</span>
-                        <span className="receive-mono receive-address selectable">
-                          {address.url.replace(/^http:\/\//, "")}
-                        </span>
-                      </div>
-                    )}
-                    {status?.password && (
-                      <p className="receive-password-note">
-                        <Lock size={15} strokeWidth={2} aria-hidden />
-                        <span>{t.passwordOnce}</span>
-                      </p>
-                    )}
-                  </div>
-                  {address && (
-                    <div className="receive-qr" data-on={on}>
-                      <QrCode text={address.url} label={t.qrCodeLabel} />
-                      {!on && (
-                        <div className="receive-qr-off">
-                          <span>{t.receivingIsOff}</span>
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            disabled={!status || switching}
-                            onClick={() => toggle(true)}
-                          >
-                            {t.turnItOn}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="receive-step">
-                <span className="receive-step-number" aria-hidden>
-                  3
-                </span>
-                <div className="receive-step-body">
-                  <h3>{t.stepChoose}</h3>
-                  <p>{t.stepChooseDetail}</p>
-                </div>
-              </div>
-            </div>
-            <div className="receive-notes">
-              <p>
-                <ShieldCheck size={16} strokeWidth={2} aria-hidden />
-                <span>{status?.password ? t.safetyNotePassword : t.safetyNote}</span>
-              </p>
-              <p>
-                <Info size={16} strokeWidth={2} aria-hidden />
-                <span>{t.firewallNote}</span>
-              </p>
-            </div>
-          </section>
-
-          <section className="receive-column receive-received" aria-labelledby="receive-received">
-            <h2 id="receive-received">{t.received}</h2>
-            <p className="receive-subtitle">{t.receivedNote}</p>
-            <div className="receive-card">
-              <div className="receive-folder">
-                <span className="folder-tile">
-                  <Folder size={18} strokeWidth={2} aria-hidden />
-                </span>
-                <div className="receive-folder-text">
-                  <span className="receive-folder-path selectable">{status?.folder ?? ""}</span>
-                  <span className="receive-folder-detail">{t.receivedThisWeek(status?.receivedThisWeek ?? 0)}</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => void backend.openReceiveFolder().catch(fail)}
-                >
-                  {t.openTheFolder}
-                </button>
-                <button type="button" className="btn btn-outline btn-sm" onClick={changeFolder}>
-                  {t.changeFolder}
-                </button>
-              </div>
-              {status?.sending.map((phone) => (
-                <Sending key={phone.id} phone={phone} />
-              ))}
-              {status && status.received.length > 0 ? (
-                <ul className="receive-rows">
-                  {status.received.map((file) => (
-                    <ReceivedRow key={file.id} file={file} />
-                  ))}
-                </ul>
-              ) : (
-                <p className="receive-empty">{t.nothingReceived}</p>
-              )}
-              {status && status.received.some((file) => file.itemId !== null) && (
-                <div className="receive-footer">
-                  <button type="button" className="btn btn-link" onClick={() => navigate({ page: "timeline" })}>
-                    {t.showInTimeline}
-                  </button>
-                </div>
-              )}
-            </div>
-            <p className="receive-tray-note">
-              <Info size={16} strokeWidth={2} aria-hidden />
-              <span>{t.trayNote}</span>
-            </p>
+        <div className="receive-column">
+          {status && <Failure status={status} onChangeFolder={changeFolder} />}
+          {status && !on && <OffCard disabled={switching} onTurnOn={() => toggle(true)} />}
+          {status && on && (sending.length > 0 && !showCode ? (
+            <ConnectLine address={address} onShowCode={() => setShowCode(true)} onHelp={() => setHelp(true)} />
+          ) : (
+            <ConnectCard
+              status={status}
+              address={address}
+              onHelp={() => setHelp(true)}
+              onHide={sending.length > 0 ? () => setShowCode(false) : undefined}
+            />
+          ))}
+          {status &&
+            sending.map((phone) => (
+              <SendingCard key={phone.id} phone={phone} received={status.received} filesFolder={status.filesFolder} />
+            ))}
+          <section className="arrivals" aria-labelledby="arrivals-title">
+            <h2 id="arrivals-title">
+              {t.arrivals} <span className="arrivals-when">· {t.thisWeek}</span>
+            </h2>
+            {arrivals.length > 0 ? (
+              <>
+                {arrivals.map((delivery) => (
+                  <DeliveryCard key={delivery.key} delivery={delivery} />
+                ))}
+                <p className="arrivals-note">{t.arrivalsNote}</p>
+              </>
+            ) : (
+              <p className="arrivals-empty">{t.nothingArrived}</p>
+            )}
           </section>
         </div>
       </div>
+      {help && (
+        <HelpDialog addresses={addresses} address={address} onChoose={setChosen} onClose={() => setHelp(false)} />
+      )}
     </section>
   );
 }

@@ -12,14 +12,15 @@ const DEVICE_NAMES: &[&str] = &[
     "COM³", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³",
 ];
 
-/// A phone's file name made safe inside the upload folder: no folders, no control characters, none of `\/:*?"<>|`,
-/// no leading dot (a hidden name), no trailing dot or space, no device name, at most 255 bytes with its extension
-/// kept. A name without the extension of a photo or video takes the one its media type says, when it says one.
+/// A phone's file name made safe inside its folder: no folders, no control characters and none that turn text around
+/// (which make `exe.pdf` of `fdp.exe`), none of `\/:*?"<>|`, no leading dot (a hidden name), no trailing dot or space,
+/// no device name, at most 255 bytes with its extension kept. A photo's or a video's name without such an extension
+/// takes the one its media type says, when it says one; any other name without an extension too.
 pub(crate) fn sanitize(name: &str, media_type: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let mut clean: String = last
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| !c.is_control() && !turns_text(*c))
         .map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c })
         .collect();
     clean = clean
@@ -27,9 +28,16 @@ pub(crate) fn sanitize(name: &str, media_type: &str) -> String {
         .trim_start_matches('.')
         .trim_end_matches(['.', ' '])
         .to_string();
-    if files::kind_of(&clean).is_none()
-        && let Some(extension) = extension_for(media_type)
-    {
+    let missing = if files::kind_of(&clean).is_some() {
+        None
+    } else if let Some(extension) = extension_for(media_type) {
+        Some(extension)
+    } else if files::extension(&clean).is_empty() {
+        other_extension_for(media_type)
+    } else {
+        None
+    };
+    if let Some(extension) = missing {
         clean = if clean.is_empty() {
             format!("{}.{extension}", default_stem(media_type))
         } else {
@@ -73,9 +81,39 @@ pub(crate) fn same_name(a: &str, b: &str) -> bool {
 fn default_stem(media_type: &str) -> &'static str {
     if media_type.starts_with("video/") {
         "video"
-    } else {
+    } else if media_type.starts_with("image/") {
         "photo"
+    } else {
+        "file"
     }
+}
+
+/// The marks that make text run right to left, or back, in the middle of a name.
+fn turns_text(c: char) -> bool {
+    matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// The extension of a file that is no photo or video, for a name that has none.
+fn other_extension_for(media_type: &str) -> Option<&'static str> {
+    let extension = match media_type.split(';').next().unwrap_or_default().trim() {
+        "application/pdf" => "pdf",
+        "text/plain" => "txt",
+        "text/csv" => "csv",
+        "text/vcard" | "text/x-vcard" => "vcf",
+        "text/calendar" => "ics",
+        "application/zip" => "zip",
+        "application/msword" => "doc",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => "docx",
+        "application/vnd.ms-excel" => "xls",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => "xlsx",
+        "application/vnd.ms-powerpoint" => "ppt",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" => "pptx",
+        "audio/mpeg" => "mp3",
+        "audio/mp4" | "audio/x-m4a" => "m4a",
+        "audio/wav" | "audio/x-wav" => "wav",
+        _ => return None,
+    };
+    Some(extension)
 }
 
 fn extension_for(media_type: &str) -> Option<&'static str> {
@@ -176,6 +214,24 @@ mod tests {
         assert_eq!(sanitize("", "video/quicktime"), "video.mov");
         assert_eq!(sanitize("...", "image/heic"), "photo.heic");
         assert_eq!(sanitize("clip", "application/octet-stream"), "clip");
+    }
+
+    #[test]
+    fn any_other_file_keeps_its_name_and_gets_an_extension_only_when_it_has_none() {
+        assert_eq!(sanitize("Boarding pass.pdf", "application/pdf"), "Boarding pass.pdf");
+        assert_eq!(sanitize("Ticket", "application/pdf"), "Ticket.pdf");
+        assert_eq!(sanitize("Report.PDF", "application/pdf"), "Report.PDF");
+        assert_eq!(sanitize("", "application/pdf"), "file.pdf");
+        assert_eq!(sanitize("notes.txt", ""), "notes.txt");
+        assert_eq!(sanitize("setup.exe", "application/x-msdownload"), "setup.exe");
+        assert_eq!(sanitize("", ""), "file");
+    }
+
+    #[test]
+    fn no_mark_turns_the_name_around() {
+        // Shown as `invoiceexe.pdf` with the mark; it is a program.
+        assert_eq!(sanitize("invoice\u{202E}fdp.exe", ""), "invoicefdp.exe");
+        assert_eq!(sanitize("a\u{2067}b.txt", "text/plain"), "ab.txt");
     }
 
     #[test]

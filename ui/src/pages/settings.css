@@ -421,3 +421,7 @@
 .settings-card .password-note {
   margin-top: -4px;
 }
+
+.folder-row + .folder-row {
+  margin-top: 8px;
+}

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMockBackend, type MockBackend } from "./api/mock";
@@ -170,47 +170,82 @@ describe("settings", () => {
 });
 
 describe("from phone", () => {
-  it("shows how to connect, turns receiving on, and lists what arrives", async () => {
+  it("asks to turn receiving on, then shows the code, what a phone sends and the week's deliveries", async () => {
     const user = userEvent.setup();
     start();
     await user.click(await screen.findByRole("button", { name: "From phone" }));
     expect(await screen.findByRole("heading", { level: 1, name: "From phone" })).toBeInTheDocument();
-    expect(await screen.findByText("Receiving is off")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Send from your phone to this PC" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Receive from the phone" })).toHaveAttribute("aria-checked", "false");
+    // The week's deliveries, the files a phone chose at once.
+    expect(screen.getByText("· 12 photos, 2 videos and 3 files")).toBeInTheDocument();
+    expect(screen.getByText("· 2 files and 1 program waiting")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "setup.exe waits for you" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "1 program waiting" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Turn on receiving" }));
+    // While a phone sends, the code folds into one line.
+    expect(await screen.findByText("Receiving on")).toBeInTheDocument();
+    expect(screen.getByText("iPhone is sending 6 files")).toBeInTheDocument();
+    expect(screen.getByText(/^2 of 6 · /)).toBeInTheDocument();
+    expect(screen.getAllByText("Concert tickets.pdf").length).toBeGreaterThan(0);
+    expect(screen.getByText("Files go to Downloads › From phone and show up in Files. The phone’s page has to stay open until it is done.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show the code" }));
+    expect(screen.getByRole("img", { name: "Code that opens Gallery’s page on the phone" })).toBeInTheDocument();
     expect(screen.getByText("Home")).toBeInTheDocument();
     expect(screen.getByText("192.168.1.23:27330")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Code that opens Gallery’s page on the phone" })).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Receive photos and videos from the phone" })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
 
-    await user.click(screen.getByRole("button", { name: "Turn it on" }));
-    expect(await screen.findByText("Receiving", { selector: ".receive-chip" })).toBeInTheDocument();
-    expect(screen.queryByText("Receiving is off")).not.toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Receiving" })).toBeInTheDocument();
-    expect(screen.getByText(/^sending 9 of 14/)).toBeInTheDocument();
-    expect(screen.getByText("IMG_4826.HEIC")).toBeInTheDocument();
-    expect(screen.getAllByText("Received", { selector: ".receive-row-state" }).length).toBeGreaterThan(0);
-    expect(screen.getByText(/C:\\Users\\Anna\\Pictures\\From phone/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Phone can’t connect?" }));
+    const help = screen.getByRole("dialog", { name: "If the phone can’t connect" });
+    expect(within(help).getByText("One network for both")).toBeInTheDocument();
+    expect(within(help).getByText("192.168.1.23:27330")).toBeInTheDocument();
+    await user.click(within(help).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("switch", { name: "Receive photos and videos from the phone" }));
-    expect(await screen.findByText("Receiving is off")).toBeInTheDocument();
+    await user.click(screen.getByRole("switch", { name: "Receive from the phone" }));
+    expect(await screen.findByRole("heading", { name: "Send from your phone to this PC" })).toBeInTheDocument();
+  });
+
+  it("keeps a program a phone sent only when asked, and a file deleted leaves the list", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: "From phone" }));
+    const held = await screen.findByRole("group", { name: "setup.exe waits for you" });
+    await user.click(within(held).getByRole("button", { name: "Keep…" }));
+    const dialog = screen.getByRole("dialog", { name: "Keep setup.exe?" });
+    expect(within(dialog).getByText(/sent from an Android phone on this network/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/goes to Downloads › From phone/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
+    expect(await screen.findByText("setup.exe is in Files now.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("group", { name: "setup.exe waits for you" })).not.toBeInTheDocument());
+    expect((await mock.files()).files.some((file) => file.name === "setup.exe")).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: /Boarding pass\.pdf/ }));
+    expect(mock.filesOpened.length).toBe(1);
+    await mock.recycleFiles(["Boarding pass.pdf"]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Boarding pass\.pdf/ })).not.toBeInTheDocument());
+    expect(screen.getByText("· 12 photos, 2 videos and 2 files")).toBeInTheDocument();
   });
 
   it("says the phone's hotspot is public, and in German", async () => {
     const user = userEvent.setup();
     start({ language: "de", receive: { on: true, network: "hotspot" } });
     await user.click(await screen.findByRole("button", { name: "Vom Handy" }));
-    expect(await screen.findByText("Anna’s iPhone")).toBeInTheDocument();
+    expect(await screen.findByText("Empfang an")).toBeInTheDocument();
+    expect(screen.getByText("iPhone sendet 6 Dateien")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Code zeigen" }));
+    expect(screen.getByText("Anna’s iPhone")).toBeInTheDocument();
     expect(screen.getByText("WLAN · Windows behandelt es als öffentlich")).toBeInTheDocument();
     expect(screen.getByText("Empfängt", { selector: ".receive-chip" })).toBeInTheDocument();
-    expect(screen.getByText(/^sendet 9 von 14/)).toBeInTheDocument();
   });
 
   it("sets a password in Settings, which the page then mentions", async () => {
     const user = userEvent.setup();
-    start();
+    start({ receive: { on: true } });
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(await screen.findByRole("group", { name: "Everything else" })).toHaveTextContent(
+      "C:\\Users\\Anna\\Downloads\\From phone",
+    );
     const ask = await screen.findByRole("switch", { name: "Ask for a password" });
     expect(ask).toHaveAttribute("aria-checked", "false");
     await user.click(ask);
@@ -224,8 +259,9 @@ describe("from phone", () => {
     expect(await screen.findByText("Phones now give this password once.")).toBeInTheDocument();
     expect(screen.getByText("A password is set. Type a new one to change it.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "From phone" }));
-    expect(await screen.findByText("The phone asks for the password once.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^From phone/ }));
+    await user.click(await screen.findByRole("button", { name: "Show the code" }));
+    expect(screen.getByText("The phone asks for the password once.")).toBeInTheDocument();
   });
 
   it("says once that closing leaves Gallery in the notification area", async () => {
@@ -276,6 +312,79 @@ describe("from phone", () => {
     mock.requestClose();
     const hint = await screen.findByRole("dialog", { name: "Gallery stays in the notification area" });
     expect(within(hint).queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+});
+
+describe("files", () => {
+  it("lists the files folder by day, selects a day, opens a file and finds one by its name", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: /^Files/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Files" })).toBeInTheDocument();
+    expect(await screen.findByText("11 files · Downloads › From phone")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "setup.exe waits for you" })).toBeInTheDocument();
+    const days = screen.getAllByRole("button", { name: /^Select all \d+ files of / });
+    await user.click(days[0]!);
+    expect(screen.getByText("5 selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move to the Recycle Bin" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear the selection" }));
+
+    await user.dblClick(screen.getByRole("button", { name: /^Boarding pass/ }));
+    expect(mock.filesOpened).toContain("Boarding pass.pdf");
+    await user.type(screen.getByRole("searchbox", { name: "Search the files" }), "zebra");
+    expect(screen.getByRole("heading", { name: "No file is called “zebra”" })).toBeInTheDocument();
+  });
+
+  it("moves files to the Recycle Bin after asking", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: /^Files/ }));
+    await user.click(await screen.findByRole("button", { name: /^Contacts/ }));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Move to the Recycle Bin" }));
+    const dialog = screen.getByRole("dialog", { name: "Move this file to the Recycle Bin?" });
+    await user.click(within(dialog).getByRole("button", { name: "Move to the Recycle Bin" }));
+    expect(await screen.findByText("Moved 1 file to the Recycle Bin")).toBeInTheDocument();
+    expect((await mock.files()).files.some((file) => file.name === "Contacts.vcf")).toBe(false);
+  });
+});
+
+describe("search", () => {
+  it("finds albums, photos and files in the window, and all of them on a page", async () => {
+    const user = userEvent.setup();
+    start();
+    await screen.findByRole("heading", { level: 1, name: "Timeline" });
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Search" });
+    expect(await within(palette).findByText("Go to")).toBeInTheDocument();
+    await user.type(within(palette).getByRole("combobox"), "alps");
+    expect(await within(palette).findByText("Albums")).toBeInTheDocument();
+    expect(await within(palette).findByRole("button", { name: /Alps hut tour\.gpx/ })).toBeInTheDocument();
+    expect(within(palette).getByRole("radio", { name: /^Files/ })).toBeInTheDocument();
+
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /“alps”/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^Files · 1/ })).toBeInTheDocument();
+    expect((await screen.findAllByRole("button", { name: /^Select all \d+ items of / })).length).toBeGreaterThan(0);
+    expect((await backend!.settings()).recentSearches).toEqual(["alps"]);
+  });
+
+  it("adds a filter read from the words with Tab", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: /^Search/ }));
+    const palette = await screen.findByRole("dialog", { name: "Search" });
+    await user.type(within(palette).getByRole("combobox"), "pdf");
+    expect(await within(palette).findByText("Only PDF files")).toBeInTheDocument();
+    await user.keyboard("{Tab}");
+    expect(within(palette).getByRole("button", { name: "Remove the filter PDF" })).toBeInTheDocument();
+    expect(within(palette).getByRole("combobox")).toHaveValue("");
+    expect(await within(palette).findByText("Files", { selector: "h3" })).toBeInTheDocument();
+    await user.keyboard("{Backspace}");
+    expect(within(palette).queryByRole("button", { name: "Remove the filter PDF" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 

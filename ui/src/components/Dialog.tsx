@@ -3,16 +3,19 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n/i18n";
 
-function Dialog({
+export function Dialog({
   title,
   children,
   onCancel,
   initialFocus,
+  wide,
 }: {
   title: string;
   children: ReactNode;
   onCancel(): void;
   initialFocus?: "input" | "confirm";
+  /** For a dialog that explains, wider than one that asks. */
+  wide?: boolean;
 }) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -51,7 +54,13 @@ function Dialog({
         }
       }}
     >
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box}>
+      <div
+        className={wide ? "dialog dialog-wide" : "dialog"}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        ref={box}
+      >
         <h2 id={titleId}>{title}</h2>
         {children}
       </div>

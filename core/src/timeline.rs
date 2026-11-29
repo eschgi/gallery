@@ -2,12 +2,15 @@
 //! the days are those of the wall clock where each item was taken; by the date modified or added, the PC's days; by
 //! name or size, one group.
 //!
-//! An item is shown once it is read (`read_state != 0`), or when it is kept online only and cannot be read.
+//! An item is shown once it is read (`read_state != 0`), or when it is kept online only and cannot be read. A search
+//! narrows it to the items it finds (`search.rs`): its filters in the query, its words in each row's names.
 
 use rusqlite::{Connection, params_from_iter, types::Value};
 
 use crate::error::Result;
 use crate::model::{AlbumRef, ShowFilter, SortField, SortOrder, Timeline, TimelineEntry, TimelineGroup, TimelineQuery};
+use crate::names::fold;
+use crate::search::{self, Words};
 use crate::time::{self, LocalClock};
 
 /// What the timeline shows: what is read, and what is kept online only.
@@ -18,10 +21,18 @@ const PHOTO_ASPECT: u32 = 1333;
 const VIDEO_ASPECT: u32 = 1778;
 
 pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result<Timeline> {
+    let words = query
+        .search
+        .as_ref()
+        .map(|filter| Words::new(&filter.text))
+        .filter(|words| !words.is_empty());
     let mut sql = String::from(
-        "select i.id, i.aspect_milli, i.kind, i.duration_ms, i.taken_local_ms, i.modified_at, i.added_at, i.stamp
-         from item i",
+        "select i.id, i.aspect_milli, i.kind, i.duration_ms, i.taken_local_ms, i.modified_at, i.added_at, i.stamp",
     );
+    if words.is_some() {
+        sql.push_str(", i.relative_path, i.camera_make, i.camera_model");
+    }
+    sql.push_str(" from item i");
     let mut parameters: Vec<Value> = Vec::new();
     let mut conditions = vec![SHOWN.to_string()];
     match query.album {
@@ -40,6 +51,30 @@ pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result
         ShowFilter::Photos => conditions.push("i.kind = 0".into()),
         ShowFilter::Videos => conditions.push("i.kind = 1".into()),
     }
+    if let Some(filter) = &query.search {
+        if let Some(from) = &filter.from_day {
+            conditions.push("i.taken_day >= ?".into());
+            parameters.push(Value::Text(from.clone()));
+        }
+        if let Some(to) = &filter.to_day {
+            conditions.push("i.taken_day <= ?".into());
+            parameters.push(Value::Text(to.clone()));
+        }
+        if let Some(camera) = &filter.camera {
+            conditions.push(format!("{} = ?", search::CAMERA));
+            parameters.push(Value::Text(camera.clone()));
+        }
+        if let Some(extension) = &filter.extension {
+            // `like` ignores the case of ASCII letters, which extensions are.
+            conditions.push("i.file_name like ? escape '\\'".into());
+            let escaped = extension.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+            parameters.push(Value::Text(format!("%.{escaped}")));
+        }
+    }
+    let album_names = match words {
+        Some(_) => search::album_names(connection)?,
+        None => Default::default(),
+    };
     sql.push_str(" where ");
     sql.push_str(&conditions.join(" and "));
     let column = match query.sort {
@@ -64,6 +99,22 @@ pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result
     let mut rows = statement.query(params_from_iter(parameters))?;
     while let Some(row) = rows.next()? {
         let id: i64 = row.get(0)?;
+        if let Some(words) = &words {
+            let relative_path: String = row.get(8)?;
+            let make: Option<String> = row.get(9)?;
+            let model: Option<String> = row.get(10)?;
+            let mut found = fold(&relative_path);
+            for camera in [make, model].into_iter().flatten() {
+                found.push('\n');
+                found.push_str(&fold(&camera));
+            }
+            if let Some(names) = album_names.get(&id) {
+                found.push_str(names);
+            }
+            if !words.all_in(&found) {
+                continue;
+            }
+        }
         let aspect: Option<u32> = row.get(1)?;
         let kind: u8 = row.get(2)?;
         let duration_ms: Option<u32> = row.get(3)?;

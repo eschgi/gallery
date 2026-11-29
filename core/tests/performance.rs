@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use common::TestLibrary;
-use gallery_core::{AlbumRef, ShowFilter, SortField, SortOrder, TimelineQuery};
+use gallery_core::{AlbumRef, SearchFilter, SearchQuery, ShowFilter, SortField, SortOrder, TimelineQuery};
 use rusqlite::params;
 
 const ITEMS: i64 = 100_000;
@@ -166,5 +166,19 @@ fn a_library_of_100_000_items_answers_at_once() {
     });
     assert_eq!(in_album.total, 10_000);
     timed("an item's details", || library.item_details(some[0]).unwrap());
+    let found = timed("a search", || {
+        library
+            .search(&SearchQuery {
+                filter: SearchFilter {
+                    text: "img_0042".into(),
+                    ..SearchFilter::default()
+                },
+                show: ShowFilter::All,
+                limit: 60,
+            })
+            .unwrap()
+    });
+    assert_eq!(found.photos + found.videos, 100);
+    timed("what there is to search", || library.search_overview().unwrap());
     timed("the library folders", || library.library_folders().unwrap());
 }

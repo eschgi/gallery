@@ -685,6 +685,7 @@ mod tests {
                 created_ms: time::now_ms(),
                 active_ms: time::now_ms(),
                 metadata: upload.metadata.clone(),
+                place: crate::model::ReceivedPlace::Library,
             })
         }
 

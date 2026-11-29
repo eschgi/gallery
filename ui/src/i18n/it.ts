@@ -198,7 +198,7 @@ export function makeIt(f: Formatter): Dictionary {
     frameSaved: (name) => `Salvato come ${name}, accanto al video`,
     volume: "Volume",
     keyboardShortcuts: "Tasti di scelta rapida",
-    keyNames: { space: "Spazio", shift: "Maiusc", esc: "Esc" },
+    keyNames: { space: "Spazio", shift: "Maiusc", esc: "Esc", enter: "Invio", tab: "Tab", ctrlEnter: "Ctrl Invio", backspace: "Backspace" },
     keys: {
       playPause: "Riproduci o metti in pausa",
       seekShort: "5 secondi indietro o avanti",
@@ -389,63 +389,101 @@ export function makeIt(f: Formatter): Dictionary {
 
     // Dal telefono
     fromPhone: "Dal telefono",
-    receivingState: { on: "In ricezione", off: "Spenta", failed: "Non si è avviata" },
+    receivingState: { on: "In ricezione", off: "Spenta", failed: "Non è partita" },
     receive: "Ricevi",
-    receiveSwitch: "Ricevi foto e video dal telefono",
-    connectPhone: "Collega il telefono",
-    connectPhoneNote: "Una rete per entrambi, poi una scansione: nessun indirizzo da digitare.",
-    stepNetwork: "Metti il PC e il telefono sulla stessa rete",
-    stepNetworkDetail:
-      "Collega questo PC all’hotspot del telefono, oppure entrambi allo stesso Wi-Fi. Gallery trova da sé l’indirizzo del PC.",
+    receiveSwitch: "Ricevi dal telefono",
+    scanCode: "Inquadra questo codice con la fotocamera del telefono",
+    scanCodeDetail:
+      "Apre nel browser del telefono una pagina per inviare foto, video e qualsiasi altro file. Niente da installare.",
+    qrCodeLabel: "Codice che apre la pagina di Gallery sul telefono",
+    sameNetwork: "Anche il telefono deve essere su questo Wi-Fi, oppure questo PC sull’hotspot del telefono.",
+    sameWiredNetwork: "Anche il telefono deve essere sulla rete di questo PC, sul suo Wi-Fi.",
     networkKinds: { wifi: "Wi-Fi", ethernet: "Ethernet", other: "Rete" },
     publicNetwork: "Windows la considera pubblica",
-    guestNetworkHint: "Una rete ospiti tiene separati i suoi dispositivi: usa il Wi-Fi principale.",
     noNetwork:
-      "Questo PC non è su una rete che un telefono possa raggiungere. Collegalo all’hotspot del telefono o a un Wi-Fi.",
-    otherNetwork: "Altra rete",
-    networkForPhone: "Rete per il telefono",
-    stepScan: "Inquadra questo codice con la fotocamera del telefono",
-    stepScanDetail: "Apre la pagina di Gallery nel browser del telefono. Nessuna app da installare.",
-    noCamera: "Niente fotocamera? Nel browser del telefono:",
-    passwordOnce: "Il telefono chiede la password una volta.",
-    qrCodeLabel: "Codice che apre la pagina di Gallery sul telefono",
-    receivingIsOff: "La ricezione è spenta",
-    turnItOn: "Accendila",
-    stepChoose: "Scegli foto e video sul telefono",
-    stepChooseDetail:
-      "Arrivano così come sono, a piena dimensione, nella cartella a destra: nella cronologia e nell’album della cartella.",
-    safetyNote:
-      "Finché la ricezione è accesa, un telefono su questa rete può inviare qui foto e video, nient’altro: non vede nulla di questo PC, e nessun file qui viene mai sovrascritto. Su un Wi-Fi che condividi con altri, una password nelle Impostazioni tiene fuori i loro telefoni.",
-    safetyNotePassword:
-      "Finché la ricezione è accesa, un telefono che conosce la password può inviare qui foto e video, nient’altro: non vede nulla di questo PC, e nessun file qui viene mai sovrascritto.",
-    firewallNote:
-      "La prima volta su una rete, Windows chiede se Gallery può ricevere su di essa: scegli Consenti. Windows considera l’hotspot di un telefono una rete pubblica, quindi consenti anche le reti pubbliche.",
-    received: "Ricevuti",
-    receivedNote: "La cartella dei file ricevuti è una cartella della raccolta a sé.",
-    receivedThisWeek: (count) =>
-      count === 0
-        ? "Ancora niente ricevuto"
-        : pick(count, `${items(count)} ricevuto questa settimana`, `${items(count)} ricevuti questa settimana`),
-    changeFolder: "Cambia…",
+      "Questo PC non è su nessuna rete che un telefono possa raggiungere. Collegalo all’hotspot del telefono o a un Wi-Fi.",
+    cantConnect: "Il telefono non si collega?",
+    onlyThisNetwork: "Solo i telefoni su questa rete possono inviare, e non vedono nulla di questo PC.",
+    passwordOnce: "Il telefono chiede la password una volta sola.",
+    offTitle: "Invia dal telefono a questo PC",
+    offDetail:
+      "Foto, video e qualsiasi altro file, direttamente dal browser del telefono e sul tuo Wi-Fi. Niente da installare, niente passa da internet.",
+    turnOnReceiving: "Attiva la ricezione",
+    receivingOn: "Ricezione attiva",
+    showCode: "Mostra il codice",
+    hideCode: "Nascondi il codice",
+    helpTitle: "Se il telefono non si collega",
+    helpNetworkTitle: "Una rete per entrambi",
+    helpNetwork:
+      "Il telefono sullo stesso Wi-Fi di questo PC, oppure questo PC sull’hotspot del telefono. Un Wi-Fi ospiti tiene separati i suoi dispositivi: usa quello principale.",
+    helpFirewallTitle: "La domanda di Windows",
+    helpFirewall:
+      "La prima volta su una rete, Windows chiede se Gallery può ricevere su di essa: scegli Consenti, anche per le reti pubbliche. L’hotspot di un telefono conta come una di queste.",
+    helpAddressTitle: "Scrivi l’indirizzo",
+    helpAddress: "Niente fotocamera, o il codice non si legge? Scrivi questo nel browser del telefono:",
+    codeIsFor: "Il codice vale per",
+    networkKindDetails: { wifi: "Wi-Fi", ethernet: "Cavo al router", other: "Rete" },
+    done: "Fatto",
     devices: { iPhone: "iPhone", iPad: "iPad", android: "Telefono Android", other: "Un telefono" },
-    sendingOf: (done, total) => `invia ${n(done)} di ${n(total)}`,
+    devicesInSentence: { iPhone: "un iPhone", iPad: "un iPad", android: "un telefono Android", other: "un telefono" },
+    phoneSending: (device, total) => `${device} sta inviando ${files(total)}`,
+    sendingProgress: (done, total, bytes) => `${n(done)} di ${n(total)} · ${bytes}`,
     bytesOf: (done, total) => `${done} di ${total}`,
     timeLeft: (seconds) => {
       const minutes = Math.round(seconds / 60);
-      return seconds < 60 ? "manca meno di un minuto" : one(minutes) ? "manca circa 1 minuto" : `mancano circa ${n(minutes)} minuti`;
+      return seconds < 60
+        ? "meno di un minuto"
+        : one(minutes)
+          ? "circa 1 minuto"
+          : `circa ${n(minutes)} minuti`;
     },
-    receivedFile: "Ricevuto",
+    arrived: "Arrivato",
+    waiting: "In attesa",
     alreadyThere: "Già su questo PC",
-    nothingReceived: "Ciò che il telefono invia appare qui man mano che arriva.",
+    moreToCome: (count) => (one(count) ? `ancora ${files(count)} in arrivo` : `ancora ${files(count)} in arrivo`),
+    sendingNoteFiles: (folder) =>
+      `I file vanno in ${folder} e compaiono in File. La pagina sul telefono deve restare aperta finché non ha finito.`,
+    sendingNotePhotos:
+      "Foto e video compaiono nella cronologia man mano che arrivano. La pagina sul telefono deve restare aperta finché non ha finito.",
+    arrivals: "Arrivi",
+    thisWeek: "questa settimana",
+    photoCount: (count) => pick(count, `${n(count)} foto`, `${n(count)} foto`, `${n(count)} di foto`),
+    videoCount: (count) => pick(count, `${n(count)} video`, `${n(count)} video`, `${n(count)} di video`),
+    fileCount: files,
+    programWaiting: (count) => (one(count) ? `${n(count)} programma in attesa` : `${n(count)} programmi in attesa`),
+    more: (count) => `+${n(count)}`,
     showInTimeline: "Mostra nella cronologia",
-    trayNote:
-      "Gallery continua a ricevere anche con la finestra chiusa: aspetta nell’area di notifica, e il menu Start riapre la sua finestra.",
+    showInFiles: "Mostra in File",
+    open: "Apri",
+    nothingArrived: "Questa settimana non è arrivato nulla. Ciò che il telefono invia compare qui man mano che arriva.",
+    arrivalsNote:
+      "Ciò che è arrivato questa settimana. Un file eliminato su questo PC sparisce anche da questo elenco. Tutto il resto rimane nella cronologia e in File.",
+    heldTitle: (name) => `${name} ti aspetta`,
+    heldDetail: (size) => `Un programma, ${size}. Tienilo solo se sai chi l’ha inviato e perché.`,
+    keep: "Tieni…",
+    deleteHeld: "Elimina",
+    keepTitle: (name) => `Tenere ${name}?`,
+    keepDetail: (device) =>
+      `È un programma, inviato da ${device} su questa rete. Tienilo solo se sai chi l’ha inviato e perché.`,
+    keepWhere: (folder) =>
+      `Se lo tieni, va in ${folder}, e Windows chiede prima di eseguirlo, come per un download.`,
+    keepIt: "Tienilo",
+    keptToast: (name) => `${name} ora è in File.`,
+    deletedToast: (name) => `${name} è nel Cestino.`,
+    receivedThisWeek: (count) =>
+      count === 0
+        ? "Ancora niente ricevuto"
+        : pick(count, `${files(count)} ricevuto questa settimana`, `${files(count)} ricevuti questa settimana`),
+    changeFolder: "Cambia…",
     receiveFailures: {
       portInUse: (port) =>
-        `Un altro programma, o un secondo Gallery, usa la porta ${port}. Chiudilo, poi riaccendi la ricezione.`,
-      folder: "La cartella dei file ricevuti non si può creare né scrivere. Scegline un’altra.",
-      other: "La ricezione non si è avviata. Riaccendila.",
+        `Un altro programma, o un secondo Gallery, usa la porta ${port}. Chiudilo, poi riattiva la ricezione.`,
+      folder: "Una cartella per ciò che arriva non può essere creata o scritta. Scegline un’altra nelle Impostazioni.",
+      other: "La ricezione non è partita. Riattivala.",
     },
+    receiveFolders: "Ciò che un telefono invia arriva in queste due cartelle. Solo foto e video compaiono nella cronologia.",
+    photosAndVideos: "Foto e video",
+    everythingElse: "Tutto il resto",
     receiveAtStart: "Ricevi dal telefono all’avvio",
     receiveAtStartDetail: "Altrimenti accendi la ricezione nella pagina Dal telefono.",
     askPassword: "Chiedi una password",
@@ -471,5 +509,118 @@ export function makeIt(f: Formatter): Dictionary {
       "All’accesso Gallery si avvia nell’area di notifica, senza finestra, e tiene aggiornate le cartelle. Windows lo elenca in Impostazioni > App > Avvio.",
     closeHintStartWithWindows: "Avvia Gallery anche con Windows",
     quitGallery: "Esci da Gallery",
+
+    // File
+    filesPage: "File",
+    fileKinds: {
+      photo: "Foto",
+      video: "Video",
+      pdf: "PDF",
+      document: "Documento",
+      spreadsheet: "Foglio di calcolo",
+      presentation: "Presentazione",
+      audio: "Audio",
+      archive: "Archivio",
+      program: "Programma",
+      other: "File",
+    },
+    fileTypes: {
+      doc: "Documento di Word",
+      docx: "Documento di Word",
+      odt: "Documento",
+      txt: "Testo",
+      md: "Testo",
+      rtf: "Testo RTF",
+      xls: "Cartella di lavoro di Excel",
+      xlsx: "Cartella di lavoro di Excel",
+      csv: "Tabella",
+      ppt: "Presentazione di PowerPoint",
+      pptx: "Presentazione di PowerPoint",
+      zip: "Archivio ZIP",
+      rar: "Archivio RAR",
+      "7z": "Archivio 7-Zip",
+      vcf: "Scheda contatto",
+      ics: "Evento di calendario",
+      gpx: "Traccia GPS",
+      kml: "Mappa",
+      epub: "E-book",
+      exe: "Programma",
+      msi: "Programma di installazione",
+      apk: "App Android",
+    },
+    otherFileType: (extension) => `File ${extension}`,
+    searchFiles: "Cerca nei file",
+    photosNotHere: (album) =>
+      `Le foto e i video dal telefono non sono elencati qui: sono nella cronologia e nell’album ${album}.`,
+    showThem: "Mostrali",
+    noFilesYet: "Ancora nessun file",
+    noFilesDetail: "Ciò che un telefono invia e non è una foto o un video arriva qui: PDF, documenti, archivi, qualsiasi cosa.",
+    noFileMatches: (query) => `Nessun file si chiama «${query}»`,
+    filesNote:
+      "Un file mostra la sua prima pagina dove Windows può crearla, altrimenti il suo tipo. Un doppio clic lo apre nel suo programma.",
+    selectFile: (name) => `Seleziona ${name}`,
+    deselectFile: (name) => `Deseleziona ${name}`,
+    selectDayFiles: (count, day) => (one(count) ? `Seleziona il file di ${day}` : `Seleziona tutti i ${n(count)} file di ${day}`),
+    deselectDayFiles: (count, day) =>
+      one(count) ? `Deseleziona il file di ${day}` : `Deseleziona tutti i ${n(count)} file di ${day}`,
+    filesCopied: (count, destination) =>
+      pick(count, `${files(count)} copiato in ${destination}`, `${files(count)} copiati in ${destination}`),
+    filesMoved: (count, destination) =>
+      pick(count, `${files(count)} spostato in ${destination}`, `${files(count)} spostati in ${destination}`),
+    filesRecycled: (count) => pick(count, `${files(count)} spostato nel Cestino`, `${files(count)} spostati nel Cestino`),
+    filesFailed: (count) => (one(count) ? `${n(count)} non è riuscito` : `${n(count)} non sono riusciti`),
+    recycleFilesQuestion: (count) =>
+      one(count) ? "Spostare questo file nel Cestino?" : `Spostare ${n(count)} file nel Cestino?`,
+    fileFacts: (kind, size) => `${kind} · ${size}`,
+    receivedWhen: (when) => `ricevuto ${when}`,
+    receivedFrom: (when, device, folder) => `Ricevuto ${when} da ${device} · ${folder}`,
+    addedWhen: (when, folder) => `Aggiunto ${when} · ${folder}`,
+
+    // Ricerca
+    search: "Cerca",
+    searchPlaceholder: "Cerca album, foto, video e file",
+    searchKinds: { all: "Tutto", albums: "Album", photos: "Foto", videos: "Video", files: "File" },
+    recentSearches: "Recenti",
+    goTo: "Vai a",
+    searchBy: "Cerca per",
+    filters: "Filtri",
+    thisMonth: "Questo mese",
+    aYearAgo: "Un anno fa",
+    periodCount: (period, count) => `${period} · ${items(count)}`,
+    itemCount: items,
+    searchByName: "Un nome o una cartella",
+    searchByDate: "Un giorno, un mese o un anno",
+    searchByCamera: "Una fotocamera",
+    searchByKind: "Un tipo",
+    kindWords: { photos: "foto", videos: "video", files: "file", albums: "album" },
+    searchFooter: (itemCount, albumCount, fileCount) =>
+      `Cerca tra ${items(itemCount)}, ${albums(albumCount)} e ${files(fileCount)} su questo PC. Nulla esce da qui.`,
+    keyChoose: "scegli",
+    keyOpen: "apri",
+    keyPlay: "riproduci",
+    keyOpenInProgram: "apri nel suo programma",
+    keyAddFilter: "aggiungi come filtro",
+    keyRemoveFilter: "togli l’ultimo filtro",
+    anyPage: "Ctrl K, da qualsiasi pagina",
+    albumsSection: "Album",
+    itemsSection: "Foto e video",
+    filesSection: "File",
+    showAllResults: "Mostra tutti i risultati",
+    showAllCount: (count) => `Mostra tutti i ${n(count)}`,
+    nothingFound: (query) => `Nessun risultato per «${query}»`,
+    nothingFoundDetail: "Prova con meno parole, un’altra grafia o un filtro in meno.",
+    onlyKind: { photos: "Solo foto", videos: "Solo video", files: "Solo file", albums: "Solo album" },
+    onlyExtension: (extension) => `Solo file ${extension}`,
+    takenIn: (period) => `scattati a ${period}`,
+    takenWith: (camera) => `scattati con ${camera}`,
+    removeFilter: (filter) => `Togli il filtro ${filter}`,
+    searchResults: "Risultati della ricerca",
+    resultCount: (count) => pick(count, `${n(count)} risultato`, `${n(count)} risultati`, `${n(count)} di risultati`),
+    resultsNote:
+      "La ricerca guarda nomi, cartelle, date, fotocamere e tipi, solo su questo PC. Il cerchio di un giorno seleziona l’intero giorno, come nella cronologia.",
+    inAlbumsFound: "dal più recente",
+    noItemsFound: (query) => `Nessuna foto, video o album ha «${query}» nel nome.`,
+    noFilesFound: (query) => `Nessun file ha «${query}» nel nome.`,
+    backToSearch: "Indietro",
   };
 }

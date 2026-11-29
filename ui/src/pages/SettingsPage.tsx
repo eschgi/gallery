@@ -3,7 +3,15 @@
 
 import { Check, Folder, FolderPlus, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import type { Accent, CacheInfo, LibraryFolderInfo, StartupState, ThemeChoice, VideoCacheInfo } from "../api/types";
+import type {
+  Accent,
+  CacheInfo,
+  LibraryFolderInfo,
+  ReceiveStatus,
+  StartupState,
+  ThemeChoice,
+  VideoCacheInfo,
+} from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
 import { LANGUAGES, resolveLanguage, type Language } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
@@ -186,42 +194,65 @@ function PasswordSetting({ fail }: { fail(error: unknown): void }) {
   );
 }
 
-/** Where files from a phone go, and how receiving starts. */
+/** One of the folders what a phone sends goes into, with its way to open it and to choose another. */
+function ReceiveFolderRow({
+  label,
+  path,
+  onOpen,
+  onChange,
+}: {
+  label: string;
+  path: string;
+  onOpen(): void;
+  onChange(): void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="folder-row" role="group" aria-label={label}>
+      <span className="folder-tile">
+        <Folder size={18} strokeWidth={2} aria-hidden />
+      </span>
+      <div className="folder-text">
+        <span className="folder-detail">{label}</span>
+        <span className="folder-path selectable">{path}</span>
+      </div>
+      <button type="button" className="btn btn-outline" onClick={onOpen}>
+        {t.openTheFolder}
+      </button>
+      <button type="button" className="btn btn-outline" onClick={onChange}>
+        {t.changeFolder}
+      </button>
+    </div>
+  );
+}
+
+/** Where what a phone sends goes, and how receiving starts. */
 function FromPhoneCard({ fail }: { fail(error: unknown): void }) {
   const backend = useBackend();
   const { t } = useI18n();
   const { settings, update } = useSettings();
   const { status, set } = useReceive();
   const folder = status?.folder || settings.receiveFolder;
+  const filesFolder = status?.filesFolder || settings.receiveFilesFolder;
+  const changed = (next: ReceiveStatus | null) => {
+    if (next) {
+      set(next);
+    }
+  };
   return (
-    <Card title={t.fromPhone} note={t.receivedNote}>
-      <div className="folder-row">
-        <span className="folder-tile">
-          <Folder size={18} strokeWidth={2} aria-hidden />
-        </span>
-        <div className="folder-text">
-          <span className="folder-path selectable">{folder}</span>
-          <span className="folder-detail">{t.receivedThisWeek(status?.receivedThisWeek ?? 0)}</span>
-        </div>
-      </div>
-      <div className="settings-actions">
-        <button type="button" className="btn btn-outline" onClick={() => void backend.openReceiveFolder().catch(fail)}>
-          {t.openTheFolder}
-        </button>
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={() =>
-            backend.pickReceiveFolder().then((changed) => {
-              if (changed) {
-                set(changed);
-              }
-            }, fail)
-          }
-        >
-          {t.changeFolder}
-        </button>
-      </div>
+    <Card title={t.fromPhone} note={t.receiveFolders}>
+      <ReceiveFolderRow
+        label={t.photosAndVideos}
+        path={folder}
+        onOpen={() => void backend.openReceiveFolder().catch(fail)}
+        onChange={() => backend.pickReceiveFolder().then(changed, fail)}
+      />
+      <ReceiveFolderRow
+        label={t.everythingElse}
+        path={filesFolder}
+        onOpen={() => void backend.openFilesFolder().catch(fail)}
+        onChange={() => backend.pickReceiveFilesFolder().then(changed, fail)}
+      />
       <div className="settings-divider" />
       <Switch
         label={t.receiveAtStart}

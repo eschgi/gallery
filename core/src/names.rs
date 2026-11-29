@@ -36,6 +36,17 @@ pub(crate) fn name_key(name: &str) -> Vec<u8> {
     key
 }
 
+/// Text with its case and accents folded, as the search compares it: `Über` is `uber`.
+pub(crate) fn fold(text: &str) -> String {
+    let mut bytes = Vec::with_capacity(text.len());
+    for c in text.chars() {
+        for lower in c.to_lowercase() {
+            push_folded(&mut bytes, lower);
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 /// A lowercase letter without its accents, as far as the Latin alphabets go.
 fn push_folded(key: &mut Vec<u8>, c: char) {
     let base = match c {
@@ -99,6 +110,13 @@ mod tests {
         );
         assert_eq!(sorted(&["b.jpg", "A.jpg", "a.jpg"]), ["A.jpg", "a.jpg", "b.jpg"]);
         assert_eq!(sorted(&["Straße.jpg", "Strasse.jpg"]), ["Strasse.jpg", "Straße.jpg"]);
+    }
+
+    #[test]
+    fn folds_case_and_accents_for_the_search() {
+        assert_eq!(fold("Über Straße"), "uber strasse");
+        assert_eq!(fold("Città"), "citta");
+        assert_eq!(fold("IMG_4807.MOV"), "img_4807.mov");
     }
 
     #[test]

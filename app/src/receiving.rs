@@ -1,5 +1,6 @@
-//! Receiving from a phone, as the app sets it up: the port (`docs/architecture.md`, *Ports*), the upload folder it
-//! starts with, and the phone's page, which the app serves from its own files (`ui/dist/phone`, built into the program).
+//! Receiving from a phone, as the app sets it up: the port (`docs/architecture.md`, *Ports*), the folders it starts
+//! with (`Pictures\From phone` for photos and videos, `Downloads\From phone` for every other file), and the phone's
+//! page, which the app serves from its own files (`ui/dist/phone`, built into the program).
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -14,9 +15,14 @@ pub fn setup(app: &AppHandle, language: &str) -> ReceiveSetup {
     let pictures = dirs::picture_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join("Pictures")))
         .unwrap_or_else(|| PathBuf::from("."));
+    let downloads = dirs::download_dir()
+        .or_else(|| dirs::home_dir().map(|home| home.join("Downloads")))
+        .unwrap_or_else(|| PathBuf::from("."));
+    let words = crate::words::for_language(language);
     ReceiveSetup {
         port: PORT,
-        default_folder: pictures.join(crate::words::for_language(language).upload_folder),
+        default_folder: pictures.join(words.upload_folder),
+        default_files_folder: downloads.join(words.upload_folder),
         page: page_assets(app),
     }
 }

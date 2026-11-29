@@ -6,6 +6,8 @@ import type {
   AlbumSummary,
   CacheInfo,
   CopyReport,
+  FileList,
+  FilesReport,
   FolderCount,
   IndexStatus,
   ItemDetails,
@@ -15,6 +17,9 @@ import type {
   MoveReport,
   ReceiveStatus,
   SavedFrame,
+  SearchOverview,
+  SearchQuery,
+  SearchResults,
   Settings,
   StartupState,
   SettingsPatch,
@@ -94,6 +99,8 @@ export interface Backend {
   setFullscreen(fullscreen: boolean): Promise<void>;
 
   thumbnailUrl(id: number, stamp: number, size: ThumbnailSize): string;
+  /** A file of the files folder as the system draws it (a PDF's first page); it fails where the system draws none. */
+  fileThumbnailUrl(name: string, stamp: number, size: ThumbnailSize): string;
   /** The original file, for what the WebView shows itself (ItemDetails.viewable). */
   originalUrl(path: string): string;
 
@@ -106,6 +113,30 @@ export interface Backend {
   /** Asks for the upload folder; null when the user cancels the picker. */
   pickReceiveFolder(): Promise<ReceiveStatus | null>;
   openReceiveFolder(): Promise<void>;
+  /** Asks for the files folder, for every file that is no photo or video; null when the user cancels the picker. */
+  pickReceiveFilesFolder(): Promise<ReceiveStatus | null>;
+  openFilesFolder(): Promise<void>;
+  /** Opens a file a phone sent in its own program; not one held. */
+  openReceived(id: string): Promise<void>;
+  /** Keeps a program, a script or a shortcut a phone sent, into the files folder; returns its name there. */
+  keepReceived(id: string): Promise<string>;
+  /** Moves a held program, script or shortcut to the Recycle Bin. */
+  discardReceived(id: string): Promise<void>;
+
+  /** The files folder and its files, the newest first. */
+  files(): Promise<FileList>;
+  openFile(name: string): Promise<void>;
+  revealFile(name: string): Promise<void>;
+  /** Asks for a folder and copies the files into it; null when the user cancels the picker. */
+  copyFilesTo(names: string[]): Promise<FilesReport | null>;
+  /** Asks for a folder and moves the files into it; null when the user cancels the picker. */
+  moveFilesTo(names: string[]): Promise<FilesReport | null>;
+  recycleFiles(names: string[]): Promise<FilesReport>;
+
+  /** Searches the albums, the items and the files; a search for nothing finds nothing. */
+  search(query: SearchQuery): Promise<SearchResults>;
+  /** What there is to search, for the search window's suggestions. */
+  searchOverview(): Promise<SearchOverview>;
   /** Hides the window: Gallery goes on in the notification area. */
   hideWindow(): Promise<void>;
   quit(): Promise<void>;

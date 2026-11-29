@@ -195,7 +195,9 @@ async fn route(
             let sessions = &context.shared.persisted.sessions;
             let body = json!({
                 "computer": context.shared.computer_name,
-                "folder": folder_in_words(&context.shared.folder),
+                "folder": folder_in_words(&context.shared.places.library.folder),
+                "filesFolder": folder_in_words(&context.shared.places.files.folder),
+                "held": crate::files::HELD_EXTENSIONS,
                 "password": sessions.has_password(),
                 "allowed": sessions.allowed(&session),
                 "chunkSize": CHUNK_SIZE,
