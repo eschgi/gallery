@@ -198,6 +198,43 @@ describe("from phone", () => {
     await expect.poll(() => mock.windowHidden).toBe(true);
     expect((await mock.settings()).closeHintShown).toBe(true);
     expect(mock.quitCalled).toBe(false);
+    expect((await mock.startupState()).enabled).toBe(false);
+  });
+
+  it("offers once, unticked, to start with Windows when the window first closes", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await screen.findByRole("heading", { level: 1, name: "Timeline" });
+    mock.requestClose();
+    const hint = await screen.findByRole("dialog", { name: "Gallery stays in the notification area" });
+    const option = await within(hint).findByRole("checkbox", { name: "Also start Gallery with Windows" });
+    expect(option).not.toBeChecked();
+    await user.click(option);
+    await user.click(within(hint).getByRole("button", { name: "OK" }));
+    await expect.poll(() => mock.windowHidden).toBe(true);
+    expect((await mock.startupState()).enabled).toBe(true);
+  });
+
+  it("starts with Windows from Settings, and only where Gallery can", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    const startWithWindows = await screen.findByRole("switch", { name: "Start with Windows" });
+    expect(startWithWindows).toHaveAttribute("aria-checked", "false");
+    await user.click(startWithWindows);
+    await expect.poll(() => startWithWindows.getAttribute("aria-checked")).toBe("true");
+    expect((await mock.startupState()).enabled).toBe(true);
+  });
+
+  it("offers no start with Windows to a portable Gallery", async () => {
+    const user = userEvent.setup();
+    const mock = start({ startup: { available: false } });
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await screen.findByRole("switch", { name: "Stay in the notification area" });
+    expect(screen.queryByRole("switch", { name: "Start with Windows" })).not.toBeInTheDocument();
+    mock.requestClose();
+    const hint = await screen.findByRole("dialog", { name: "Gallery stays in the notification area" });
+    expect(within(hint).queryByRole("checkbox")).not.toBeInTheDocument();
   });
 });
 

@@ -25,6 +25,7 @@
     NotInstalled        = 'Gallery non è installato per questo utente.'
     RemovingShortcuts   = 'Rimozione dei collegamenti'
     Unregistering       = 'Rimozione di Gallery da Impostazioni > App'
+    RemovingStartup     = 'Rimozione di Gallery dalle app di avvio'
     RemovingProgram     = 'Rimozione del programma da {0}'
     RemoveData          = 'Eliminare anche la raccolta e le miniature in {0}? Con loro se ne vanno gli album e le impostazioni; le foto e i video restano dove sono. [S/N]'
     RemovingData        = 'Eliminazione della raccolta e delle miniature'

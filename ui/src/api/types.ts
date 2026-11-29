@@ -217,6 +217,14 @@ export interface SuggestedFolder {
   displayName: string;
 }
 
+/** Whether Gallery starts with Windows (`app/src/autostart.rs`). */
+export interface StartupState {
+  /** Whether this Gallery can: not a portable copy, a development build, or Gallery off Windows. */
+  available: boolean;
+  /** Whether it does, as Windows' Startup apps has it. */
+  enabled: boolean;
+}
+
 export interface SystemInfo {
   version: string;
   /** `windows`, `macos` or `linux`. */

@@ -67,6 +67,8 @@ pub(crate) struct Indexer {
     /// Held while the thread scans, reads a batch or makes a batch of thumbnails, and while items are moved: a move
     /// never falls in the middle of one, which would find a file gone from where it listed it.
     files: Mutex<()>,
+    /// Whether the work runs at the system's background priority: started with Windows, until the window opens.
+    quiet: AtomicBool,
 }
 
 impl Indexer {
@@ -84,7 +86,18 @@ impl Indexer {
             user_paused: AtomicBool::new(false),
             on_demand: AtomicUsize::new(0),
             files: Mutex::new(()),
+            quiet: AtomicBool::new(false),
         }
+    }
+
+    /// Lets the work run at the system's background priority, or at the normal one again; a running step finishes as
+    /// it began.
+    pub(crate) fn set_quiet(&self, quiet: bool) {
+        self.quiet.store(quiet, Ordering::Relaxed);
+    }
+
+    fn quiet(&self) -> bool {
+        self.quiet.load(Ordering::Relaxed)
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -267,7 +280,12 @@ pub(crate) fn run(inner: &Inner) {
     if let Err(error) = refresh_counts(inner, &library) {
         log::warn!("counting the items: {error}");
     }
+    let mut quiet = false;
     while !inner.indexer.stopping() {
+        if inner.indexer.quiet() != quiet {
+            quiet = !quiet;
+            platform::background_thread(quiet);
+        }
         let step = step(inner, &mut library, &thumbnail_db, workers, &mut changes, &mut counted);
         match step {
             Ok(Step::Worked) => {
@@ -526,11 +544,12 @@ fn scope_for_path(library_folders: &[LibraryFolder], path: &Path) -> Option<Scop
     })
 }
 
-/// Runs `work` on the items with up to `workers` threads, as long as `keep_going` says so. `None` for each item not
-/// reached.
+/// Runs `work` on the items with up to `workers` threads, at the system's background priority when `quiet`, as long as
+/// `keep_going` says so. `None` for each item not reached.
 fn parallel<T: Sync, R: Send>(
     items: &[T],
     workers: usize,
+    quiet: bool,
     keep_going: &(dyn Fn() -> bool + Sync),
     work: &(dyn Fn(&T) -> R + Sync),
 ) -> Vec<Option<R>> {
@@ -539,6 +558,9 @@ fn parallel<T: Sync, R: Send>(
     std::thread::scope(|scope| {
         for _ in 0..workers.min(items.len()).max(1) {
             scope.spawn(|| {
+                if quiet {
+                    platform::background_thread(true);
+                }
                 while keep_going() {
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     let Some(item) = items.get(index) else {
@@ -602,9 +624,13 @@ fn read_batch(inner: &Inner, library: &mut Connection, workers: usize, changes: 
         status.paused_reason = None;
         status.current_folder = folder;
     });
-    let results = parallel(&batch, workers, &|| inner.indexer.keep_going(), &|item: &ToRead| {
-        read_one(item)
-    });
+    let results = parallel(
+        &batch,
+        workers,
+        inner.indexer.quiet(),
+        &|| inner.indexer.keep_going(),
+        &|item: &ToRead| read_one(item),
+    );
 
     let mut gone = Vec::new();
     let transaction = library.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -737,22 +763,25 @@ fn thumbnail_batch(inner: &Inner, library: &mut Connection, workers: usize, chan
         status.paused_reason = None;
         status.current_folder = None;
     });
-    let results = parallel(&batch, workers, &|| inner.indexer.keep_going(), &|&(id, _): &(
-        i64,
-        i64,
-    )| {
-        // What the UI waits for goes first.
-        while inner.indexer.on_demand.load(Ordering::Relaxed) > 0 && inner.indexer.keep_going() {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        match inner.grid_thumbnail_for_indexer(id) {
-            Ok(result) => result,
-            Err(error) => {
-                log::warn!("thumbnail of item {id}: {error}");
-                None
+    let results = parallel(
+        &batch,
+        workers,
+        inner.indexer.quiet(),
+        &|| inner.indexer.keep_going(),
+        &|&(id, _): &(i64, i64)| {
+            // What the UI waits for goes first.
+            while inner.indexer.on_demand.load(Ordering::Relaxed) > 0 && inner.indexer.keep_going() {
+                std::thread::sleep(Duration::from_millis(20));
             }
-        }
-    });
+            match inner.grid_thumbnail_for_indexer(id) {
+                Ok(result) => result,
+                Err(error) => {
+                    log::warn!("thumbnail of item {id}: {error}");
+                    None
+                }
+            }
+        },
+    );
     let transaction = library.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut sizes_learned = false;
     {
@@ -867,12 +896,12 @@ mod tests {
     #[test]
     fn parallel_runs_every_item_once() {
         let items: Vec<u32> = (0..100).collect();
-        let results = parallel(&items, 4, &|| true, &|item: &u32| item * 2);
+        let results = parallel(&items, 4, false, &|| true, &|item: &u32| item * 2);
         assert_eq!(
             results.into_iter().map(Option::unwrap).collect::<Vec<_>>(),
             (0..100).map(|i| i * 2).collect::<Vec<_>>()
         );
-        let none = parallel(&items, 4, &|| false, &|item: &u32| *item);
+        let none = parallel(&items, 4, true, &|| false, &|item: &u32| *item);
         assert!(none.iter().all(Option::is_none));
     }
 }

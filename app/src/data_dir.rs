@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 /// The variable that names a data folder of its own, for development and tests.
-const DATA_DIR_VARIABLE: &str = "GALLERY_DATA_DIR";
+pub const DATA_DIR_VARIABLE: &str = "GALLERY_DATA_DIR";
 
 /// The file beside the program that makes it portable.
 const PORTABLE_MARKER: &str = "portable";
@@ -33,6 +33,11 @@ pub fn resolve() -> Result<PathBuf, String> {
     std::fs::create_dir_all(&data_dir)
         .map_err(|error| format!("the data folder {} could not be created: {error}", data_dir.display()))?;
     Ok(data_dir)
+}
+
+/// Whether this Gallery is portable: an empty file named `portable` beside the program.
+pub fn is_portable() -> bool {
+    portable_data_dir().is_some()
 }
 
 fn portable_data_dir() -> Option<PathBuf> {

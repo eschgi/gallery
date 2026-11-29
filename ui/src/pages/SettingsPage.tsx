@@ -3,7 +3,7 @@
 
 import { Check, Folder, FolderPlus, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import type { Accent, CacheInfo, LibraryFolderInfo, ThemeChoice } from "../api/types";
+import type { Accent, CacheInfo, LibraryFolderInfo, StartupState, ThemeChoice } from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
 import { LANGUAGES, resolveLanguage, type Language } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
@@ -242,11 +242,28 @@ export function SettingsPage() {
   const { folders, reloadFolders, reloadAlbums, itemsChanged } = useLibrary();
   const toast = useToast();
   const [cache, setCache] = useState<CacheInfo | null>(null);
+  const [startup, setStartup] = useState<StartupState | null>(null);
   const [removing, setRemoving] = useState<LibraryFolderInfo | null>(null);
   const fail = useCallback(
     (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }),
     [toast, t],
   );
+
+  useEffect(() => {
+    let current = true;
+    // As Windows has it now: Startup apps may have switched it off since.
+    backend.startupState().then(
+      (state) => {
+        if (current) {
+          setStartup(state);
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [backend]);
 
   useEffect(() => {
     let current = true;
@@ -330,6 +347,14 @@ export function SettingsPage() {
           <FromPhoneCard fail={fail} />
 
           <Card title={t.windowCard} note={t.windowNote}>
+            {startup?.available && (
+              <Switch
+                label={t.startWithWindows}
+                detail={t.startWithWindowsDetail}
+                checked={startup.enabled}
+                onChange={(value) => void backend.setStartWithWindows(value).then(setStartup, fail)}
+              />
+            )}
             <Switch
               label={t.stayInTray}
               detail={t.stayInTrayDetail}

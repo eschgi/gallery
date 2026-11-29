@@ -15,8 +15,14 @@ paths:
 - A new command: its method in `ui/src/api/backend.ts` and `tauriBackend.ts`, its answer in `ui/src/api/mock.ts`, the
   command in `src/commands.rs` and in `generate_handler!`. The UI passes camelCase arguments (`itemIds`), the command
   takes them snake_case (`item_ids`); a failure leaves as `CommandError { code, message }`.
-- The window is made in `setup` from `tauri.conf.json`'s `main` (`"create": false`), so that the WebView keeps its data
-  in the library's folder: settings the config can hold go there, the rest into the builder in `setup`.
+- The window is made by `make_main_window` from `tauri.conf.json`'s `main` (`"create": false`), so that the WebView
+  keeps its data in the library's folder: settings the config can hold go there, the rest into the builder. `setup`
+  makes it, except when Windows started Gallery (`--background`): then `show_main_window` makes it the first time it is
+  wanted, on a thread of its own, as on Windows a WebView cannot be made while the main loop handles an event.
+- Starting with Windows (`src/autostart.rs`) is the current user's startup entry `Gallery` in `HKCU\...\Run`, whose
+  registry calls live in `src/platform/windows.rs`: Settings shows what Windows' *Startup apps* says
+  (`StartupApproved\Run`), and turning it on in Gallery clears Windows' switch. A portable copy, a development build
+  and a data folder from `GALLERY_DATA_DIR` do not offer it; `uninstall.ps1` removes the entry.
 - The WebView gets the app's commands and `core:default`, `core:window:allow-set-theme`, `core:window:allow-show` and
   `core:window:allow-set-fullscreen` (`capabilities/main.json`), no plugin's permissions: the opener's functions are
   called from Rust, and the plugin is not registered.

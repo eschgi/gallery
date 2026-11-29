@@ -493,6 +493,22 @@ mark.hit {
   margin-top: 22px;
 }
 
+.dialog-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.dialog-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 /* Toast. */
 
 .toast {

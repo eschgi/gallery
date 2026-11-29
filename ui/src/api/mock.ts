@@ -24,6 +24,7 @@ import type {
   ReceiveStatus,
   Settings,
   SettingsPatch,
+  StartupState,
   SuggestedFolder,
   SystemInfo,
   Timeline,
@@ -44,6 +45,8 @@ export interface MockOptions {
   settings?: SettingsPatch;
   /** Receiving from a phone: on from the start, over the phone's hotspot rather than Wi-Fi, with a password. */
   receive?: { on?: boolean; network?: "wifi" | "hotspot"; password?: boolean };
+  /** Whether Gallery can start with Windows (an installed one can), and whether it does. */
+  startup?: Partial<StartupState>;
 }
 
 export interface MockBackend extends Backend {
@@ -258,6 +261,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   const closeListeners = new Set<() => void>();
   let windowHidden = false;
   let quitCalled = false;
+  let startup: StartupState = { available: true, enabled: false, ...options.startup };
   const receiving = createMockReceiving(
     {
       on: options.receive?.on ?? false,
@@ -942,6 +946,15 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     quit: () =>
       answer(() => {
         quitCalled = true;
+      }),
+    startupState: () => answer(() => startup),
+    setStartWithWindows: (on) =>
+      answer(() => {
+        if (!startup.available) {
+          fail("other", "this Gallery does not start with Windows");
+        }
+        startup = { ...startup, enabled: on };
+        return startup;
       }),
     onReceiveStatus: (listener) => {
       receiveListeners.add(listener);

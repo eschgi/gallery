@@ -5,7 +5,7 @@
 import "./styles/app.css";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import type { Backend } from "./api/backend";
-import type { Settings, SystemInfo } from "./api/types";
+import type { Settings, StartupState, SystemInfo } from "./api/types";
 import { ConfirmDialog } from "./components/Dialog";
 import { Sidebar } from "./components/Sidebar";
 import { ToastHost } from "./components/ToastHost";
@@ -101,14 +101,29 @@ function CloseHint() {
   const { t } = useI18n();
   const { update } = useSettings();
   const [asked, setAsked] = useState(false);
-  useEffect(() => backend.onCloseRequested(() => setAsked(true)), [backend]);
+  const [startup, setStartup] = useState<StartupState | null>(null);
+  const [startWithWindows, setStartWithWindows] = useState(false);
+  useEffect(
+    () =>
+      backend.onCloseRequested(() => {
+        setAsked(true);
+        // Offered here once, unticked, to a Gallery that can start with Windows and does not yet.
+        backend.startupState().then(setStartup, () => undefined);
+      }),
+    [backend],
+  );
   if (!asked) {
     return null;
   }
   const answer = (quit: boolean) => {
     setAsked(false);
     update({ closeHintShown: true });
-    void (quit ? backend.quit() : backend.hideWindow()).catch(() => undefined);
+    // Set before Gallery quits or hides, so that quitting cannot cut it short.
+    const started = startWithWindows ? backend.setStartWithWindows(true) : Promise.resolve();
+    void started
+      .catch(() => undefined)
+      .then(() => (quit ? backend.quit() : backend.hideWindow()))
+      .catch(() => undefined);
   };
   return (
     <ConfirmDialog
@@ -119,7 +134,18 @@ function CloseHint() {
       onConfirm={() => answer(false)}
       onCancel={() => answer(true)}
       onDismiss={() => setAsked(false)}
-    />
+    >
+      {startup?.available && !startup.enabled && (
+        <label className="dialog-option">
+          <input
+            type="checkbox"
+            checked={startWithWindows}
+            onChange={(event) => setStartWithWindows(event.target.checked)}
+          />
+          {t.closeHintStartWithWindows}
+        </label>
+      )}
+    </ConfirmDialog>
   );
 }
 

@@ -62,10 +62,11 @@ Run the new ZIP's `install.ps1`. It replaces the program and keeps the library, 
 ## Uninstalling
 
 *Settings → Apps → Gallery → Uninstall*, or `uninstall.ps1`. It ends a running Gallery as `install.ps1` does, removes
-the program, its shortcuts and its entry under Apps, and asks whether to delete the library and the thumbnails too:
-`-RemoveData` deletes them without asking, `-KeepData` keeps them without asking, and `-Quiet` asks nothing and keeps
-them unless `-RemoveData` is given. Of the install directory it removes only the files `install.ps1` put there, and the
-directory once it is empty. The photos and videos themselves are never touched.
+the program, its shortcuts, its entry under Apps and, when it starts with Windows, its startup entry, and asks whether
+to delete the library and the thumbnails too: `-RemoveData` deletes them without asking, `-KeepData` keeps them without
+asking, and `-Quiet` asks nothing and keeps them unless `-RemoveData` is given. Of the install directory it removes only
+the files `install.ps1` put there, and the directory once it is empty. The photos and videos themselves are never
+touched.
 
 ## Portable
 

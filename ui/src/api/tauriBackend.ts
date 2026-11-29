@@ -74,6 +74,8 @@ export const tauriBackend: Backend = {
   openReceiveFolder: () => invoke("open_receive_folder"),
   hideWindow: () => invoke("hide_window"),
   quit: () => invoke("quit"),
+  startupState: () => invoke("startup_state"),
+  setStartWithWindows: (on) => invoke("set_start_with_windows", { on }),
 
   onIndexStatus: (listener) => subscribe<IndexStatus>("index-status", listener),
   onLibraryChanged: (listener) => subscribe<LibraryChange>("library-changed", listener),

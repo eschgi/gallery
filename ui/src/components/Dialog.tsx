@@ -68,6 +68,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   onDismiss,
+  children,
 }: {
   title: string;
   detail?: string;
@@ -79,11 +80,14 @@ export function ConfirmDialog({
   onCancel(): void;
   /** Esc and a click beside the dialog, when they do other than the other button. */
   onDismiss?(): void;
+  /** What the dialog offers besides its two answers, below the detail. */
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
   return (
     <Dialog title={title} onCancel={onDismiss ?? onCancel} initialFocus="confirm">
       {detail && <p>{detail}</p>}
+      {children}
       <div className="dialog-actions">
         <button type="button" className="btn btn-ghost" onClick={onCancel}>
           {cancelLabel ?? t.cancel}

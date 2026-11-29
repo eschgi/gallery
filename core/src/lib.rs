@@ -406,6 +406,13 @@ impl Library {
         }
     }
 
+    /// Lets the indexer work at the system's background priority (Windows' background mode), so that the PC hardly
+    /// notices it: for a Gallery started with Windows, while its window is not open. Switched back, the work goes on at
+    /// the normal priority from its next step.
+    pub fn set_quiet_indexing(&self, quiet: bool) {
+        self.inner.indexer.set_quiet(quiet);
+    }
+
     /// Stops the background work, at exit.
     pub fn stop(&self) {
         self.inner.receiving.stop();

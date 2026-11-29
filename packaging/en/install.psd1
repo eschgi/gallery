@@ -26,6 +26,7 @@
     NotInstalled        = 'Gallery is not installed for this user.'
     RemovingShortcuts   = 'Removing the shortcuts'
     Unregistering       = 'Taking Gallery off Settings > Apps'
+    RemovingStartup     = 'Taking Gallery off the startup apps'
     RemovingProgram     = 'Removing the program from {0}'
     RemoveData          = 'Delete the library and the thumbnails in {0} too? The albums and the settings go with them; the photos and videos themselves stay where they are. [Y/N]'
     RemovingData        = 'Deleting the library and the thumbnails'

@@ -34,6 +34,9 @@ $ErrorActionPreference = 'Stop'
 
 # Where Settings > Apps finds Gallery, as install.ps1 registers it.
 $UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Gallery'
+# Where Windows keeps the user's startup entries, and what Startup apps noted about each (app\src\autostart.rs).
+$RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$StartupApprovedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
 # What install.ps1 copies, and what a WebView without a data folder of its own would leave beside the program.
 $ProgramFiles = @('Gallery.exe', 'install.ps1', 'uninstall.ps1', 'README.txt', 'LICENSES.txt')
 $LanguageFolders = @('en', 'de', 'it')
@@ -142,6 +145,17 @@ function Remove-Shortcut([string] $Path, [string] $Program) {
     }
 }
 
+function Remove-StartupEntry([string] $Program) {
+    # Gallery's own entry, when it starts with Windows: one of the same name may start another program.
+    $entry = Get-ItemProperty -LiteralPath $RunKey -Name 'Gallery' -ErrorAction SilentlyContinue
+    if ($null -eq $entry) { return }
+    $command = [string] $entry.PSObject.Properties['Gallery'].Value
+    if ($command.IndexOf($Program, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return }
+    Write-Step $Messages.RemovingStartup
+    Remove-ItemProperty -LiteralPath $RunKey -Name 'Gallery'
+    Remove-ItemProperty -LiteralPath $StartupApprovedKey -Name 'Gallery' -ErrorAction SilentlyContinue
+}
+
 function Remove-ProgramFiles([string] $Directory) {
     foreach ($name in $ProgramFiles) {
         $file = Join-Path $Directory $name
@@ -203,6 +217,7 @@ function Uninstall-Gallery {
 
     Write-Step $Messages.Unregistering
     if (Test-Path -LiteralPath $UninstallKey) { Remove-Item -LiteralPath $UninstallKey -Recurse -Force }
+    Remove-StartupEntry $program
 
     Write-Step ($Messages.RemovingProgram -f $directory)
     # The script may run from the directory it removes; the console's working directory must not be inside it.

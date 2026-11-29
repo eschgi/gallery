@@ -835,6 +835,23 @@ fn moving_out_of_the_library_lets_items_go() {
 }
 
 #[test]
+fn indexing_quietly_finishes_as_well() {
+    let test = TestLibrary::new();
+    let photos = test.folder("Photos");
+    for n in 0..12 {
+        photo_taken(&photos.join(format!("IMG_{n}.jpg")), "2026:01:01 10:00:00", 64, 48);
+    }
+    // As Gallery started with Windows indexes: quietly, until its window opens.
+    test.library.set_quiet_indexing(true);
+    test.library.start();
+    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
+    assert!(wait_for(30, || test.library.status().items_read == 12));
+    test.library.set_quiet_indexing(false);
+    test.wait_until_idle();
+    assert_eq!(timeline_ids(&test.library).len(), 12);
+}
+
+#[test]
 fn the_recycle_bin_takes_files_and_the_library_lets_them_go() {
     let test = TestLibrary::new();
     no_watching(&test);

@@ -372,13 +372,17 @@ export function makeEn(f: Formatter) {
     passwordSaved: "Phones now give this password once.",
     passwordRemoved: "Phones now send without a password.",
     windowCard: "Window",
-    windowNote: "What Gallery does when you close its window.",
+    windowNote: "When Gallery runs, and what it does when you close its window.",
     stayInTray: "Stay in the notification area",
     stayInTrayDetail: "Closed, Gallery goes on receiving and watching the folders. Quit it from its icon.",
     closeHintTitle: "Gallery stays in the notification area",
     closeHintDetail:
       "It goes on receiving from your phone and watching your folders. Its icon and the Start menu bring the window back; Quit Gallery, on its icon, ends it.",
     closeHintOk: "OK",
+    startWithWindows: "Start with Windows",
+    startWithWindowsDetail:
+      "At sign-in, Gallery starts in the notification area without its window and keeps the folders up to date. Windows lists it under Settings > Apps > Startup.",
+    closeHintStartWithWindows: "Also start Gallery with Windows",
     quitGallery: "Quit Gallery",
   };
 }

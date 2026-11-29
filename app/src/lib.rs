@@ -1,6 +1,7 @@
 //! Gallery's app: the window, the commands and events the UI uses, and the protocol that serves thumbnails. The library
 //! itself is gallery-core's; this crate opens it, hands it to the UI and closes it at exit.
 
+mod autostart;
 mod commands;
 mod data_dir;
 mod error;
@@ -15,6 +16,7 @@ mod words;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gallery_core::{EventSink, Library, LibraryEvent, ReceiveState, ReceiveStatus};
@@ -40,6 +42,12 @@ const QUIT_ARGUMENT: &str = "--quit";
 /// How long the window waits for the UI to show it (`showWindow`) before it shows itself, so that a UI that failed to
 /// start still shows something rather than nothing at all.
 const SHOW_WINDOW_FALLBACK: Duration = Duration::from_secs(5);
+/// How long a Gallery started with Windows leaves the PC to the sign-in before it indexes, unless its window opens
+/// first.
+const BACKGROUND_INDEXING_DELAY: Duration = Duration::from_secs(90);
+
+/// Set while the window is being made, so that two quick asks for it make one.
+static MAKING_WINDOW: AtomicBool = AtomicBool::new(false);
 
 pub fn run() {
     let context = tauri::generate_context!();
@@ -47,6 +55,7 @@ pub fn run() {
         quit_running_gallery(context);
         return;
     }
+    let background = asks_for_background(std::env::args().skip(1));
     let data_dir = match data_dir::resolve() {
         Ok(data_dir) => data_dir,
         Err(error) => {
@@ -61,10 +70,11 @@ pub fn run() {
     if !cfg!(debug_assertions) {
         builder = builder.plugin(tauri_plugin_single_instance::init(
             |app, arguments, _working_directory| {
-                if asks_to_quit(arguments.into_iter().skip(1)) {
+                if asks_to_quit(arguments.iter().skip(1).cloned()) {
                     log::info!("Gallery was asked to quit");
                     app.exit(0);
-                } else {
+                } else if !asks_for_background(arguments.into_iter().skip(1)) {
+                    // Started again by the user, it shows itself; started again by Windows, it is running already.
                     show_main_window(app);
                 }
             },
@@ -111,10 +121,12 @@ pub fn run() {
             commands::open_receive_folder,
             commands::hide_window,
             commands::quit,
+            commands::startup_state,
+            commands::set_start_with_windows,
         ])
         .setup(move |app| {
             // Tauri panics on a setup that fails; Gallery says why and ends instead.
-            if let Err(error) = setup(app, setup_data_dir.clone()) {
+            if let Err(error) = setup(app, setup_data_dir.clone(), background) {
                 log::error!("Gallery could not start: {error}");
                 startup::report_failure(&error.to_string(), Some(&setup_data_dir));
                 std::process::exit(1);
@@ -144,6 +156,11 @@ fn asks_to_quit(mut arguments: impl Iterator<Item = String>) -> bool {
     arguments.any(|argument| argument == QUIT_ARGUMENT)
 }
 
+/// Whether Windows started Gallery at sign-in (`--background`): in the notification area, without its window.
+fn asks_for_background(mut arguments: impl Iterator<Item = String>) -> bool {
+    arguments.any(|argument| argument == autostart::BACKGROUND_ARGUMENT)
+}
+
 /// `Gallery.exe --quit`: with a Gallery running, the single instance hands it the arguments while `build` sets up the
 /// plugins, and ends this process there, before it opens a window or the library; with none running, there is nothing
 /// to end. A development build runs no single instance, so it has nobody to ask.
@@ -159,11 +176,12 @@ fn quit_running_gallery(context: tauri::Context<tauri::Wry>) {
     }
 }
 
-fn setup(app: &mut tauri::App, data_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+fn setup(app: &mut tauri::App, data_dir: PathBuf, background: bool) -> Result<(), Box<dyn std::error::Error>> {
     log_panics();
     log::info!(
-        "Gallery {} starting, its data in {}",
+        "Gallery {} starting{}, its data in {}",
         app.package_info().version,
+        if background { " in the background" } else { "" },
         data_dir.display()
     );
 
@@ -187,51 +205,27 @@ fn setup(app: &mut tauri::App, data_dir: PathBuf) -> Result<(), Box<dyn std::err
         data_dir: data_dir.clone(),
     });
 
-    let window_config = app
-        .config()
-        .app
-        .windows
-        .iter()
-        .find(|window| window.label == "main")
-        .ok_or("tauri.conf.json declares no window `main`")?
-        .clone();
-    let dev_url = app.config().build.dev_url.clone();
-    let window = WebviewWindowBuilder::from_config(app.handle(), &window_config)?
-        // The WebView keeps its cache and storage beside the library, so that a portable Gallery writes nothing to the
-        // profile and an uninstall that removes the data leaves nothing behind.
-        .data_directory(data_dir.join("webview"))
-        // F5, Ctrl+R, Ctrl+P and Ctrl+F are the browser's and do nothing useful in Gallery; a development build keeps
-        // them for reloading.
-        .browser_accelerator_keys(cfg!(debug_assertions))
-        .general_autofill_enabled(false)
-        // The window shows Gallery's own pages alone; a map link opens in the browser.
-        .on_navigation(move |url| navigation::navigation(url, dev_url.as_ref()))
-        .on_new_window(navigation::new_window)
-        .build()?;
-
     if let Some(tray) = tray::create(app.handle(), &settings.language) {
         app.manage(tray);
+    } else if background {
+        log::warn!("started in the background without an icon in the notification area: starting Gallery shows it");
     }
-    let handle = app.handle().clone();
-    window.on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event
-            && keeps_running(&handle)
-        {
-            api.prevent_close();
-        }
-    });
 
-    std::thread::Builder::new()
-        .name("show-window-fallback".into())
-        .spawn(move || {
-            std::thread::sleep(SHOW_WINDOW_FALLBACK);
-            if !window.is_visible().unwrap_or(true) {
-                log::warn!("the UI did not show the window within {SHOW_WINDOW_FALLBACK:?}; showing it");
-                let _ = window.show();
-            }
-        })?;
-
-    library.start();
+    if background {
+        // Started with Windows: no window, and the WebView with it, until it is wanted (`show_main_window`). The
+        // indexer leaves the PC to the sign-in for a while and then works at the system's background priority.
+        library.set_quiet_indexing(true);
+        let library = library.clone();
+        std::thread::Builder::new()
+            .name("index-after-sign-in".into())
+            .spawn(move || {
+                std::thread::sleep(BACKGROUND_INDEXING_DELAY);
+                library.start();
+            })?;
+    } else {
+        make_main_window(app.handle())?;
+        library.start();
+    }
     if settings.receive_at_start {
         let app = app.handle().clone();
         std::thread::Builder::new()
@@ -351,13 +345,83 @@ pub(crate) fn allow_originals(app: &AppHandle, folder: &Path) {
     }
 }
 
-/// Brings the window back to the front: for a second start of Gallery, and from the notification area.
+/// Brings the window back to the front: for a second start of Gallery, and from the notification area. Started with
+/// Windows, Gallery makes its window the first time it is wanted, and the indexer works at the normal priority from
+/// then on, at once if it was still waiting for the sign-in to settle.
 pub(crate) fn show_main_window(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.library.set_quiet_indexing(false);
+        state.library.start();
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        return;
     }
+    if MAKING_WINDOW.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    // Made on a thread of its own: on Windows a WebView cannot be made while the main loop handles an event, which is
+    // where the notification area's clicks and a second start arrive. The UI shows the window once it has drawn it.
+    let app = app.clone();
+    let made = std::thread::Builder::new().name("make-window".into()).spawn(move || {
+        if let Err(error) = make_main_window(&app) {
+            log::error!("the window could not be made: {error}");
+        }
+        MAKING_WINDOW.store(false, Ordering::SeqCst);
+    });
+    if let Err(error) = made {
+        log::error!("the window could not be made: {error}");
+        MAKING_WINDOW.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Makes the window from `tauri.conf.json`'s `main`, hidden until the UI shows it, with the WebView's data in the data
+/// folder.
+fn make_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let data_dir = app.state::<AppState>().data_dir.clone();
+    let window_config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .ok_or("tauri.conf.json declares no window `main`")?
+        .clone();
+    let dev_url = app.config().build.dev_url.clone();
+    let window = WebviewWindowBuilder::from_config(app, &window_config)?
+        // The WebView keeps its cache and storage beside the library, so that a portable Gallery writes nothing to the
+        // profile and an uninstall that removes the data leaves nothing behind.
+        .data_directory(data_dir.join("webview"))
+        // F5, Ctrl+R, Ctrl+P and Ctrl+F are the browser's and do nothing useful in Gallery; a development build keeps
+        // them for reloading.
+        .browser_accelerator_keys(cfg!(debug_assertions))
+        .general_autofill_enabled(false)
+        // The window shows Gallery's own pages alone; a map link opens in the browser.
+        .on_navigation(move |url| navigation::navigation(url, dev_url.as_ref()))
+        .on_new_window(navigation::new_window)
+        .build()?;
+
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event
+            && keeps_running(&handle)
+        {
+            api.prevent_close();
+        }
+    });
+
+    std::thread::Builder::new()
+        .name("show-window-fallback".into())
+        .spawn(move || {
+            std::thread::sleep(SHOW_WINDOW_FALLBACK);
+            if !window.is_visible().unwrap_or(true) {
+                log::warn!("the UI did not show the window within {SHOW_WINDOW_FALLBACK:?}; showing it");
+                let _ = window.show();
+            }
+        })?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -366,6 +430,13 @@ mod tests {
 
     fn arguments(list: &[&str]) -> impl Iterator<Item = String> {
         list.iter().map(|argument| argument.to_string())
+    }
+
+    #[test]
+    fn starts_in_the_background_only_when_windows_asks() {
+        assert!(asks_for_background(arguments(&["--background"])));
+        assert!(!asks_for_background(arguments(&[])));
+        assert!(!asks_for_background(arguments(&["--quit"])));
     }
 
     #[test]

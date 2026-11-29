@@ -381,13 +381,17 @@ export function makeIt(f: Formatter): Dictionary {
     passwordSaved: "Ora i telefoni danno questa password una volta.",
     passwordRemoved: "Ora i telefoni inviano senza password.",
     windowCard: "Finestra",
-    windowNote: "Cosa fa Gallery quando chiudi la sua finestra.",
+    windowNote: "Quando Gallery è attivo e cosa fa quando chiudi la sua finestra.",
     stayInTray: "Resta nell’area di notifica",
     stayInTrayDetail: "Chiudendo la finestra, Gallery continua a ricevere e a seguire le cartelle. Lo chiudi dalla sua icona.",
     closeHintTitle: "Gallery resta nell’area di notifica",
     closeHintDetail:
       "Continua a ricevere dal tuo telefono e a seguire le tue cartelle. La sua icona e il menu Start riaprono la finestra; Esci da Gallery, sulla sua icona, lo chiude.",
     closeHintOk: "OK",
+    startWithWindows: "Avvia con Windows",
+    startWithWindowsDetail:
+      "All’accesso Gallery si avvia nell’area di notifica, senza finestra, e tiene aggiornate le cartelle. Windows lo elenca in Impostazioni > App > Avvio.",
+    closeHintStartWithWindows: "Avvia Gallery anche con Windows",
     quitGallery: "Esci da Gallery",
   };
 }

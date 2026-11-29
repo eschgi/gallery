@@ -281,6 +281,16 @@ PC joins, or a Wi-Fi both are on. Nothing is installed on the phone and nothing 
   time, the window says so before it hides. Starting Gallery again (the Start menu) brings the window back, through
   the single instance, and `Gallery.exe --quit`, which `install.ps1` and `uninstall.ps1` run, ends it. Where the system
   has no notification area, closing quits.
+- **Starting with Windows** (*Start with Windows*, off until it is turned on, `app/src/autostart.rs`): the current
+  user's startup entry, `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Gallery`, runs `"…\Gallery.exe"
+  --background` at sign-in; it needs no administrator, and Windows' *Settings → Apps → Startup* lists it. That page can
+  switch it off, which Windows notes beside the entry (`…\Explorer\StartupApproved\Run`, an odd first byte): Settings
+  shows the switch as Windows has it, and turning it on in Gallery takes Windows' note away. Started that way, Gallery
+  makes no window, and with it no WebView, until it is opened (the icon, or starting Gallery again); the indexer waits
+  90 seconds for the sign-in to settle, then works at Windows' background priority (`Library::set_quiet_indexing`,
+  `THREAD_MODE_BACKGROUND_BEGIN`), at the normal one again once the window opens. Receiving starts at sign-in only with
+  *Receive from the phone at start* on. A portable Gallery, a development build and one whose data folder
+  `GALLERY_DATA_DIR` names do not offer it, and `uninstall.ps1` removes the entry.
 
 ## Languages
 

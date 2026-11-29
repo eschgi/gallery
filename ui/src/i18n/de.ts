@@ -375,13 +375,17 @@ export function makeDe(f: Formatter): Dictionary {
     passwordSaved: "Handys geben dieses Passwort jetzt einmal ein.",
     passwordRemoved: "Handys senden jetzt ohne Passwort.",
     windowCard: "Fenster",
-    windowNote: "Was Gallery tut, wenn Sie sein Fenster schließen.",
+    windowNote: "Wann Gallery läuft und was es tut, wenn Sie sein Fenster schließen.",
     stayInTray: "Im Infobereich bleiben",
     stayInTrayDetail: "Geschlossen empfängt Gallery weiter und überwacht die Ordner. Beenden Sie es über sein Symbol.",
     closeHintTitle: "Gallery bleibt im Infobereich",
     closeHintDetail:
       "Es empfängt weiter von Ihrem Handy und überwacht Ihre Ordner. Sein Symbol und das Startmenü holen das Fenster zurück; Gallery beenden, über sein Symbol, beendet es.",
     closeHintOk: "OK",
+    startWithWindows: "Mit Windows starten",
+    startWithWindowsDetail:
+      "Beim Anmelden startet Gallery ohne Fenster im Infobereich und hält die Ordner auf dem neuesten Stand. Windows führt es unter Einstellungen > Apps > Autostart.",
+    closeHintStartWithWindows: "Gallery auch mit Windows starten",
     quitGallery: "Gallery beenden",
   };
 }

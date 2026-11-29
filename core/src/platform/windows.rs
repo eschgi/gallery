@@ -30,6 +30,9 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, IBindCtx};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::Threading::{
+    GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN, THREAD_MODE_BACKGROUND_END,
+};
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_RESIZETOFIT, SIIGBF_THUMBNAILONLY,
 };
@@ -128,6 +131,18 @@ fn fit(image: image::RgbaImage, max_edge: u32) -> image::RgbaImage {
 }
 
 /// Whether the computer runs on battery: Windows says its AC line is offline (0; 1 is online, 255 unknown).
+/// Puts the calling thread into Windows' background mode, its processor, disk and memory priorities lowered, or takes it
+/// out. A thread already in the mode asked for stays as it is.
+pub fn background_thread(on: bool) {
+    let mode = if on {
+        THREAD_MODE_BACKGROUND_BEGIN
+    } else {
+        THREAD_MODE_BACKGROUND_END
+    };
+    // SAFETY: the pseudo-handle of the calling thread, which needs no closing.
+    let _ = unsafe { SetThreadPriority(GetCurrentThread(), mode) };
+}
+
 pub fn on_battery() -> bool {
     let mut status = SYSTEM_POWER_STATUS::default();
     // SAFETY: `status` is a SYSTEM_POWER_STATUS the call fills.

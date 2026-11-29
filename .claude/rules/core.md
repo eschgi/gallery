@@ -26,6 +26,9 @@ paths:
 - Windows neither cuts back a file opened to append nor flushes one opened only to read: a file to be cut or flushed is
   opened to write (the data file at its offset).
 - The core speaks no language: a failure is an `Error` with its `ErrorCode`, a state an enum; the UI words them.
+- `Library::set_quiet_indexing` runs the indexer's thread and its workers at the system's background priority
+  (`platform::background_thread`, Windows' background mode): for a Gallery started with Windows, until its window
+  opens. A thread switches itself only: the indexer's between steps, a worker when a batch starts it.
 - Windows' calls live in `src/platform/windows.rs` (the Shell's thumbnails, the power state, the network addresses and
   names through IP Helper and the Network List Manager, free space, a rename that never replaces), Linux's and macOS's in
   `src/platform/unix.rs`, and `src/platform/mod.rs` chooses. The Shell is asked for thumbnails only

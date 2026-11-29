@@ -1,20 +1,31 @@
-//! Windows: the regional format, and the known folders with the names Explorer gives them in Windows' language
-//! (*Bilder*, *Immagini*).
+//! Windows: the regional format, the known folders with the names Explorer gives them in Windows' language
+//! (*Bilder*, *Immagini*), and the current user's startup entries.
 
 use std::ffi::{OsString, c_void};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 use gallery_core::{SuggestedFolder, SuggestedFolderKind};
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree, CoUninitialize, IBindCtx,
+};
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_ROUTINE_FLAGS, REG_SZ, REG_VALUE_TYPE,
+    RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegGetValueW, RegSetValueExW,
 };
 use windows::Win32::UI::Shell::{
     FOLDERID_Pictures, FOLDERID_Videos, IShellItem, KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderItem,
     SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY,
 };
 use windows::core::{GUID, PCWSTR, PWSTR};
+
+use super::StartupEntry;
+
+/// Where Windows keeps the current user's startup entries, and what its *Startup apps* noted about each.
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
 /// `LOCALE_NAME_MAX_LENGTH`, with the closing NUL.
 const LOCALE_NAME_MAX_LENGTH: usize = 85;
@@ -182,5 +193,167 @@ impl Drop for Com {
             // SAFETY: COM was initialized on this thread by `initialize`.
             unsafe { CoUninitialize() };
         }
+    }
+}
+
+pub fn startup_entry(name: &str) -> Option<StartupEntry> {
+    startup_entry_in(RUN_KEY, APPROVED_KEY, name)
+}
+
+pub fn set_startup_entry(name: &str, command: Option<&str>) -> std::io::Result<()> {
+    set_startup_entry_in(RUN_KEY, APPROVED_KEY, name, command)
+}
+
+fn startup_entry_in(run_key: &str, approved_key: &str, name: &str) -> Option<StartupEntry> {
+    let data = read_value(run_key, name, RRF_RT_REG_SZ)?;
+    let units: Vec<u16> = data
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .collect();
+    let end = units.iter().position(|&unit| unit == 0).unwrap_or(units.len());
+    Some(StartupEntry {
+        command: String::from_utf16_lossy(&units[..end]),
+        approval: read_value(approved_key, name, RRF_RT_REG_BINARY),
+    })
+}
+
+fn set_startup_entry_in(run_key: &str, approved_key: &str, name: &str, command: Option<&str>) -> std::io::Result<()> {
+    match command {
+        Some(command) => {
+            let data: Vec<u8> = command
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .flat_map(u16::to_le_bytes)
+                .collect();
+            write_value(run_key, name, REG_SZ, &data)?;
+        }
+        None => delete_value(run_key, name)?,
+    }
+    // Switched off in *Startup apps* before, the entry would not run: turned on here, it is on there too.
+    delete_value(approved_key, name)
+}
+
+/// A value of the current user's, its data as bytes; `None` when it is not there or not of that type.
+fn read_value(key: &str, name: &str, kind: REG_ROUTINE_FLAGS) -> Option<Vec<u8>> {
+    let (key, name) = (wide(key), wide(name));
+    let mut size = 0u32;
+    // SAFETY: NUL-terminated names. The first call only measures; the second writes at most the size it is given.
+    unsafe {
+        let measured = RegGetValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(name.as_ptr()),
+            kind,
+            None,
+            None,
+            Some(&mut size),
+        );
+        if measured != ERROR_SUCCESS {
+            return None;
+        }
+        let mut data = vec![0u8; size as usize];
+        let read = RegGetValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(name.as_ptr()),
+            kind,
+            None,
+            Some(data.as_mut_ptr().cast::<c_void>()),
+            Some(&mut size),
+        );
+        if read != ERROR_SUCCESS {
+            return None;
+        }
+        data.truncate(size as usize);
+        Some(data)
+    }
+}
+
+/// Writes a value of the current user's, making its key when it is missing.
+fn write_value(key: &str, name: &str, kind: REG_VALUE_TYPE, data: &[u8]) -> std::io::Result<()> {
+    let (key, name) = (wide(key), wide(name));
+    let mut handle = HKEY::default();
+    // SAFETY: NUL-terminated names; the key opened is closed before returning.
+    unsafe {
+        os_result(RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR(key.as_ptr()),
+            None,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE,
+            None,
+            &mut handle,
+            None,
+        ))?;
+        let written = RegSetValueExW(handle, PCWSTR(name.as_ptr()), None, kind, Some(data));
+        let _ = RegCloseKey(handle);
+        os_result(written)
+    }
+}
+
+/// Removes a value of the current user's; one that is not there is removed already.
+fn delete_value(key: &str, name: &str) -> std::io::Result<()> {
+    let (key, name) = (wide(key), wide(name));
+    // SAFETY: NUL-terminated names.
+    let deleted = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr())) };
+    if deleted == ERROR_FILE_NOT_FOUND {
+        return Ok(());
+    }
+    os_result(deleted)
+}
+
+fn os_result(result: WIN32_ERROR) -> std::io::Result<()> {
+    if result == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(std::io::Error::from_raw_os_error(result.0 as i32))
+    }
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::System::Registry::{REG_BINARY, RegDeleteTreeW};
+
+    #[test]
+    fn a_startup_entry_is_written_read_switched_and_removed() {
+        // Keys of the test's own, never the user's real startup entries.
+        let base = format!(r"Software\Gallery tests {}", std::process::id());
+        let (run, approved) = (format!(r"{base}\Run"), format!(r"{base}\Approved"));
+        let command = r#""C:\Program Files\Gallery\Gallery.exe" --background"#;
+        assert_eq!(startup_entry_in(&run, &approved, "Gallery"), None);
+
+        set_startup_entry_in(&run, &approved, "Gallery", Some(command)).unwrap();
+        let entry = startup_entry_in(&run, &approved, "Gallery").unwrap();
+        assert_eq!((entry.command.as_str(), entry.approval), (command, None));
+
+        // Switched off in Startup apps, Windows notes it beside the entry; turned on again here, the note goes.
+        let switched_off = [3u8, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+        write_value(&approved, "Gallery", REG_BINARY, &switched_off).unwrap();
+        assert_eq!(
+            startup_entry_in(&run, &approved, "Gallery")
+                .unwrap()
+                .approval
+                .as_deref(),
+            Some(&switched_off[..])
+        );
+        set_startup_entry_in(&run, &approved, "Gallery", Some(command)).unwrap();
+        assert_eq!(startup_entry_in(&run, &approved, "Gallery").unwrap().approval, None);
+
+        set_startup_entry_in(&run, &approved, "Gallery", None).unwrap();
+        assert_eq!(startup_entry_in(&run, &approved, "Gallery"), None);
+        // Removing what is not there is no failure.
+        set_startup_entry_in(&run, &approved, "Gallery", None).unwrap();
+
+        let base = wide(&base);
+        // SAFETY: a NUL-terminated name of the test's own key.
+        let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(base.as_ptr())) };
     }
 }

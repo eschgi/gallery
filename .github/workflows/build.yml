@@ -170,7 +170,24 @@ jobs:
             throw 'Gallery.exe did not quit when asked to'
           }
           Write-Host 'Gallery quit when asked to.'
+
+          # Started as Windows starts it at sign-in, Gallery runs in the notification area without its window.
+          $background = Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -ArgumentList '--background' -PassThru
+          Start-Sleep -Seconds 10
+          if ($background.HasExited) { throw "Gallery.exe --background ended with exit code $($background.ExitCode)" }
+          $background.Refresh()
+          if ($background.MainWindowHandle -ne [IntPtr]::Zero) { throw 'Gallery.exe --background showed a window' }
+          Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -ArgumentList '--quit' -Wait
+          if (-not $background.WaitForExit(15000)) {
+            Stop-Process -Id $background.Id -Force
+            throw 'Gallery.exe --background did not quit when asked to'
+          }
+          Write-Host 'Gallery started in the background without its window, and quit when asked to.'
           Remove-Item Env:\GALLERY_DATA_DIR
+
+          # Started with Windows, Gallery has an entry among the startup apps, as it writes it: the uninstall removes it.
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          Set-ItemProperty -LiteralPath $runKey -Name 'Gallery' -Value ('"' + (Join-Path $directory 'Gallery.exe') + '" --background')
 
           # PowerShell 7 uninstalls.
           pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $directory 'uninstall.ps1') -Quiet
@@ -179,6 +196,7 @@ jobs:
           if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Gallery') { throw 'Settings > Apps still lists Gallery' }
           if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Gallery.lnk')) { throw 'The Start menu shortcut is still there' }
           if (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Gallery.lnk')) { throw 'The desktop shortcut is still there' }
+          if ($null -ne (Get-ItemProperty -LiteralPath $runKey -Name 'Gallery' -ErrorAction SilentlyContinue)) { throw 'Gallery is still among the startup apps' }
           Write-Host 'Installed, started and uninstalled.'
 
       - name: Upload the ZIP

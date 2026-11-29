@@ -22,7 +22,8 @@ where they are and changes a file only when you ask: copied, moved or put in the
 - **From your phone**: turn on *Receive*, scan the code on the page *From phone* with the phone's camera and choose
   photos and videos. They arrive as they are, in full size, in an upload folder of the library, and show up in the
   timeline. The phone needs no app, only the same network as the PC: its hotspot, or your Wi-Fi; a password, off at
-  first, keeps other phones out. With its window closed, Gallery waits in the notification area and goes on receiving.
+  first, keeps other phones out. With its window closed, Gallery waits in the notification area and goes on receiving;
+  with *Start with Windows* on, it does so from sign-in, without its window.
 - **Background indexing** of the chosen folders and all their subfolders, with thumbnails made on the fly and kept in
   one file, the newest and what is on screen first; new files and folders show up by themselves.
 - **Themes**: Graphite, Onyx, Charcoal, Midnight and Paper, or the same as Windows, each in six accent colours.

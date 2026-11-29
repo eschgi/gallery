@@ -48,6 +48,19 @@ pub fn system_thumbnail(path: &Path, max_edge: u32) -> Option<image::RgbaImage> 
     }
 }
 
+/// Runs the calling thread at the system's priority for background work, or at the normal one again: Windows' background
+/// mode. Linux and macOS keep the normal priority.
+pub fn background_thread(on: bool) {
+    #[cfg(windows)]
+    {
+        windows::background_thread(on);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = on;
+    }
+}
+
 /// Whether the computer runs on battery now. `false` where it cannot tell.
 pub fn on_battery() -> bool {
     #[cfg(windows)]

@@ -82,16 +82,17 @@ stay out of the repository; what was decided is written down here.
   the PC stops answering, *Waiting for ANNA-PC: is Receive still on there, and this phone on the same network?* At the
   end *14 photos and videos sent* and *Send more*. After the page closed, the files to choose again (*Choose them again*,
   *Leave them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
-- **Settings**: *Library* (each folder with its items, its folders and its state, *Read again*, *Remove*, *Add a folder*;
-  *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the upload folder, *Open the folder*,
-  *Change…*; *Receive from the phone at start*, off; *Ask for a password*, off, which on shows a field with *Show* and
-  *Save*), *Window* (*Stay in the notification area*, on), *Thumbnails* (their size and place, *Open the folder*,
-  *Make them again*), *Appearance* (theme and accent), *Language* (*Same as Windows*, English, Deutsch, Italiano), *About*
-  (the version and the platform, *Open source licenses*). The cards stand in two columns where the window is wide
-  enough.
-- **The notification area**: Gallery's icon, which a click opens, with *Open Gallery*, *Receive from phone* (ticked while
-  receiving) and *Quit Gallery*, in the UI's language. Closing the window the first time while Gallery stays there
-  asks nothing but says so: *Gallery stays in the notification area*, with *OK* and *Quit Gallery*.
+- **Settings**: *Library* (each folder with its items, its folders and its state, *Read again*, *Remove*, *Add a
+  folder*; *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the upload folder, *Open the
+  folder*, *Change…*; *Receive from the phone at start*, off; *Ask for a password*, off, which on shows a field with
+  *Show* and *Save*), *Window* (*Start with Windows*, off, where Gallery can: not portable, not a development build;
+  *Stay in the notification area*, on), *Thumbnails* (their size and place, *Open the folder*, *Make them again*),
+  *Appearance* (theme and accent), *Language* (*Same as Windows*, English, Deutsch, Italiano), *About* (the version and
+  the platform, *Open source licenses*). The cards stand in two columns where the window is wide enough.
+- **The notification area**: Gallery's icon, which a click opens, with *Open Gallery*, *Receive from phone* (ticked
+  while receiving) and *Quit Gallery*, in the UI's language. Closing the window the first time while Gallery stays there
+  asks nothing but says so: *Gallery stays in the notification area*, with *OK* and *Quit Gallery*, and, where Gallery
+  can start with Windows and does not yet, *Also start Gallery with Windows*, unticked.
 
 ## Selecting and keys
 
@@ -182,6 +183,8 @@ in every language, though Italian writes its weekdays and months small inside a 
 | upload folder, *Received* | Ordner für Empfangenes, *Empfangen* | cartella dei file ricevuti, *Ricevuti* | where they arrive, a library folder of its own (`From phone`, `Vom Handy`, `Dal telefono` in Pictures) |
 | hotspot, Wi-Fi | Hotspot, WLAN | hotspot, Wi-Fi | the networks phone and PC share |
 | notification area | Infobereich | area di notifica | where Gallery's icon stays while its window is closed, as Windows calls it |
+| *Start with Windows* | *Mit Windows starten* | *Avvia con Windows* | Gallery starts at sign-in, in the notification area, without its window |
+| *Settings > Apps > Startup* | *Einstellungen > Apps > Autostart* | *Impostazioni > App > Avvio* | Windows' page that lists the startup apps and switches them, with its names |
 
 The themes are *Graphit*, *Onyx*, *Anthrazit*, *Mitternacht* and *Papier* in German and *Grafite*, *Onice*,
 *Antracite*, *Mezzanotte* and *Carta* in Italian; the accents *Blau*, *Violett*, *Petrol*, *Limette*, *Bernstein* and

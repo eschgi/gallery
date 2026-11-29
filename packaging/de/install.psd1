@@ -25,6 +25,7 @@
     NotInstalled        = 'Gallery ist für diesen Benutzer nicht installiert.'
     RemovingShortcuts   = 'Die Verknüpfungen werden entfernt'
     Unregistering       = 'Gallery wird aus Einstellungen > Apps ausgetragen'
+    RemovingStartup     = 'Gallery wird aus dem Autostart genommen'
     RemovingProgram     = 'Das Programm wird aus {0} entfernt'
     RemoveData          = 'Auch die Bibliothek und die Miniaturansichten in {0} löschen? Die Alben und die Einstellungen gehen mit; die Fotos und Videos selbst bleiben, wo sie sind. [J/N]'
     RemovingData        = 'Bibliothek und Miniaturansichten werden gelöscht'

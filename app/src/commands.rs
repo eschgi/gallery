@@ -10,6 +10,7 @@ use gallery_core::{
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::AppState;
+use crate::autostart::{self, StartupState};
 use crate::error::CommandError;
 
 type CommandResult<T> = Result<T, CommandError>;
@@ -50,6 +51,17 @@ pub async fn system_info(app: AppHandle, state: State<'_, AppState>) -> CommandR
     let version = app.package_info().version.to_string();
     let data_dir = state.data_dir.clone();
     blocking(move || Ok(crate::system_info::collect(version, &data_dir))).await
+}
+
+/// Whether Gallery starts with Windows, and whether this Gallery can.
+#[tauri::command]
+pub async fn startup_state() -> CommandResult<StartupState> {
+    blocking(|| Ok(autostart::state())).await
+}
+
+#[tauri::command]
+pub async fn set_start_with_windows(on: bool) -> CommandResult<StartupState> {
+    blocking(move || autostart::set(on).map_err(CommandError::other)).await
 }
 
 #[tauri::command]

@@ -14,6 +14,7 @@ import type {
   MoveReport,
   ReceiveStatus,
   Settings,
+  StartupState,
   SettingsPatch,
   SystemInfo,
   Timeline,
@@ -91,6 +92,9 @@ export interface Backend {
   /** Hides the window: Gallery goes on in the notification area. */
   hideWindow(): Promise<void>;
   quit(): Promise<void>;
+  /** Whether Gallery starts with Windows, and whether it can. */
+  startupState(): Promise<StartupState>;
+  setStartWithWindows(on: boolean): Promise<StartupState>;
 
   /** Returns a function that stops listening. */
   onIndexStatus(listener: (status: IndexStatus) => void): () => void;
