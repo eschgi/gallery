@@ -3,7 +3,6 @@
 // Gallery asks for one.
 
 import {
-  AppWindow,
   CircleAlert,
   File as FileIcon,
   Folder,
@@ -14,7 +13,7 @@ import {
   Video,
   WifiOff,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createSender, type PhoneInfo, type Row, type Sender, type SenderEvents, type Snapshot } from "./sender";
 import { phoneLanguage, phoneWords, type PhoneWords } from "./words";
 
@@ -125,13 +124,7 @@ function Preview({ row }: { row: Row }) {
   );
 }
 
-/** Whether the PC holds a file of this name until someone there keeps it. */
-function isHeld(name: string, held: readonly string[]): boolean {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 && held.includes(name.slice(dot + 1).toLowerCase());
-}
-
-function Rows({ rows, words, info }: { rows: readonly Row[]; words: PhoneWords; info: PhoneInfo }) {
+function Rows({ rows, words }: { rows: readonly Row[]; words: PhoneWords }) {
   return (
     <ul className="phone-rows">
       {rows.map((row) => {
@@ -149,9 +142,7 @@ function Rows({ rows, words, info }: { rows: readonly Row[]; words: PhoneWords; 
             <Preview row={row} />
             <div className="phone-row-text">
               <span className="phone-row-name">{row.name}</span>
-              <span className="phone-row-meta">
-                {isHeld(row.name, info.held ?? []) ? words.heldMeta(words.size(row.size), info.computer) : words.size(row.size)}
-              </span>
+              <span className="phone-row-meta">{words.size(row.size)}</span>
               {row.state === "sending" && (
                 <span className="phone-progress phone-progress-thin" aria-hidden>
                   <span style={{ width: `${share * 100}%` }} />
@@ -168,7 +159,8 @@ function Rows({ rows, words, info }: { rows: readonly Row[]; words: PhoneWords; 
 
 function useSnapshot(sender: Sender | null): Snapshot | null {
   const [, setVersion] = useState(0);
-  useEffect(() => (sender ? sender.subscribe(() => setVersion((version) => version + 1)) : undefined), [sender]);
+  // Subscribed as the page commits, not after it: a change between the two would otherwise wait for the next tick.
+  useLayoutEffect(() => (sender ? sender.subscribe(() => setVersion((version) => version + 1)) : undefined), [sender]);
   return sender ? sender.snapshot() : null;
 }
 
@@ -308,7 +300,7 @@ export function PhoneApp({
         <main className="phone-main">
           <h1>{words.restoredTitle}</h1>
           <p className="phone-text">{words.restoredGhosts(snapshot.ghosts)}</p>
-          <Rows rows={ghosts} words={words} info={info} />
+          <Rows rows={ghosts} words={words} />
           <div className="phone-actions">
             <FilePicker
               label={words.chooseAgain}
@@ -397,21 +389,13 @@ export function PhoneApp({
         <main className="phone-main">
           <h1>{words.allSent(snapshot.done)}</h1>
           <p className="phone-text">{words.allSentDetail(info.computer, info.filesFolder)}</p>
-          {snapshot.rows
-            .filter((row) => row.state === "sent" && isHeld(row.name, info.held ?? []))
-            .map((row) => (
-              <p key={row.id} className="phone-held">
-                <AppWindow size={16} strokeWidth={2} aria-hidden />
-                <span>{words.heldNote(row.name, info.computer)}</span>
-              </p>
-            ))}
           {snapshot.failed > 0 && (
             <p className="phone-alert" role="alert">
               <CircleAlert size={16} strokeWidth={2} aria-hidden />
               {words.someFailed(snapshot.failed)}
             </p>
           )}
-          <Rows rows={snapshot.rows} words={words} info={info} />
+          <Rows rows={snapshot.rows} words={words} />
           <div className="phone-actions">
             {snapshot.failed > 0 && (
               <button type="button" className="btn btn-outline phone-big" onClick={() => sender.retryFailed()}>
@@ -454,7 +438,7 @@ export function PhoneApp({
             {words.waitingForPc(info.computer)}
           </p>
         )}
-        <Rows rows={snapshot.rows} words={words} info={info} />
+        <Rows rows={snapshot.rows} words={words} />
         <div className="phone-actions">
           <FilePicker label={words.chooseMore} className="btn btn-outline phone-big" onFiles={(files) => sender.add(files)} />
           {snapshot.failed > 0 && (

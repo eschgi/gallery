@@ -210,6 +210,22 @@
   opacity: 1;
 }
 
+/* The circles as set: on every tile always, or never; under the pointer and while something is selected otherwise. */
+.timeline-body[data-circles="always"] .tile-check,
+.timeline-body[data-circles="always"] .cell-check,
+.timeline-body[data-circles="always"] .tile:not([data-selected]) .tile-open::after {
+  opacity: 1;
+}
+
+.timeline-body[data-circles="never"] .tile-check,
+.timeline-body[data-circles="never"] .cell-check {
+  display: none;
+}
+
+.timeline-body[data-circles="never"] .tile-open::after {
+  opacity: 0;
+}
+
 .tile-video {
   position: absolute;
   top: 8px;
@@ -224,6 +240,185 @@
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1.2;
+}
+
+/* Tiles of one size: a file's (its first page or its kind's icon), an item's where items and files share one grid,
+   and a subfolder's on the page Folders. Their padding reaches into the margin, so that previews line up with photos. */
+
+.cell {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  transition: background-color 0.12s;
+}
+
+.cell:hover {
+  background: var(--surface);
+}
+
+.cell[data-selected] {
+  background: var(--accent-soft);
+}
+
+.cell-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  padding: 8px;
+  border-radius: 12px;
+  color: var(--text);
+  text-align: left;
+  cursor: default;
+}
+
+/* With where it is below, the tile's text ends at its facts and the link follows. */
+.cell[data-where] .cell-open {
+  flex: none;
+  padding-bottom: 0;
+}
+
+.cell-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.cell-preview {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.cell-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* A document's first page, from its top. */
+  object-position: top;
+}
+
+.cell-preview[data-picture] img {
+  object-position: center;
+}
+
+.cell-preview[data-folder] {
+  color: var(--text-3);
+}
+
+.cell-name {
+  display: -webkit-box;
+  margin-top: 8px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.35;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cell-name[data-one-line] {
+  display: block;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-meta {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Where a file is: a link to the page Folders, below its facts. */
+.cell-where {
+  display: flex;
+  align-self: flex-start;
+  max-width: calc(100% - 20px);
+  margin: 3px 10px 0;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: left;
+}
+
+.cell-where span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-where:hover {
+  color: var(--text);
+}
+
+.cell-where:hover span {
+  text-decoration: underline;
+}
+
+.cell-where svg {
+  flex: none;
+}
+
+.cell-check {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.32);
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.95),
+    0 0 0 1px rgb(0 0 0 / 0.12);
+  color: transparent;
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    background-color 0.12s;
+}
+
+.cell:hover .cell-check,
+.timeline-body[data-selecting] .cell-check,
+.cell-check:focus-visible {
+  opacity: 1;
+}
+
+.cell[data-selected] .cell-check {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+  color: var(--on-accent);
+  opacity: 1;
+}
+
+/* A day's parts, where it holds more than one: its photos and videos, its documents, its audio. */
+.part-title {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 /* The year scrubber */
@@ -312,6 +507,17 @@
   white-space: nowrap;
 }
 
+/* The menus Show and Sort keep their icons: where the bar is still short once the actions are icons
+   (data-compact="more"), their choices stand in their tooltips alone. */
+[data-compact="more"] .btn-iconed .btn-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* The top bar's controls */
 
 .size-control {
@@ -325,6 +531,27 @@
 .size-control input {
   width: 84px;
   accent-color: var(--accent);
+}
+
+.show-menu {
+  width: 280px;
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.menu-item-counted {
+  align-items: center;
+}
+
+.menu-item-counted .menu-label {
+  flex: 1;
+}
+
+.menu-count {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .sort-menu {

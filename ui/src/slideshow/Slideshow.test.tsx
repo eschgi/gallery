@@ -114,7 +114,7 @@ describe("the slideshow", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     start();
     const photos = await screen.findAllByRole("button", { name: /^Photo of / });
-    await user.click(photos[0]!);
+    await user.dblClick(photos[0]!);
     const opened = await viewer();
     // The viewer is named after the item's file once its details are there.
     await waitFor(() => expect(opened.getAttribute("aria-label")).toMatch(/\.\w+$/));
@@ -136,7 +136,7 @@ describe("the slideshow", () => {
     const user = userEvent.setup();
     start();
     const photos = await screen.findAllByRole("button", { name: /^Photo of / });
-    await user.click(photos[2]!);
+    await user.dblClick(photos[2]!);
     const opened = await viewer();
     await user.click(within(opened).getByRole("button", { name: "Slideshow" }));
 
@@ -163,7 +163,7 @@ describe("full screen", () => {
     expect(mock.fullscreen).toBe(false);
 
     const photos = await screen.findAllByRole("button", { name: /^Photo of / });
-    await user.click(photos[0]!);
+    await user.dblClick(photos[0]!);
     const opened = await viewer();
     await user.click(within(opened).getByRole("button", { name: "Full screen" }));
     expect(mock.fullscreen).toBe(true);

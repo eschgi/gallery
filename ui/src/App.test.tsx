@@ -1,8 +1,14 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMockBackend, type MockBackend } from "./api/mock";
 import { App } from "./App";
+import { EXPLORER_CLICKS, PHONE_CLICKS } from "./clicks/clicks";
+
+/** The tiles of the page shown: its grid, not the tree beside it. */
+function grid() {
+  return within(document.getElementById("timeline")!);
+}
 
 let backend: MockBackend | null = null;
 
@@ -16,6 +22,12 @@ afterEach(() => {
   backend?.dispose();
   backend = null;
 });
+
+/** A file of the library that is no photo or video, by its name: its id, if it is there. */
+async function fileNamed(mock: MockBackend, name: string): Promise<number | undefined> {
+  const timeline = await mock.timeline({ sort: "name", order: "asc", show: "everything", album: null, search: null });
+  return timeline.groups.flatMap((group) => group.files ?? []).find((file) => file[2] === name)?.[0];
+}
 
 describe("the timeline", () => {
   it("shows the library by day, and a day's circle selects the whole day", async () => {
@@ -39,6 +51,35 @@ describe("the timeline", () => {
 
     await user.click(screen.getByRole("button", { name: "Clear the selection" }));
     expect(screen.queryByText("9 selected")).not.toBeInTheDocument();
+  });
+
+  it("selects with a click as in Explorer, and opens with a double-click or Enter", async () => {
+    const user = userEvent.setup();
+    start();
+    const tiles = await screen.findAllByRole("button", { name: /^(Photo|Video) of / });
+    // A click selects the tile alone, Ctrl one more.
+    await user.click(tiles[0]!);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await user.click(tiles[1]!);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(tiles[0]).toHaveAttribute("aria-pressed", "false");
+    expect(tiles[1]).toHaveAttribute("aria-pressed", "true");
+    await user.keyboard("{Control>}");
+    await user.click(tiles[2]!);
+    await user.keyboard("{/Control}");
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    // A press where there is nothing clears it.
+    await user.pointer({ keys: "[MouseLeft]", target: document.getElementById("timeline")! });
+    expect(screen.queryByText("2 selected")).not.toBeInTheDocument();
+
+    // Enter opens the tile that has the focus, and so does a double-click.
+    tiles[3]!.focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("button", { name: "Open in the default app" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Open in the default app" })).not.toBeInTheDocument());
+    await user.dblClick(tiles[4]!);
+    expect(await screen.findByRole("button", { name: "Open in the default app" })).toBeInTheDocument();
   });
 
   it("selects an item by its circle and a range with Shift", async () => {
@@ -111,12 +152,189 @@ describe("the timeline", () => {
   });
 });
 
+describe("clicks", () => {
+  it("opens Gallery's menu with a right-click, for the tile or for all that is selected", async () => {
+    const user = userEvent.setup();
+    start();
+    const tiles = await screen.findAllByRole("button", { name: /^(Photo|Video) of / });
+    await user.pointer({ keys: "[MouseRight]", target: tiles[0]! });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "OpenEnter",
+      "Slideshow from here",
+      "Open in the default app",
+      "Add to album",
+      "Show in Folders",
+      "Show in Explorer",
+      "Copy to…",
+      "Move to…",
+      "Rename…F2",
+      "Copy pathCtrl+Shift+C",
+      "Move to the Recycle BinDel",
+    ]);
+    // The right-click selected the tile, as in Explorer.
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await user.click(within(menu).getByRole("menuitem", { name: /^Rename/ }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Rename" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    // On one of several selected, it is for all of them; Esc closes it and keeps them.
+    await user.keyboard("{Control>}");
+    await user.click(tiles[1]!);
+    await user.keyboard("{/Control}");
+    await user.pointer({ keys: "[MouseRight]", target: tiles[1]! });
+    const several = await screen.findByRole("menu", { name: "2 selected" });
+    expect(within(several).getByRole("menuitem", { name: "Slideshow of these" })).toBeInTheDocument();
+    expect(within(several).queryByRole("menuitem", { name: /^Rename/ })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+  });
+
+  it("renames with F2 and copies the path with Ctrl+Shift+C", async () => {
+    const user = userEvent.setup();
+    start();
+    const tiles = await screen.findAllByRole("button", { name: /^(Photo|Video) of / });
+    await user.click(tiles[0]!);
+    await user.keyboard("{F2}");
+    expect(await screen.findByRole("dialog", { name: "Rename" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.keyboard("{Control>}{Shift>}C{/Shift}{/Control}");
+    expect(await screen.findByText("Copied the path")).toBeInTheDocument();
+    // The item's own path, as the backend gives it.
+    expect(await navigator.clipboard.readText()).toMatch(/^[A-Z]:\\.+\\[^\\]+\.\w+$/);
+  });
+
+  it("goes as on a phone when set so: a click opens, a press held selects, and then a click adds", async () => {
+    const user = userEvent.setup();
+    start({ settings: { clicks: PHONE_CLICKS } });
+    const tiles = await screen.findAllByRole("button", { name: /^(Photo|Video) of / });
+    await user.click(tiles[0]!);
+    expect(await screen.findByRole("button", { name: "Open in the default app" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Open in the default app" })).not.toBeInTheDocument());
+
+    await user.pointer({ keys: "[MouseLeft>]", target: tiles[1]! });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 650)));
+    await user.pointer({ keys: "[/MouseLeft]", target: tiles[1]! });
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open in the default app" })).not.toBeInTheDocument();
+    await user.click(tiles[2]!);
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await user.click(tiles[1]!);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+  });
+
+  it("is set in Settings, where Try it does what is set", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "Clicks and selection" }));
+    const card = (await screen.findByRole("heading", { name: "Clicks and selection" })).closest("section")!;
+    const inCard = within(card as HTMLElement);
+    expect(inCard.getByRole("radio", { name: /^As in Explorer/ })).toHaveAttribute("aria-checked", "true");
+    await user.click(inCard.getByRole("button", { name: "Alps.jpg" }));
+    expect(inCard.getByRole("status")).toHaveTextContent("Click: selected Alps.jpg");
+    await user.dblClick(inCard.getByRole("button", { name: "Tickets.pdf" }));
+    expect(inCard.getByRole("status")).toHaveTextContent("Double-click: Tickets.pdf opens in its own program");
+
+    await user.click(inCard.getByRole("radio", { name: /^As on a phone/ }));
+    expect(inCard.getByRole("radio", { name: /^As on a phone/ })).toHaveAttribute("aria-checked", "true");
+    await user.click(inCard.getByRole("button", { name: "Trips" }));
+    expect(inCard.getByRole("status")).toHaveTextContent("Click: the folder Trips opens");
+
+    // Any choice of one's own makes the preset My own.
+    const rightClick = inCard.getByRole("group", { name: "Right-click" });
+    await user.click(within(rightClick).getByRole("button", { name: "Selects it" }));
+    expect(inCard.getByRole("radio", { name: /^My own/ })).toHaveAttribute("aria-checked", "true");
+    await user.pointer({ keys: "[MouseRight]", target: inCard.getByRole("button", { name: "Lake.jpg" }) });
+    expect(inCard.getByRole("status")).toHaveTextContent("Right-click: added Lake.jpg");
+    expect(inCard.queryByRole("group", { name: "How long to hold" })).toBeInTheDocument();
+    await waitFor(async () => expect((await mock.settings()).clicks).toEqual({ ...PHONE_CLICKS, preset: "own", rightClick: "select" }));
+  });
+
+  it("asks what a drop does when set to, and moves in what Explorer drops when set to", async () => {
+    const user = userEvent.setup();
+    const mock = start({ settings: { clicks: { ...EXPLORER_CLICKS, preset: "own", drag: "ask", fromExplorer: "move" } } });
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.click(within(tree).getByRole("button", { name: /^Pictures/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
+    const row = (name: string) =>
+      within(tree)
+        .getByRole("button", { name: new RegExp(`^${name}`) })
+        .closest<HTMLElement>(".folder-tree-row")!;
+    const before = document.elementFromPoint;
+    let under: Element | null = null;
+    document.elementFromPoint = () => under;
+    try {
+      const tile = grid().getByRole("button", { name: /^Saved Pictures/ });
+      under = row("Videos");
+      await user.pointer([
+        { keys: "[MouseLeft>]", target: tile, coords: { clientX: 10, clientY: 10 } },
+        { target: row("Videos"), coords: { clientX: 60, clientY: 40 } },
+        { keys: "[/MouseLeft]", target: row("Videos"), coords: { clientX: 60, clientY: 40 } },
+      ]);
+      const asking = await screen.findByRole("menu", { name: "Saved Pictures into Videos" });
+      expect(within(asking).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        "Move here",
+        "Copy here",
+        "Cancel",
+      ]);
+      await user.click(within(asking).getByRole("menuitem", { name: "Copy here" }));
+      expect(await screen.findByText("Copied 1 folder to C:\\Users\\Anna\\Videos")).toBeInTheDocument();
+      expect(grid().getByRole("button", { name: /^Saved Pictures/ })).toBeInTheDocument();
+
+      under = row("Screenshots");
+      act(() => mock.explorerDrop([{ name: "Packing list.txt", sizeBytes: 120 }], { x: 5, y: 5 }));
+      expect(
+        await screen.findByText("Moved what you dropped to C:\\Users\\Anna\\Pictures\\Screenshots"),
+      ).toBeInTheDocument();
+    } finally {
+      document.elementFromPoint = before;
+    }
+  });
+
+  it("offers a folder's menu in the tree, by a right-click or its ⋯", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.pointer({ keys: "[MouseRight]", target: within(tree).getByRole("button", { name: /^Screenshots/ }) });
+    const menu = await screen.findByRole("menu", { name: "Screenshots" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "OpenEnter",
+      "New folder in it",
+      "Show in Explorer",
+      "Copy to…",
+      "Move to…",
+      "Rename…F2",
+      "Copy pathCtrl+Shift+C",
+      "Move to the Recycle BinDel",
+    ]);
+    await user.click(within(menu).getByRole("menuitem", { name: "New folder in it" }));
+    expect(await screen.findByRole("dialog", { name: "New folder in Screenshots" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(within(tree).getByRole("button", { name: "More for Pictures" }));
+    const root = await screen.findByRole("menu", { name: "Pictures" });
+    expect(within(root).getByRole("menuitem", { name: "Remove from the library…" })).toBeInTheDocument();
+    expect(within(root).queryByRole("menuitem", { name: "Move to…" })).not.toBeInTheDocument();
+  });
+});
+
 describe("moving", () => {
   it("moves the selection into a folder, says where, and that they are there already", async () => {
     const user = userEvent.setup();
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "Select all 9 items of Saturday 28 November" }));
     await user.click(screen.getByRole("button", { name: "Move to…" }));
+    // The library's folders to choose from, or any other through the system's picker.
+    const dialog = await screen.findByRole("dialog", { name: "Move 9 items to" });
+    expect(within(dialog).getByRole("radio", { name: /^Camera Roll/ })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Another folder…" }));
     expect(await screen.findByText("Moved 9 items to C:\\Users\\Anna\\Pictures\\Sorted")).toBeInTheDocument();
     expect(screen.queryByText("9 selected")).not.toBeInTheDocument();
     // Still in the library: the folder they are in now is an album of its own.
@@ -125,11 +343,58 @@ describe("moving", () => {
 
     await user.click(await screen.findByRole("button", { name: "Select all 9 items of Saturday 28 November" }));
     await user.click(screen.getByRole("button", { name: "Move to…" }));
+    const again = await screen.findByRole("dialog", { name: "Move 9 items to" });
+    await user.click(within(again).getByRole("radio", { name: /^Sorted/ }));
+    await user.click(within(again).getByRole("button", { name: "Move here" }));
     expect(await screen.findByText("Already in C:\\Users\\Anna\\Pictures\\Sorted")).toBeInTheDocument();
+  });
+
+  it("copies into a folder chosen in the library's tree", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Select all 9 items of Saturday 28 November" }));
+    await user.click(screen.getByRole("button", { name: "Copy to…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copy 9 items to" });
+    expect(within(dialog).getByRole("button", { name: "Copy here" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("radio", { name: /^Camera Roll/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Copy here" }));
+    expect(await screen.findByText("Copied 9 items to C:\\Users\\Anna\\Pictures\\Camera Roll")).toBeInTheDocument();
   });
 });
 
 describe("settings", () => {
+  it("shows its tabs one at a time, goes through them with the arrow keys and opens on the one it was left on", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    const tabs = screen.getByRole("tablist", { name: "Settings" });
+    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "General",
+      "Library",
+      "Clicks and selection",
+      "From phone",
+      "Appearance",
+      "Storage",
+    ]);
+    expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "General" })).toHaveTextContent("Language");
+    expect(screen.queryByRole("heading", { name: "Reading the folders" })).not.toBeInTheDocument();
+
+    // Right goes to the next tab and shows it; End to the last.
+    screen.getByRole("tab", { name: "General" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "Library" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Reading the folders" })).toBeInTheDocument();
+    await user.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: "Storage" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "Converted videos" })).toBeInTheDocument();
+
+    // Elsewhere and back, Settings shows the tab it was left on.
+    await user.click(screen.getByRole("button", { name: /^Timeline/ }));
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(await screen.findByRole("tab", { name: "Storage" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("switches the language at once", async () => {
     const user = userEvent.setup();
     start();
@@ -151,6 +416,7 @@ describe("settings", () => {
     const user = userEvent.setup();
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "Appearance" }));
     await user.click(screen.getByRole("radio", { name: "Paper" }));
     expect(document.documentElement.dataset.theme).toBe("light");
     await screen.findByRole("radio", { name: "Paper", checked: true });
@@ -161,6 +427,7 @@ describe("settings", () => {
     const user = userEvent.setup();
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "Appearance" }));
     await user.click(screen.getByRole("radio", { name: "Paper" }));
     await screen.findByRole("radio", { name: "Paper", checked: true });
     await user.click(screen.getByRole("radio", { name: "Same as Windows" }));
@@ -179,9 +446,7 @@ describe("from phone", () => {
     expect(screen.getByRole("switch", { name: "Receive from the phone" })).toHaveAttribute("aria-checked", "false");
     // The week's deliveries, the files a phone chose at once.
     expect(screen.getByText("· 12 photos, 2 videos and 3 files")).toBeInTheDocument();
-    expect(screen.getByText("· 2 files and 1 program waiting")).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "setup.exe waits for you" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "1 program waiting" })).toBeInTheDocument();
+    expect(screen.getByText("· 3 files")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Turn on receiving" }));
     // While a phone sends, the code folds into one line.
@@ -189,7 +454,7 @@ describe("from phone", () => {
     expect(screen.getByText("iPhone is sending 6 files")).toBeInTheDocument();
     expect(screen.getByText(/^2 of 6 · /)).toBeInTheDocument();
     expect(screen.getAllByText("Concert tickets.pdf").length).toBeGreaterThan(0);
-    expect(screen.getByText("Files go to Downloads › From phone and show up in Files. The phone’s page has to stay open until it is done.")).toBeInTheDocument();
+    expect(screen.getByText("Files go to Downloads › From phone and show up in Folders. The phone’s page has to stay open until it is done.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show the code" }));
     expect(screen.getByRole("img", { name: "Code that opens Gallery’s page on the phone" })).toBeInTheDocument();
     expect(screen.getByText("Home")).toBeInTheDocument();
@@ -206,24 +471,26 @@ describe("from phone", () => {
     expect(await screen.findByRole("heading", { name: "Send from your phone to this PC" })).toBeInTheDocument();
   });
 
-  it("keeps a program a phone sent only when asked, and a file deleted leaves the list", async () => {
+  it("lists a program a phone sent as any other file, and a file deleted leaves the list", async () => {
     const user = userEvent.setup();
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "From phone" }));
-    const held = await screen.findByRole("group", { name: "setup.exe waits for you" });
-    await user.click(within(held).getByRole("button", { name: "Keep…" }));
-    const dialog = screen.getByRole("dialog", { name: "Keep setup.exe?" });
-    expect(within(dialog).getByText(/sent from an Android phone on this network/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/goes to Downloads › From phone/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
-    expect(await screen.findByText("setup.exe is in Files now.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("group", { name: "setup.exe waits for you" })).not.toBeInTheDocument());
-    expect((await mock.files()).files.some((file) => file.name === "setup.exe")).toBe(true);
-
-    await user.click(screen.getByRole("button", { name: /Boarding pass\.pdf/ }));
+    // A program is in the files folder as soon as it arrives, and opens from the list as any other file.
+    await user.click(await screen.findByRole("button", { name: /setup\.exe/ }));
     expect(mock.filesOpened.length).toBe(1);
-    await mock.recycleFiles(["Boarding pass.pdf"]);
+    expect(await fileNamed(mock, "setup.exe")).toBeDefined();
+    expect(screen.queryByText(/waits for you|Keep…/)).not.toBeInTheDocument();
+
+    // A file deleted leaves its delivery, and a delivery with nothing left leaves the list.
+    await user.click(screen.getByRole("button", { name: /Boarding pass\.pdf/ }));
+    expect(mock.filesOpened.length).toBe(2);
+    await mock.moveToRecycleBin({ files: [(await fileNamed(mock, "Boarding pass.pdf"))!] });
     await waitFor(() => expect(screen.queryByRole("button", { name: /Boarding pass\.pdf/ })).not.toBeInTheDocument());
+    expect(screen.getByText("· 12 photos, 2 videos and 2 files")).toBeInTheDocument();
+    const android = await Promise.all(["setup.exe", "Scan_0012.pdf", "Contacts.vcf"].map((name) => fileNamed(mock, name)));
+    await mock.moveToRecycleBin({ files: android.map((id) => id!) });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /setup\.exe/ })).not.toBeInTheDocument());
+    expect(screen.queryByText("· 3 files")).not.toBeInTheDocument();
     expect(screen.getByText("· 12 photos, 2 videos and 2 files")).toBeInTheDocument();
   });
 
@@ -243,6 +510,7 @@ describe("from phone", () => {
     const user = userEvent.setup();
     start({ receive: { on: true } });
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "From phone" }));
     expect(await screen.findByRole("group", { name: "Everything else" })).toHaveTextContent(
       "C:\\Users\\Anna\\Downloads\\From phone",
     );
@@ -315,37 +583,150 @@ describe("from phone", () => {
   });
 });
 
-describe("files", () => {
-  it("lists the files folder by day, selects a day, opens a file and finds one by its name", async () => {
+describe("files and folders", () => {
+  it("shows every file by its kind under Show, a day's files beside its photos", async () => {
     const user = userEvent.setup();
-    const mock = start();
-    await user.click(await screen.findByRole("button", { name: /^Files/ }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Files" })).toBeInTheDocument();
-    expect(await screen.findByText("11 files · Downloads › From phone")).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "setup.exe waits for you" })).toBeInTheDocument();
-    const days = screen.getAllByRole("button", { name: /^Select all \d+ files of / });
-    await user.click(days[0]!);
-    expect(screen.getByText("5 selected")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Move to the Recycle Bin" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Clear the selection" }));
+    start();
+    await user.click(await screen.findByRole("button", { name: "Show: Photos and videos" }));
+    const menu = screen.getByRole("menu", { name: "Show" });
+    expect(within(menu).getByRole("menuitemradio", { name: /^Photos and videos/ })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(menu).getByRole("menuitemradio", { name: /^Everything/ }));
+    // The weekend: its photos and videos, then its document and its recording, each under its kind.
+    expect(await screen.findByText("9 items, 2 files")).toBeInTheDocument();
+    expect(screen.getAllByText("Documents").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Audio").length).toBeGreaterThan(0);
 
-    await user.dblClick(screen.getByRole("button", { name: /^Boarding pass/ }));
-    expect(mock.filesOpened).toContain("Boarding pass.pdf");
-    await user.type(screen.getByRole("searchbox", { name: "Search the files" }), "zebra");
-    expect(screen.getByRole("heading", { name: "No file is called “zebra”" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show: Everything" }));
+    await user.click(screen.getByRole("menuitemradio", { name: /^Audio/ }));
+    expect(await screen.findByRole("button", { name: "Select At the summit.m4a" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Select Contacts.vcf" })).not.toBeInTheDocument();
   });
 
-  it("moves files to the Recycle Bin after asking", async () => {
+  it("renames a file, keeping its ending, and opens it with a double-click", async () => {
     const user = userEvent.setup();
     const mock = start();
-    await user.click(await screen.findByRole("button", { name: /^Files/ }));
-    await user.click(await screen.findByRole("button", { name: /^Contacts/ }));
+    await user.click(await screen.findByRole("button", { name: "Show: Photos and videos" }));
+    await user.click(screen.getByRole("menuitemradio", { name: /^Documents/ }));
+    await user.click(await screen.findByRole("button", { name: "Select Hut booking.pdf" }));
     expect(screen.getByText("1 selected")).toBeInTheDocument();
+    // A file is no item: it goes to no album and plays in no slideshow.
+    expect(screen.queryByRole("button", { name: /Add to album/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rename…" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    expect(within(dialog).getByText(".pdf")).toBeInTheDocument();
+    const field = within(dialog).getByRole("textbox", { name: "New name" });
+    await user.clear(field);
+    await user.type(field, "Hut: night?");
+    expect(within(dialog).getByRole("button", { name: "Rename" })).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, "Hut for two");
+    await user.click(within(dialog).getByRole("button", { name: "Rename" }));
+    expect(await screen.findByText("Renamed it Hut for two.pdf")).toBeInTheDocument();
+    expect(await fileNamed(mock, "Hut for two.pdf")).toBeDefined();
+
+    await user.dblClick(await screen.findByRole("button", { name: /^Hut for two\.pdf/ }));
+    expect(mock.filesOpened).toContain("Hut for two.pdf");
+  });
+
+  it("shows a file in Folders, selected, and moves it to the Recycle Bin after asking", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: "Show: Photos and videos" }));
+    await user.click(screen.getByRole("menuitemradio", { name: /^Everything/ }));
+    const where = await screen.findAllByRole("button", { name: "Show in Folders: From phone" });
+    await user.click(where[0]!);
+    expect(await screen.findByRole("navigation", { name: "Folders" })).toBeInTheDocument();
+    expect(await screen.findByText("1 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear the selection" }));
+
+    await user.click(await screen.findByRole("button", { name: "Select Contacts.vcf" }));
     await user.click(screen.getByRole("button", { name: "Move to the Recycle Bin" }));
     const dialog = screen.getByRole("dialog", { name: "Move this file to the Recycle Bin?" });
     await user.click(within(dialog).getByRole("button", { name: "Move to the Recycle Bin" }));
     expect(await screen.findByText("Moved 1 file to the Recycle Bin")).toBeInTheDocument();
-    expect((await mock.files()).files.some((file) => file.name === "Contacts.vcf")).toBe(false);
+    expect(await fileNamed(mock, "Contacts.vcf")).toBeUndefined();
+  });
+
+  it("moves a folder dragged onto another, and copies in what Explorer drops onto one", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.click(within(tree).getByRole("button", { name: /^Pictures/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
+    const row = (name: string) =>
+      within(tree)
+        .getByRole("button", { name: new RegExp(`^${name}`) })
+        .closest<HTMLElement>(".folder-tree-row")!;
+    // jsdom lays nothing out: the pointer is over what elementFromPoint says.
+    const before = document.elementFromPoint;
+    let under: Element | null = null;
+    document.elementFromPoint = () => under;
+    try {
+      const tile = grid().getByRole("button", { name: /^Saved Pictures/ });
+      under = row("Videos");
+      await user.pointer([
+        { keys: "[MouseLeft>]", target: tile, coords: { clientX: 10, clientY: 10 } },
+        { target: row("Videos"), coords: { clientX: 60, clientY: 40 } },
+        { keys: "[/MouseLeft]", target: row("Videos"), coords: { clientX: 60, clientY: 40 } },
+      ]);
+      expect(await screen.findByText("Moved 1 folder to C:\\Users\\Anna\\Videos")).toBeInTheDocument();
+      await waitFor(() => expect(grid().queryByRole("button", { name: /^Saved Pictures/ })).not.toBeInTheDocument());
+
+      under = row("Screenshots");
+      act(() => mock.explorerDrop([{ name: "Packing list.txt", sizeBytes: 120 }], { x: 5, y: 5 }));
+      expect(
+        await screen.findByText("Copied what you dropped to C:\\Users\\Anna\\Pictures\\Screenshots"),
+      ).toBeInTheDocument();
+    } finally {
+      document.elementFromPoint = before;
+    }
+  });
+
+  it("shows a long move to another drive as it goes, and Stop leaves the folder whole", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.click(within(tree).getByRole("button", { name: /^Pictures/ }));
+    await user.click(await grid().findByRole("button", { name: /^Camera Roll/ }));
+    await user.click(screen.getByRole("button", { name: "Move to…" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /^Photos/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Move here" }));
+    const card = await screen.findByRole("region", { name: "Moving Camera Roll to Photos" }, { timeout: 3000 });
+    expect(within(card).getByRole("progressbar")).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Stop" }));
+    expect(await screen.findByText("Stopped: the folder is where it was, whole")).toBeInTheDocument();
+    expect(grid().getByRole("button", { name: /^Camera Roll/ })).toBeInTheDocument();
+  });
+
+  it("goes through the library's folders, makes one and opens it", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.click(within(tree).getByRole("button", { name: /^Pictures/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
+    expect(grid().getByRole("button", { name: /^Camera Roll/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "New folder" }));
+    const dialog = screen.getByRole("dialog", { name: "New folder in Pictures" });
+    await user.clear(within(dialog).getByRole("textbox", { name: "Name" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Trips");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(await screen.findByText("Made the folder Trips")).toBeInTheDocument();
+    // A click selects a subfolder, a double-click opens it.
+    const trips = await grid().findByRole("button", { name: /^Trips/ });
+    await user.click(trips);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(trips).toHaveAttribute("aria-pressed", "true");
+    await user.dblClick(trips);
+    expect(await screen.findByRole("heading", { level: 1, name: "Trips" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nothing in this folder" })).toBeInTheDocument();
+    // Its way back up.
+    await user.click(within(screen.getByRole("navigation", { name: "Where" })).getByRole("button", { name: "Pictures" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
   });
 });
 
@@ -365,7 +746,8 @@ describe("search", () => {
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 1, name: /“alps”/ })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: /^Files · 1/ })).toBeInTheDocument();
+    // The track in the files folder, and the booking and the recording in the weekend's folder.
+    expect(await screen.findByRole("heading", { name: /^Files · 3/ })).toBeInTheDocument();
     expect((await screen.findAllByRole("button", { name: /^Select all \d+ items of / })).length).toBeGreaterThan(0);
     expect((await backend!.settings()).recentSearches).toEqual(["alps"]);
   });

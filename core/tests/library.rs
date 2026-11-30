@@ -1021,7 +1021,10 @@ fn the_search_finds_albums_items_and_files() {
         page: std::sync::Arc::new(|_| None::<PageAsset>),
     });
     test.library.start();
-    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
+    // The files folder is a library folder like any other: its files are found with the items.
+    test.library
+        .add_library_folders(&[photos.clone(), files.clone()])
+        .unwrap();
     test.wait_until_idle();
     let library = &test.library;
     let (alps, sea) = (id_of(library, "IMG_1.jpg"), id_of(library, "DSC_2.JPG"));
@@ -1033,6 +1036,7 @@ fn the_search_finds_albums_items_and_files() {
                 filter,
                 show: ShowFilter::All,
                 limit: 10,
+                file_limit: 10,
             })
             .unwrap()
     };
@@ -1101,6 +1105,7 @@ fn the_search_finds_albums_items_and_files() {
             filter: text("img"),
             show: ShowFilter::Videos,
             limit: 10,
+            file_limit: 10,
         })
         .unwrap();
     assert_eq!((videos_only.photos, item_ids(&videos_only).len()), (1, 0));

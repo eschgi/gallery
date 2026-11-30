@@ -70,14 +70,56 @@ pub enum SortOrder {
     Asc,
 }
 
-/// Which items the timeline shows.
+/// What the timeline shows: photos and videos (`All`, as it always did), one of them, one kind of the other files, or
+/// everything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum ShowFilter {
+    /// Photos and videos.
     #[default]
     All,
     Photos,
     Videos,
+    /// PDFs, texts, spreadsheets and presentations.
+    Documents,
+    Audio,
+    Archives,
+    /// Every file of no kind above: programs among them.
+    Other,
+    /// Every item and every file.
+    Everything,
+}
+
+impl ShowFilter {
+    /// Which items it shows: none, every one (`Some(None)`), or one kind.
+    pub fn items(self) -> Option<Option<ItemKind>> {
+        match self {
+            ShowFilter::All | ShowFilter::Everything => Some(None),
+            ShowFilter::Photos => Some(Some(ItemKind::Photo)),
+            ShowFilter::Videos => Some(Some(ItemKind::Video)),
+            _ => None,
+        }
+    }
+
+    /// Whether it shows files of this kind (no photo or video: those are items).
+    pub fn shows_file(self, kind: FileKind) -> bool {
+        match self {
+            ShowFilter::Everything => true,
+            ShowFilter::Documents => matches!(
+                kind,
+                FileKind::Pdf | FileKind::Document | FileKind::Spreadsheet | FileKind::Presentation
+            ),
+            ShowFilter::Audio => kind == FileKind::Audio,
+            ShowFilter::Archives => kind == FileKind::Archive,
+            ShowFilter::Other => matches!(kind, FileKind::Program | FileKind::Other),
+            ShowFilter::All | ShowFilter::Photos | ShowFilter::Videos => false,
+        }
+    }
+
+    /// Whether it shows any file that is no photo or video.
+    pub fn shows_files(self) -> bool {
+        self.items().is_none() || self == ShowFilter::Everything
+    }
 }
 
 /// How the timeline groups its items when sorted by a date: each day under its heading, or each month's days together
@@ -110,6 +152,9 @@ pub struct TimelineQuery {
     /// Only the items a search found, when set (the page of a search's results).
     #[serde(default)]
     pub search: Option<SearchFilter>,
+    /// Only what is in this folder itself, items and files, when set (the page *Folders*).
+    #[serde(default)]
+    pub folder: Option<i64>,
 }
 
 /// One item of the timeline, as a tuple so that 100,000 of them stay small:
@@ -118,21 +163,57 @@ pub struct TimelineQuery {
 /// UI puts it into the thumbnail's address so that a changed file shows its new thumbnail.
 pub type TimelineEntry = (i64, u32, u8, u32, u16, i64);
 
-/// The items of one day, or all items in one group when the sort is by name or size.
+/// One file of the timeline that is no photo or video, as a tuple: `[id, kind, name, size in bytes, the minute of the
+/// day of the sorted date (0–1439), stamp, the folder it is in]`.
+pub type TimelineFile = (i64, FileKind, String, u64, u16, i64, i64);
+
+/// The items and files of one day, or all of them in one group when the sort is by name or size.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TimelineGroup {
-    /// The day, `2026-11-28`: the date taken's wall-clock day, or the day of the date sorted by. `None` when the
-    /// sort is by name or size, which shows one grid.
+    /// The day, `2026-11-28`: the date taken's wall-clock day, or the day of the date sorted by (a file that is no
+    /// photo or video goes by its date modified when the sort is by the date taken). `None` when the sort is by name or
+    /// size, which shows one grid.
     pub day: Option<String>,
     pub items: Vec<TimelineEntry>,
+    /// The files that are no photo or video, in order, when what is shown takes them.
+    #[serde(default)]
+    pub files: Vec<TimelineFile>,
+    /// In a group of name or size that holds both, the whole order: `i` the next item, `f` the next file.
+    #[serde(default)]
+    pub sequence: Option<String>,
+    /// In that group, each item's name and size in the items' order: the grid names an item as it names a file.
+    #[serde(default)]
+    pub item_facts: Vec<ItemFacts>,
 }
 
-/// The whole timeline: every item, grouped, in order.
+/// An item's name and size in bytes, where items share one grid with files.
+pub type ItemFacts = (String, u64);
+
+/// How many of each kind the timeline could show, whatever it shows: the menu *Show* names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct KindCounts {
+    pub photos: u32,
+    pub videos: u32,
+    pub documents: u32,
+    pub audio: u32,
+    pub archives: u32,
+    pub other: u32,
+}
+
+/// The whole timeline: every item and file shown, grouped, in order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Timeline {
+    /// The items.
     pub total: u32,
+    /// The files that are no photo or video.
+    #[serde(default)]
+    pub files: u32,
+    /// How many of each kind there are, in the whole library or the folder asked for; none for an album or a search.
+    #[serde(default)]
+    pub counts: KindCounts,
     /// Whether the groups are days (date sorts) or one group (name and size).
     pub grouped: bool,
     pub groups: Vec<TimelineGroup>,
@@ -179,8 +260,9 @@ pub struct ItemDetails {
     pub file_name: String,
     /// The file's full path.
     pub path: String,
-    /// The folder it is in.
+    /// The folder it is in, and its id: *Show in Folders* opens it.
     pub folder_path: String,
+    pub folder_id: i64,
     pub size_bytes: u64,
     /// As displayed, the orientation applied.
     pub width: Option<u32>,
@@ -284,6 +366,169 @@ pub struct Settings {
     pub video_muted: bool,
     /// What was searched for lately, the latest first (at most 5), for the search to offer again.
     pub recent_searches: Vec<String>,
+    /// How a click, a press and a drag work on photos, files and folders.
+    pub clicks: ClickSettings,
+}
+
+/// How clicks, presses and drags work on the tiles of every page: a preset, and every choice behind it. The UI reads
+/// it; the core keeps it, as one setting: a choice missing takes its default, and one this version cannot read takes
+/// them all back to the default, as in Explorer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClickSettings {
+    /// What the choices below came from: a preset, or the user's own.
+    pub preset: ClickPreset,
+    /// One click, with nothing selected, on a photo or a video, on another file, and on a folder.
+    pub photo_click: TileClick,
+    pub file_click: TileClick,
+    pub folder_click: TileClick,
+    /// One click while something is selected.
+    pub while_selected: WhileSelected,
+    /// The mouse button held down on a tile, and for how long.
+    pub press_and_hold: HoldAction,
+    pub hold_time: HoldTime,
+    pub right_click: RightClick,
+    /// The circle on each tile, which adds or takes away one.
+    pub circles: Circles,
+    /// Whether a click where there is nothing clears the selection.
+    pub empty_click_clears: bool,
+    /// What a drag onto a folder does, and what is dropped from Explorer.
+    pub drag: DragMode,
+    pub from_explorer: DropMode,
+    /// A tap, and a finger held, on a touchscreen.
+    pub tap: TileClick,
+    pub touch_hold: TouchHold,
+}
+
+impl Default for ClickSettings {
+    /// As in Explorer: one click selects, a double-click opens.
+    fn default() -> Self {
+        Self {
+            preset: ClickPreset::Explorer,
+            photo_click: TileClick::Select,
+            file_click: TileClick::Select,
+            folder_click: TileClick::Select,
+            while_selected: WhileSelected::Only,
+            press_and_hold: HoldAction::Nothing,
+            hold_time: HoldTime::Normal,
+            right_click: RightClick::Menu,
+            circles: Circles::Hover,
+            empty_click_clears: true,
+            drag: DragMode::Move,
+            from_explorer: DropMode::Copy,
+            tap: TileClick::Select,
+            touch_hold: TouchHold::Menu,
+        }
+    }
+}
+
+/// Where the click settings came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ClickPreset {
+    /// One click selects, a double-click opens.
+    #[default]
+    Explorer,
+    /// One click opens; press and hold selects, and then a click adds one more.
+    Phone,
+    /// The user's own choices.
+    Own,
+}
+
+/// What one click on a tile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum TileClick {
+    #[default]
+    Select,
+    Open,
+}
+
+/// What one click does while something is selected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum WhileSelected {
+    /// Selects only the tile clicked, as in Explorer.
+    #[default]
+    Only,
+    /// Adds the tile, or takes it away, as on a phone.
+    Add,
+    /// Opens it, as with nothing selected.
+    Open,
+}
+
+/// What pressing and holding on a tile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum HoldAction {
+    Select,
+    Menu,
+    #[default]
+    Nothing,
+}
+
+/// How long a press is held before it counts: 0.3, 0.5 or 0.8 seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum HoldTime {
+    Short,
+    #[default]
+    Normal,
+    Long,
+}
+
+/// What a right-click on a tile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum RightClick {
+    /// Gallery's own menu.
+    #[default]
+    Menu,
+    /// Adds the tile, or takes it away.
+    Select,
+}
+
+/// When the circle on each tile shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Circles {
+    /// Under the pointer, and on every tile while something is selected.
+    #[default]
+    Hover,
+    Always,
+    Never,
+}
+
+/// What a drag onto a folder does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum DragMode {
+    /// Moves it; with Ctrl it copies, as in Explorer.
+    #[default]
+    Move,
+    /// Copies it; with Shift it moves.
+    Copy,
+    /// Asks: Move here, or Copy here.
+    Ask,
+}
+
+/// What files and folders dropped from Explorer do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum DropMode {
+    #[default]
+    Copy,
+    Move,
+    Ask,
+}
+
+/// What a finger held on a tile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum TouchHold {
+    Select,
+    #[default]
+    Menu,
 }
 
 impl Default for Settings {
@@ -312,6 +557,7 @@ impl Default for Settings {
             video_volume: 100,
             video_muted: false,
             recent_searches: Vec::new(),
+            clicks: ClickSettings::default(),
         }
     }
 }
@@ -343,6 +589,7 @@ pub struct SettingsPatch {
     pub video_volume: Option<u8>,
     pub video_muted: Option<bool>,
     pub recent_searches: Option<Vec<String>>,
+    pub clicks: Option<ClickSettings>,
 }
 
 /// What the indexer is doing.
@@ -373,6 +620,8 @@ pub struct IndexStatus {
     pub items_total: u32,
     /// The items whose metadata is read.
     pub items_read: u32,
+    /// The other files known so far: what the folder tells of them is all there is to read.
+    pub files_total: u32,
     pub thumbnails_total: u32,
     pub thumbnails_done: u32,
     /// The folder being read, while scanning or reading.
@@ -397,11 +646,51 @@ pub struct LibraryFolderInfo {
     pub id: i64,
     pub path: String,
     pub item_count: u32,
+    /// The files in it that are no photo or video.
+    pub file_count: u32,
     /// The folders below it, itself included, that the scan found.
     pub folder_count: u32,
     pub state: FolderState,
     /// 0 to 1 while indexing.
     pub progress: Option<f64>,
+}
+
+/// A folder of a library folder, the library folder itself included, for the page *Folders* and *Copy to…* and *Move
+/// to…*.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderNode {
+    pub id: i64,
+    pub library_folder_id: i64,
+    /// The folder it is in; `None` for a library folder.
+    pub parent_id: Option<i64>,
+    pub name: String,
+    pub path: String,
+    /// The items in it, not counting those of the folders below.
+    pub items: u32,
+    /// The other files in it, not counting those of the folders below.
+    pub files: u32,
+}
+
+/// What an operation works on: items, other files and folders, by their ids.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Selection {
+    #[serde(default)]
+    pub items: Vec<i64>,
+    #[serde(default)]
+    pub files: Vec<i64>,
+    #[serde(default)]
+    pub folders: Vec<i64>,
+}
+
+/// One thing to rename: an item, another file or a folder. JSON: `{ "kind": "file", "id": 3 }`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Target {
+    Item { id: i64 },
+    File { id: i64 },
+    Folder { id: i64 },
 }
 
 /// The photo and video files in a folder and all its subfolders, and the folders, for the first start.
@@ -412,14 +701,16 @@ pub struct FolderCount {
     pub folders: u32,
 }
 
-/// What *Copy to…* did.
+/// What *Copy to…* did: items, files and folders, each counted once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopyReport {
     pub copied: u32,
-    /// Files that could not be copied (gone, or unreadable).
+    /// What could not be copied (gone, or unreadable).
     pub failed: u32,
     pub destination: String,
+    /// Whether the user stopped it: what was copied stays, the rest was not, and a folder half copied went again.
+    pub stopped: bool,
 }
 
 /// What *Move to…* did.
@@ -434,6 +725,19 @@ pub struct MoveReport {
     /// Whether the folder is in the library. Moved anywhere else, the items left it.
     pub in_library: bool,
     pub destination: String,
+    /// Whether the user stopped it: what moved stays moved, the rest is where it was, a folder whole.
+    pub stopped: bool,
+}
+
+/// How far a copy or a move is, as it goes: the files and the bytes done of all it has to do. A move on the same drive
+/// is a rename, done at once; one to another drive and a copy go at the pace of the disks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferProgress {
+    pub files_done: u32,
+    pub files_total: u32,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
 }
 
 /// The thumbnails' database.
@@ -679,11 +983,10 @@ pub enum ReceivedPlace {
     /// A photo or a video, into the upload folder, a library folder: the timeline shows it.
     #[default]
     Library,
-    /// Any other file, into the files folder, which the page *Files* lists.
+    /// Any other file, programs, scripts and shortcuts too, into the files folder, a library folder too: the page
+    /// *Folders* shows it. `held`, from before programs arrived as any other file, reads as this.
+    #[serde(alias = "held")]
     Files,
-    /// A program, a script or a shortcut ([`FileKind::Program`]): it waits in Gallery's data folder until the user keeps
-    /// it (into the files folder) or deletes it.
-    Held,
 }
 
 /// A file that arrived, and is still there: one deleted since leaves the list.
@@ -726,48 +1029,29 @@ pub struct ReceiveStatus {
     /// The PC's name, as the phone's page shows it.
     pub computer_name: String,
     pub sending: Vec<SendingPhone>,
-    /// The latest files that arrived and are still there, the newest first, and every file held.
+    /// The latest files that arrived and are still there, the newest first.
     pub received: Vec<ReceivedFile>,
     /// The files that arrived in the last week, were kept and are still there: those already there are not counted.
     pub received_this_week: u32,
 }
 
-/// A file in the files folder, for the page *Files* and the search.
+/// A file of the library that is no photo or video, as the search finds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileEntry {
+    pub id: i64,
     pub name: String,
     pub size_bytes: u64,
     pub kind: FileKind,
-    /// When it came into the folder: its date created where the system keeps one, else its date modified. RFC 3339 in
-    /// UTC.
+    /// The folder it is in, and its whole path.
+    pub folder_id: i64,
+    pub folder: String,
+    /// When Gallery first found it, RFC 3339 in UTC.
     pub added_at: String,
-    /// That day on this PC's clock, `2026-11-29`: the page groups by it.
-    pub added_day: String,
     /// RFC 3339 in UTC.
     pub modified_at: String,
     /// Changes when the file changes, so that its thumbnail is asked for again.
     pub stamp: i64,
-    /// The phone it came from, while the list of what arrived (a week) tells.
-    pub device: Option<DeviceKind>,
-}
-
-/// The files folder and what it holds, the newest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileList {
-    /// The folder; empty until receiving first started and made it.
-    pub folder: String,
-    pub files: Vec<FileEntry>,
-}
-
-/// What files' operations did: how many went as asked and how many failed, and where to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FilesReport {
-    pub done: u32,
-    pub failed: u32,
-    pub destination: Option<String>,
 }
 
 /// What a search looks for. Every word of the text must be found, ignoring case and accents: in an album's name, an
@@ -778,7 +1062,7 @@ pub struct FilesReport {
 pub struct SearchFilter {
     #[serde(default)]
     pub text: String,
-    /// Taken (an item) or added (a file) on these days, both included: `2026-11-01`, `2026-11-30`.
+    /// Taken (an item) or modified (a file) on these days, both included: `2026-11-01`, `2026-11-30`.
     #[serde(default)]
     pub from_day: Option<String>,
     #[serde(default)]
@@ -799,6 +1083,9 @@ pub struct SearchQuery {
     pub show: ShowFilter,
     /// At most this many items, the latest taken first.
     pub limit: u32,
+    /// At most this many files that are no photo or video, the last modified first.
+    #[serde(default)]
+    pub file_limit: u32,
 }
 
 /// What a search found.
@@ -811,7 +1098,9 @@ pub struct SearchResults {
     pub videos: u32,
     /// The latest items found, at most the limit, grouped into days as the timeline does.
     pub items: Vec<TimelineGroup>,
-    /// The files found in the files folder, the newest first.
+    /// How many files that are no photo or video it found, whatever it lists.
+    pub file_count: u32,
+    /// The latest files found, the last modified first, at most the limit.
     pub files: Vec<FileEntry>,
 }
 

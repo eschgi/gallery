@@ -1,5 +1,5 @@
 /* The page From phone (docs/ui.md): one column of cards, the code to scan (or, while a phone sends, one line), what a
-   phone sends now, and the week's deliveries. The held card is the pages From phone's and Files' alike. */
+   phone sends now, and the week's deliveries. */
 
 .receive-page {
   display: flex;
@@ -9,7 +9,6 @@
 }
 
 .receive-page .btn-sm,
-.held-card .btn-sm,
 .files-page .btn-sm {
   height: 32px;
   padding: 0 12px;
@@ -273,10 +272,6 @@
 }
 
 /* The help dialog */
-
-.dialog-wide {
-  width: min(600px, 100%);
-}
 
 .help-steps {
   display: flex;
@@ -697,46 +692,6 @@ button.delivery-thumb {
   padding: 20px;
   border-radius: 14px;
   background: var(--surface);
-}
-
-/* A program that waits to be kept */
-
-.held-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
-.held-icon {
-  flex: none;
-  color: var(--text-2);
-}
-
-.held-text {
-  display: flex;
-  flex: 1 1 260px;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.held-title {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.held-detail {
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-
-.held-actions {
-  display: flex;
-  gap: 6px;
 }
 
 @media (max-width: 720px) {

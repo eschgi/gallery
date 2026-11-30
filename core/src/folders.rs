@@ -6,8 +6,10 @@ use std::path::{Component, Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
+use std::collections::HashMap;
+
 use crate::error::{Error, Result};
-use crate::model::{FolderState, LibraryFolderInfo};
+use crate::model::{FolderNode, FolderState, LibraryFolderInfo};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LibraryFolder {
@@ -194,11 +196,15 @@ pub(crate) fn add(connection: &mut Connection, paths: &[PathBuf], now_ms: i64) -
                  where library_folder_id = ?3",
                 params![id, prefix, inner.id],
             )?;
-            transaction.execute(
-                "update item set library_folder_id = ?1, relative_path = ?2 || '/' || relative_path
-                 where library_folder_id = ?3",
-                params![id, prefix, inner.id],
-            )?;
+            for table in ["item", "file"] {
+                transaction.execute(
+                    &format!(
+                        "update {table} set library_folder_id = ?1, relative_path = ?2 || '/' || relative_path
+                         where library_folder_id = ?3"
+                    ),
+                    params![id, prefix, inner.id],
+                )?;
+            }
             transaction.execute("delete from library_folder where id = ?1", [inner.id])?;
             added.replaced.push(inner.id);
         }
@@ -220,6 +226,7 @@ pub(crate) fn remove(connection: &mut Connection, id: i64) -> Result<Vec<i64>> {
             .collect::<rusqlite::Result<_>>()?
     };
     transaction.execute("delete from item where library_folder_id = ?1", [id])?;
+    transaction.execute("delete from file where library_folder_id = ?1", [id])?;
     transaction.execute("delete from folder where library_folder_id = ?1", [id])?;
     transaction.execute("delete from library_folder where id = ?1", [id])?;
     transaction.commit()?;
@@ -231,6 +238,7 @@ pub(crate) fn infos(connection: &Connection, scanning: &[i64]) -> Result<Vec<Lib
     let mut statement = connection.prepare_cached(
         "select l.id, l.path, l.missing,
              (select count(*) from folder f where f.library_folder_id = l.id),
+             (select count(*) from file x where x.library_folder_id = l.id),
              count(i.id),
              coalesce(sum(i.pending_read = 0 or i.offline = 1), 0),
              coalesce(sum(i.offline = 0 and i.read_state != 0), 0),
@@ -243,10 +251,11 @@ pub(crate) fn infos(connection: &Connection, scanning: &[i64]) -> Result<Vec<Lib
             let id: i64 = row.get(0)?;
             let missing: bool = row.get(2)?;
             let folder_count: u32 = row.get(3)?;
-            let item_count: u32 = row.get(4)?;
-            let read: u32 = row.get(5)?;
-            let thumbnails_total: u32 = row.get(6)?;
-            let thumbnails_done: u32 = row.get(7)?;
+            let file_count: u32 = row.get(4)?;
+            let item_count: u32 = row.get(5)?;
+            let read: u32 = row.get(6)?;
+            let thumbnails_total: u32 = row.get(7)?;
+            let thumbnails_done: u32 = row.get(8)?;
             let work = u64::from(item_count) + u64::from(thumbnails_total);
             let done = u64::from(read) + u64::from(thumbnails_done);
             let indexing = scanning.contains(&id) || done < work;
@@ -262,6 +271,7 @@ pub(crate) fn infos(connection: &Connection, scanning: &[i64]) -> Result<Vec<Lib
                 id,
                 path: row.get(1)?,
                 item_count,
+                file_count,
                 folder_count,
                 state,
                 progress,
@@ -269,6 +279,45 @@ pub(crate) fn infos(connection: &Connection, scanning: &[i64]) -> Result<Vec<Lib
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(infos)
+}
+
+/// Every folder of every library folder, the library folders themselves included, by their library folder's path and
+/// then their own, each with how many items and other files it holds itself.
+pub(crate) fn tree(connection: &Connection) -> Result<Vec<FolderNode>> {
+    let counts = |sql: &str| -> Result<HashMap<i64, u32>> {
+        let mut statement = connection.prepare_cached(sql)?;
+        let counts = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(counts)
+    };
+    let items = counts(&format!(
+        "select i.folder_id, count(*) from item i where {} group by i.folder_id",
+        crate::timeline::SHOWN
+    ))?;
+    let files = counts("select folder_id, count(*) from file group by folder_id")?;
+    let mut statement = connection.prepare_cached(
+        "select f.id, f.library_folder_id, f.parent_id, f.relative_path, f.name, l.path
+         from folder f join library_folder l on l.id = f.library_folder_id
+         order by l.path, f.relative_path",
+    )?;
+    let nodes = statement
+        .query_map([], |row| {
+            let id: i64 = row.get(0)?;
+            let relative: String = row.get(3)?;
+            let root: String = row.get(5)?;
+            Ok(FolderNode {
+                id,
+                library_folder_id: row.get(1)?,
+                parent_id: row.get(2)?,
+                name: row.get(4)?,
+                path: absolute(Path::new(&root), &relative).to_string_lossy().into_owned(),
+                items: items.get(&id).copied().unwrap_or(0),
+                files: files.get(&id).copied().unwrap_or(0),
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(nodes)
 }
 
 #[cfg(test)]

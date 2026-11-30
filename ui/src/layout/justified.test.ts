@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TimelineEntry, TimelineGroup } from "../api/types";
+import type { TimelineEntry, TimelineFile, TimelineGroup } from "../api/types";
 import {
   clampAspect,
   firstBlockBelow,
@@ -231,5 +231,78 @@ describe("rowHeightFor", () => {
     expect([...heights].sort((a, b) => a - b)).toEqual(heights);
     expect(rowHeightFor(0)).toBe(heights[0]);
     expect(rowHeightFor(9)).toBe(heights[4]);
+  });
+});
+
+const item = (id: number): TimelineEntry => [id, 1500, 0, 0, 600, 1];
+const file = (id: number, kind: TimelineFile[1]): TimelineFile => [id, kind, `file ${id}`, 1000, 600, 1, 1];
+
+function partsOf(layout: TimelineLayout) {
+  return layout.blocks.flatMap((block) => (block.kind === "subtitle" ? [block.part] : []));
+}
+
+function cellFiles(layout: TimelineLayout) {
+  return layout.blocks.flatMap((block) => (block.kind === "cells" ? block.cells.map((cell) => cell.file) : []));
+}
+
+describe("layoutTimeline with files", () => {
+  const timelineOptions = {
+    ...options,
+    groupBy: "day" as const,
+    monthHeight: TIMELINE_METRICS.monthHeight,
+    dayHeight: TIMELINE_METRICS.dayHeight,
+    dayGap: TIMELINE_METRICS.dayGap,
+  };
+
+  it("follows a day's items with its files by kind, a subtitle over each where there are several", () => {
+    const groups: TimelineGroup[] = [
+      { day: "2026-11-28", items: [item(1), item(2)], files: [file(7, "audio"), file(8, "pdf"), file(9, "spreadsheet")] },
+      { day: "2026-11-27", items: [], files: [file(10, "pdf")] },
+    ];
+    const layout = layoutTimeline(groups, timelineOptions);
+    expect(partsOf(layout)).toEqual(["items", "documents", "audio"]);
+    // Documents before audio, as the menu Show has them; the day with one kind has no subtitle.
+    expect(cellFiles(layout)).toEqual([
+      [0, 1],
+      [0, 2],
+      [0, 0],
+      [1, 0],
+    ]);
+    const kinds = layout.blocks.map((block) => block.kind);
+    expect(kinds).toEqual(["month", "day", "subtitle", "row", "subtitle", "cells", "subtitle", "cells", "day", "cells"]);
+    for (let index = 1; index < layout.blocks.length; index += 1) {
+      const above = layout.blocks[index - 1]!;
+      expect(layout.blocks[index]!.top).toBeGreaterThanOrEqual(above.top + above.height);
+    }
+  });
+
+  it("lines the files' previews up with the items: their padding reaches beyond the edges", () => {
+    const layout = layoutTimeline(
+      [{ day: "2026-11-28", items: [item(1)], files: [file(7, "pdf"), file(8, "pdf")] }],
+      timelineOptions,
+    );
+    const row = layout.blocks.find((block) => block.kind === "cells")!;
+    expect(row.kind === "cells" && row.cells[0]!.left).toBe(-8);
+    const lastCells = layout.blocks.filter((block) => block.kind === "cells");
+    expect(lastCells.length).toBe(1);
+  });
+
+  it("mixes items and files in one grid of their order when the sort is by name", () => {
+    const layout = layoutTimeline(
+      [{ day: null, items: [item(1), item(2)], files: [file(7, "pdf")], sequence: "ifi" }],
+      { ...timelineOptions, groupBy: null },
+    );
+    const cells = layout.blocks.flatMap((block) => (block.kind === "cells" ? block.cells : []));
+    expect(cells.map((cell) => (cell.item !== null ? `i${cell.item}` : `f${cell.file![1]}`))).toEqual(["i0", "f0", "i1"]);
+    expect(layout.blocks.some((block) => block.kind === "row")).toBe(false);
+  });
+
+  it("heads the page Folders with its subfolders", () => {
+    const layout = layoutTimeline([{ day: "2026-11-28", items: [item(1)] }], { ...timelineOptions, folderCount: 5 });
+    const folderRows = layout.blocks.filter((block) => block.kind === "folders");
+    expect(folderRows.flatMap((block) => (block.kind === "folders" ? block.folders.map((box) => box.index) : []))).toEqual([
+      0, 1, 2, 3, 4,
+    ]);
+    expect(layout.blocks[0]!.kind).toBe("folders");
   });
 });

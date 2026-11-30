@@ -4,6 +4,8 @@
 
 import type {
   DeviceKind,
+  DragMode,
+  DropMode,
   ErrorCode,
   FileKind,
   GroupBy,
@@ -11,6 +13,7 @@ import type {
   MissingCodec,
   NetworkKind,
   ReceiveState,
+  ShowFilter,
   TakenSource,
 } from "../api/types";
 import type { Formatter } from "./format";
@@ -26,6 +29,15 @@ export function makeEn(f: Formatter) {
   const folders = (count: number) => (one(count) ? `${n(count)} folder` : `${n(count)} folders`);
   const files = (count: number) => (one(count) ? `${n(count)} file` : `${n(count)} files`);
   const albums = (count: number) => (one(count) ? `${n(count)} album` : `${n(count)} albums`);
+  /** What a selection holds, in a sentence: `9 items`, `2 files and 1 folder`. */
+  const what = (itemCount: number, fileCount: number, folderCount: number) =>
+    f.list(
+      [
+        itemCount > 0 ? items(itemCount) : null,
+        fileCount > 0 ? files(fileCount) : null,
+        folderCount > 0 ? folders(folderCount) : null,
+      ].filter((part): part is string => part !== null),
+    );
 
   return {
     loadFailed: "Gallery could not open its library.",
@@ -33,6 +45,7 @@ export function makeEn(f: Formatter) {
     errors: {
       notFound: "It is no longer there.",
       invalid: "That cannot be done.",
+      exists: "A file or folder of that name is there already.",
       database: "The library could not be read or saved.",
       io: "A file or folder could not be read or written.",
       decode: "The file could not be read.",
@@ -46,6 +59,12 @@ export function makeEn(f: Formatter) {
     openAlbums: "Open Albums",
     timeline: "Timeline",
     albums: "Albums",
+    foldersPage: "Folders",
+    collapse: "Collapse",
+    expand: "Expand",
+    collapseSidebar: "Collapse the sidebar",
+    expandSidebar: "Expand the sidebar",
+    collapseShortcut: "Ctrl B",
     recentAlbums: "Recent albums",
     newAlbum: "New album",
     settings: "Settings",
@@ -57,14 +76,18 @@ export function makeEn(f: Formatter) {
     makingThumbnails: "Making thumbnails",
     paused: "Paused",
     itemsOf: (done: number, total: number) => `${n(done)} of ${items(total)}`,
-    thumbnailsOf: (done: number, total: number) =>
-      one(total) ? `${n(done)} of ${n(total)} thumbnail` : `${n(done)} of ${n(total)} thumbnails`,
-    itemsFound: (count: number) => `${items(count)} found`,
     lookingIn: (path: string) => `Looking in ${path}`,
     readingFolder: (path: string) => `Reading ${path}`,
     pausedByUser: "Paused until you go on",
     pausedOnBattery: "Waits until the PC is plugged in",
-    libraryItems: (itemCount: number, folderCount: number) => `${items(itemCount)} in ${folders(folderCount)}`,
+    libraryFiles: (fileCount: number, folderCount: number) => `${files(fileCount)} in ${folders(folderCount)}`,
+    indexed: "Indexed",
+    thumbnailsLine: "Thumbnails",
+    filesOf: (done: number, total: number) => `${n(done)} of ${files(total)}`,
+    countOf: (done: number, total: number) => `${n(done)} of ${n(total)}`,
+    filesIndexed: (done: number, total: number) => `${n(done)} of ${files(total)} indexed`,
+    thumbnailsMade: (done: number, total: number) =>
+      one(total) ? `${n(done)} of ${n(total)} thumbnail` : `${n(done)} of ${n(total)} thumbnails`,
     watching: "Watching for new files",
     pauseIndexing: "Pause indexing",
     resumeIndexing: "Go on indexing",
@@ -72,9 +95,18 @@ export function makeEn(f: Formatter) {
     // The timeline's top bar
     items,
     show: "Show",
-    showAll: "All",
-    showPhotos: "Photos",
-    showVideos: "Videos",
+    shows: {
+      all: "Photos and videos",
+      photos: "Photos",
+      videos: "Videos",
+      documents: "Documents",
+      audio: "Audio",
+      archives: "Archives",
+      other: "Other",
+      everything: "Everything",
+    } satisfies Record<ShowFilter, string>,
+    showLabel: (shown: string) => `Show: ${shown}`,
+    showNote: "Everything, sorted by Date added, is what came lately.",
     sortBy: "Sort by",
     sortFields: {
       taken: "Date taken",
@@ -101,7 +133,8 @@ export function makeEn(f: Formatter) {
     },
     groupBy: "Group by",
     groupings: { day: "Day", month: "Month" } satisfies Record<GroupBy, string>,
-    sortNote: "The dates group the timeline into days or months. Name and size show one grid.",
+    sortNote:
+      "The dates group the timeline into days or months; a file that is no photo or video goes by its date modified. Name and size show one grid.",
     sortLabel: (field: string, order: string) => `Sort: ${field}, ${order}`,
     thumbnailSize: "Thumbnail size",
 
@@ -115,8 +148,37 @@ export function makeEn(f: Formatter) {
     copyTo: "Copy to…",
     moveTo: "Move to…",
     showInExplorer: "Show in Explorer",
+    showInFolders: "Show in Folders",
+    showWhereInFolders: (where: string) => `Show in Folders: ${where}`,
     moveToRecycleBin: "Move to the Recycle Bin",
     removeFromAlbum: "Remove from album",
+    renameEllipsis: "Rename…",
+    moreActions: "More",
+    // Gallery's menu on a tile or a folder, and the keys it names
+    pathsCopied: (count: number) => (one(count) ? "Copied the path" : `Copied ${n(count)} paths`),
+    pathsNotCopied: "The path could not be copied",
+    slideshowFromHere: "Slideshow from here",
+    slideshowOfThese: "Slideshow of these",
+
+    // Where Copy to… and Move to… go, renaming, and a new folder
+    copyWhatTo: (itemCount: number, fileCount: number, folderCount: number) =>
+      `Copy ${what(itemCount, fileCount, folderCount)} to`,
+    moveWhatTo: (itemCount: number, fileCount: number, folderCount: number) =>
+      `Move ${what(itemCount, fileCount, folderCount)} to`,
+    copyHere: "Copy here",
+    moveHere: "Move here",
+    anotherFolder: "Another folder…",
+    destinationNote: "A name taken there gets a number: nothing is replaced.",
+    renameTitle: "Rename",
+    newName: "New name",
+    invalidName: "A name can’t be empty, hold \\ / : * ? \" < > |, or end in a dot or a space.",
+    renamedTo: (name: string) => `Renamed it ${name}`,
+    renameNote: "The ending stays, and a name another file there has is not taken.",
+    renameFolderNote: "A name another folder there has is not taken.",
+    newFolder: "New folder",
+    newFolderIn: (folder: string) => `New folder in ${folder}`,
+    folderName: "Name",
+    folderMade: (name: string) => `Made the folder ${name}`,
 
     // Adding to an album
     addItemsTo: (count: number) => `Add ${items(count)} to`,
@@ -142,21 +204,106 @@ export function makeEn(f: Formatter) {
       one(count)
         ? "That folder is not in the library, so Gallery no longer shows it."
         : "That folder is not in the library, so Gallery no longer shows them.",
-    recycled: (count: number) => `Moved ${items(count)} to the Recycle Bin`,
+    copiedWhat: (destination: string, itemCount: number, fileCount: number, folderCount: number) =>
+      `Copied ${what(itemCount, fileCount, folderCount)} to ${destination}`,
+    movedWhat: (destination: string, itemCount: number, fileCount: number, folderCount: number) =>
+      `Moved ${what(itemCount, fileCount, folderCount)} to ${destination}`,
+    recycledWhat: (itemCount: number, fileCount: number, folderCount: number) =>
+      `Moved ${what(itemCount, fileCount, folderCount)} to the Recycle Bin`,
+    copiedOf: (done: number, total: number, destination: string) => `Copied ${n(done)} of ${n(total)} to ${destination}`,
+    movedOf: (done: number, total: number, destination: string) => `Moved ${n(done)} of ${n(total)} to ${destination}`,
+    recycledOf: (done: number, total: number) => `Moved ${n(done)} of ${n(total)} to the Recycle Bin`,
+    copyStopped: (done: number, total: number, destination: string) =>
+      done === 0 ? "Stopped: nothing was copied" : `Stopped: copied ${n(done)} of ${n(total)} to ${destination}`,
+    moveStopped: (done: number, total: number, destination: string) =>
+      done === 0
+        ? "Stopped: everything is where it was"
+        : `Stopped: moved ${n(done)} of ${n(total)} to ${destination}, the rest is where it was`,
+    moveStoppedWhole: (count: number): string =>
+      one(count) ? "Stopped: the folder is where it was, whole" : "Stopped: the folders are where they were, whole",
+    droppedIn: (destination: string) => `Copied what you dropped to ${destination}`,
+    droppedMovedIn: (destination: string) => `Moved what you dropped to ${destination}`,
+    // A copy or a move as it goes, in its card at the bottom of the window.
+    transferWhat: (itemCount: number, fileCount: number, folderCount: number) =>
+      itemCount + fileCount + folderCount === 0 ? "nothing" : what(itemCount, fileCount, folderCount),
+    transferCopying: (things: string, where: string) => `Copying ${things} to ${where}`,
+    transferMoving: (things: string, where: string) => `Moving ${things} to ${where}`,
+    transferCopyingDropped: (where: string) => `Copying what you dropped to ${where}`,
+    transferMovingDropped: (where: string) => `Moving what you dropped to ${where}`,
+    transferBytes: (done: string, total: string) => `${done} of ${total}`,
+    transferPreparing: "Getting ready…",
+    transferAnotherDrive: (name: string) =>
+      `Another drive: all of it is copied first, and only then does ${name} leave its place.`,
+    transferStop: "Stop",
+    transferStopping: "Stopping…",
+    transferOnTheWay: (percent: string) => `On its way · ${percent}`,
+    // Dragging what is selected, or a tile, onto a folder.
+    dragMoveTo: (name: string) => `Move to ${name}`,
+    dragCopyTo: (name: string) => `Copy to ${name}`,
+    dragAskTo: (name: string) => `Move or copy to ${name}`,
+    /** What a key does while dragging, set to move, copy or ask: held (the key that changes it), or not. */
+    dragHint: (mode: DragMode, held: "ctrl" | "shift" | null): string | null => {
+      if (held === "ctrl") {
+        return mode === "ask" ? "Without Ctrl: ask" : "Without Ctrl: move";
+      }
+      if (held === "shift") {
+        return mode === "ask" ? "Without Shift: ask" : "Without Shift: copy";
+      }
+      return mode === "move" ? "Ctrl: copy instead" : mode === "copy" ? "Shift: move instead" : "Ctrl: copy · Shift: move";
+    },
+    dragIntoItself: "A folder cannot go into itself",
+    dragAlreadyHere: "Already here",
+    dragOntoFolder: "Onto a folder in the tree, or a folder's tile",
+    dropOntoFolder: (mode: DropMode): string =>
+      mode === "copy"
+        ? "Onto a folder, to copy it there"
+        : mode === "move"
+          ? "Onto a folder, to move it there"
+          : "Onto a folder: Gallery asks what to do",
+    // A drop that asks
+    dragAskTitle: (things: string, where: string) => `${things} into ${where}`,
+    dropAskTitle: (where: string) => `What you dropped, into ${where}`,
+    recycleWhatQuestion: (itemCount: number, fileCount: number, folderCount: number) =>
+      itemCount + fileCount + folderCount === 1
+        ? itemCount === 1
+          ? "Move this item to the Recycle Bin?"
+          : fileCount === 1
+            ? "Move this file to the Recycle Bin?"
+            : "Move this folder to the Recycle Bin?"
+        : `Move ${what(itemCount, fileCount, folderCount)} to the Recycle Bin?`,
+    recycleWhatDetail: (count: number, withFolders: boolean): string =>
+      withFolders
+        ? "A folder goes with everything in it. You can put it back from the Recycle Bin."
+        : one(count)
+          ? "You can put it back from the Recycle Bin."
+          : "You can put them back from the Recycle Bin.",
     removedFrom: (count: number, album: string) => `Removed ${items(count)} from ${album}`,
     pathCopied: "Copied the path",
     thumbnailsCleared: "The thumbnails are made again in the background.",
     albumDeleted: (name: string) => `Deleted the album “${name}”`,
-    recycleQuestion: (count: number) =>
-      one(count) ? "Move this item to the Recycle Bin?" : `Move ${n(count)} items to the Recycle Bin?`,
-    recycleDetail: (count: number): string =>
-      one(count) ? "You can put it back from the Recycle Bin." : "You can put them back from the Recycle Bin.",
     cancel: "Cancel",
 
     // Days, months and items
     /** Beside a day's or a month's heading. */
     groupCount: (count: number, selectedCount: number) =>
       selectedCount > 0 ? `${items(count)} · ${n(selectedCount)} selected` : items(count),
+    /** Beside a day's heading, when it holds files that are no photo or video. */
+    groupCountWithFiles: (itemCount: number, fileCount: number, selectedCount: number) => {
+      const counted = itemCount > 0 ? `${items(itemCount)}, ${files(fileCount)}` : files(fileCount);
+      return selectedCount > 0 ? `${counted} · ${n(selectedCount)} selected` : counted;
+    },
+    selectGroup: (count: number, day: string) => `Select all ${n(count)} of ${day}`,
+    deselectGroup: (count: number, day: string) => `Deselect all ${n(count)} of ${day}`,
+    parts: {
+      items: "Photos and videos",
+      documents: "Documents",
+      audio: "Audio",
+      archives: "Archives",
+      other: "Other",
+    },
+    selectFile: (name: string) => `Select ${name}`,
+    deselectFile: (name: string) => `Deselect ${name}`,
+    fileMeta: (kind: string, size: string, time: string) => `${kind} · ${size} · ${time}`,
     selectDay: (count: number, day: string) =>
       one(count) ? `Select the item of ${day}` : `Select all ${n(count)} items of ${day}`,
     deselectDay: (count: number, day: string) =>
@@ -172,12 +319,22 @@ export function makeEn(f: Formatter) {
     emptyLibraryTitle: "No photos or videos yet",
     emptyLibraryText: "Add a folder, and Gallery shows the photos and videos in it and in all its subfolders.",
     emptyIndexingText: "The first photos and videos show up here as they are read.",
-    nothingToShow: { photos: "No photos here", videos: "No videos here" },
+    nothingToShow: {
+      all: "No photos or videos here",
+      photos: "No photos here",
+      videos: "No videos here",
+      documents: "No documents here",
+      audio: "No audio here",
+      archives: "No archives here",
+      other: "No other files here",
+      everything: "Nothing here",
+    } satisfies Record<ShowFilter, string>,
     years: "Years",
 
     // The viewer
     backToTimeline: "Back to the timeline",
     backToAlbum: (name: string) => `Back to ${name}`,
+    backToFolder: (name: string) => `Back to ${name}`,
     positionOf: (position: number, count: number) => `${n(position)} of ${n(count)}`,
     previous: "Previous",
     next: "Next",
@@ -206,7 +363,17 @@ export function makeEn(f: Formatter) {
     frameSaved: (name: string) => `Saved as ${name}, beside the video`,
     volume: "Volume",
     keyboardShortcuts: "Keyboard shortcuts",
-    keyNames: { space: "Space", shift: "Shift", esc: "Esc", enter: "Enter", tab: "Tab", ctrlEnter: "Ctrl Enter", backspace: "Backspace" },
+    keyNames: {
+      space: "Space",
+      shift: "Shift",
+      esc: "Esc",
+      enter: "Enter",
+      tab: "Tab",
+      ctrlEnter: "Ctrl Enter",
+      backspace: "Backspace",
+      delete: "Del",
+      copyPath: "Ctrl+Shift+C",
+    },
     keys: {
       playPause: "Play or pause",
       seekShort: "5 seconds back or forward",
@@ -323,16 +490,55 @@ export function makeEn(f: Formatter) {
     deleteAlbumQuestion: (name: string) => `Delete the album “${name}”?`,
     deleteAlbumDetail: "Its photos and videos stay where they are: only the album goes.",
 
+    // Folders
+    foldersTitle: "Folders",
+    whereLabel: "Where",
+    folderSummary: (folderCount: number, itemCount: number, fileCount: number) =>
+      f.list(
+        [
+          folderCount > 0 ? folders(folderCount) : null,
+          itemCount > 0 ? items(itemCount) : null,
+          fileCount > 0 ? files(fileCount) : null,
+        ].filter((part): part is string => part !== null),
+      ) || "Empty",
+    /** A timeline's count: `1,234 items`, `12 files`, `1,234 items and 12 files`. */
+    itemsAndFiles: (itemCount: number, fileCount: number) =>
+      fileCount === 0
+        ? items(itemCount)
+        : itemCount === 0
+          ? files(fileCount)
+          : f.list([items(itemCount), files(fileCount)]),
+    folderTileMeta: (itemCount: number, fileCount: number) =>
+      itemCount + fileCount === 0
+        ? "Empty"
+        : f.list(
+            [itemCount > 0 ? items(itemCount) : null, fileCount > 0 ? files(fileCount) : null].filter(
+              (part): part is string => part !== null,
+            ),
+          ),
+    emptyFolder: "Nothing in this folder",
+    noFoldersTitle: "No folders yet",
+    noFoldersText: "Add a folder, and Gallery shows it here with everything in it.",
+    selectFolder: (name: string) => `Select ${name}`,
+    deselectFolder: (name: string) => `Deselect ${name}`,
+    expandFolder: (name: string) => `Show the folders in ${name}`,
+    collapseFolder: (name: string) => `Hide the folders in ${name}`,
+    openInFolders: "Open in Folders",
+    newFolderInIt: "New folder in it",
+    removeFromLibrary: "Remove from the library…",
+
     // Settings
     library: "Library",
     libraryNote: "The folders Gallery shows, each with all its subfolders.",
-    itemsInFolders: (itemCount: number, folderCount: number) => `${items(itemCount)} in ${folders(folderCount)}`,
     folderIndexing: (fraction: number | null) => (fraction === null ? "Indexing" : `Indexing · ${f.percent(fraction)}`),
     folderMissing: "Not found",
-    readAgain: (path: string) => `Read ${path} again`,
-    removeFolder: (path: string) => `Remove ${path} from the library`,
+    readItAgain: "Read it again",
+    libraryFolderMeta: (itemCount: number, fileCount: number, folderCount: number) =>
+      `${fileCount === 0 ? items(itemCount) : itemCount === 0 ? files(fileCount) : f.list([items(itemCount), files(fileCount)])} in ${folders(folderCount)}`,
     removeFolderQuestion: (path: string) => `Remove ${path} from the library?`,
-    removeFolderDetail: "Its photos and videos stay where they are; Gallery no longer shows them.",
+    removeFolderDetail: "Its files stay where they are; Gallery no longer shows them.",
+    filesStay: "Its files stay where they are.",
+    phoneFoldersShown: "What a phone sends is shown too: its folders are under From phone.",
     remove: "Remove",
     addFolder: "Add a folder",
     noLibraryFolders: "No folders yet.",
@@ -354,7 +560,6 @@ export function makeEn(f: Formatter) {
     deleteThem: "Delete them",
     convertedDeleted: "The converted videos are deleted. They’re converted again when they’re played.",
     appearance: "Appearance",
-    appearanceNote: "A theme and an accent colour. Photos and videos always open on black.",
     theme: "Theme",
     accent: "Accent",
     themes: {
@@ -368,6 +573,109 @@ export function makeEn(f: Formatter) {
     accents: { blue: "Blue", violet: "Violet", teal: "Teal", lime: "Lime", amber: "Amber", rose: "Rose" },
     language: "Language",
     languageNote: "The app’s words. Dates and numbers follow Windows’ regional format.",
+    // Settings' tabs, and the cards that are new with them
+    settingsTabs: {
+      general: "General",
+      library: "Library",
+      clicks: "Clicks and selection",
+      phone: "From phone",
+      appearance: "Appearance",
+      storage: "Storage",
+    },
+    readingTitle: "Reading the folders",
+    readingNote: "How Gallery follows what is in them.",
+    arrivesTitle: "Where it arrives",
+    receivingTitle: "Receiving",
+    receivingNote: "When Gallery listens for a phone, and what it asks first.",
+    openFromPhonePage: "Open the page From phone",
+    themeNote: "Photos and videos always open on black, whatever the theme.",
+    accentNote: "Marks the primary action, what is selected, the page you are on and the focus.",
+    // Settings › Clicks and selection
+    clicksTitle: "Clicks and selection",
+    clicksNote: "How a click, a press and a drag work on photos, files and folders, everywhere in Gallery.",
+    clickPresets: { explorer: "As in Explorer", phone: "As on a phone", own: "My own" },
+    clickPresetDetails: {
+      explorer: "One click selects, a double-click opens, Ctrl + click adds one more.",
+      phone: "One click opens. Press and hold selects, and then a click adds one more.",
+      own: "Each choice as you like it, for photos, files and folders apart.",
+    },
+    clickGroups: { clicking: "Clicking a tile", dragging: "Dragging", touch: "On a touchscreen" },
+    clickRows: {
+      photoClick: { label: "One click on a photo or a video", detail: "In the timeline, an album, the search and Folders" },
+      fileClick: { label: "One click on another file", detail: "A PDF, a document, music, an archive" },
+      folderClick: { label: "One click on a folder", detail: "A subfolder’s tile on the page Folders" },
+      whileSelected: { label: "One click while something is selected", detail: "Once one is selected, the next click" },
+      pressAndHold: { label: "Press and hold", detail: "The mouse button held down on a tile" },
+      holdTime: { label: "How long to hold", detail: "Before a press counts as held" },
+      rightClick: { label: "Right-click", detail: "On a tile" },
+      circles: { label: "The circle on each tile", detail: "A click on it adds or takes away one" },
+      emptyClickClears: { label: "A click where there is nothing", detail: "Clears the selection" },
+      drag: { label: "Dragging onto a folder", detail: "A tile, or a folder of the tree" },
+      fromExplorer: { label: "Dropped from Explorer", detail: "Files and folders from outside Gallery" },
+      tap: { label: "A tap", detail: "With a finger or a pen" },
+      touchHold: { label: "Touch and hold", detail: "A finger held on a tile" },
+    },
+    clickOptions: {
+      selectIt: "Selects it",
+      openIt: "Opens it",
+      selectOnly: "Selects only it",
+      addOrTakeAway: "Adds or takes away",
+      stillOpens: "Still opens",
+      openMenu: "Opens the menu",
+      nothing: "Nothing",
+      short: "Short",
+      normal: "Normal",
+      long: "Long",
+      underPointer: "Under the pointer",
+      always: "Always",
+      never: "Never",
+      moveCtrlCopies: "Moves · Ctrl copies",
+      copyShiftMoves: "Copies · Shift moves",
+      askEachTime: "Asks each time",
+      copyIn: "Copies it in",
+      moveIn: "Moves it in",
+    },
+    clicksFixed:
+      "Whatever is set, a double-click opens, Ctrl + click adds or takes away one, Shift + click selects all between, Enter opens what has the focus and Space selects it. How quick a double-click is, Windows sets.",
+    // What is set, in a line: which kinds one click opens (`kinds`, listed, `count` of the three), what a press held
+    // does, and what a click does once something is selected.
+    clicksOpen: (kinds: string, count: number) =>
+      count >= 3
+        ? "One click opens"
+        : count <= 0
+          ? "One click selects, a double-click opens"
+          : `One click opens ${kinds} and selects the rest`,
+    clickKinds: { photos: "photos and videos", files: "other files", folders: "folders" },
+    clicksHold: { select: "press and hold selects", menu: "press and hold opens the menu" },
+    clicksThen: { add: "then a click adds", open: "a click still opens" },
+    tryIt: "Try it",
+    tryNames: { alps: "Alps.jpg", lake: "Lake.jpg", tickets: "Tickets.pdf", trips: "Trips" },
+    tryWays: {
+      click: "Click",
+      doubleClick: "Double-click",
+      ctrlClick: "Ctrl + click",
+      shiftClick: "Shift + click",
+      circle: "The circle",
+      hold: "Press and hold",
+      rightClick: "Right-click",
+      tap: "A tap",
+      touchHold: "Touch and hold",
+      key: "The keyboard",
+      nothing: "A click where there is nothing",
+    },
+    tryDid: {
+      opensPhoto: (name: string) => `${name} opens in the viewer`,
+      opensFile: (name: string) => `${name} opens in its own program`,
+      opensFolder: (name: string) => `the folder ${name} opens`,
+      selected: (name: string) => `selected ${name}`,
+      selectedOnly: (name: string) => `selected only ${name}`,
+      added: (name: string) => `added ${name}`,
+      tookAway: (name: string) => `took away ${name}`,
+      range: "selected all between",
+      menu: "Gallery’s menu opens",
+      cleared: "nothing is selected now",
+      kept: "the selection stays",
+    },
     sameAsWindows: "Same as Windows",
     about: "About",
     version: (version: string) => `Gallery ${version}`,
@@ -432,12 +740,6 @@ export function makeEn(f: Formatter) {
     } satisfies Record<NetworkKind, string>,
     done: "Done",
     devices: { iPhone: "iPhone", iPad: "iPad", android: "Android phone", other: "A phone" } satisfies Record<DeviceKind, string>,
-    devicesInSentence: {
-      iPhone: "an iPhone",
-      iPad: "an iPad",
-      android: "an Android phone",
-      other: "a phone",
-    } satisfies Record<DeviceKind, string>,
     phoneSending: (device: string, total: number) => `${device} is sending ${files(total)}`,
     sendingProgress: (done: number, total: number, bytes: string) => `${n(done)} of ${n(total)} · ${bytes}`,
     bytesOf: (done: string, total: string) => `${done} of ${total}`,
@@ -450,33 +752,19 @@ export function makeEn(f: Formatter) {
     alreadyThere: "Already on this PC",
     moreToCome: (count: number) => `${files(count)} more to come`,
     sendingNoteFiles: (folder: string) =>
-      `Files go to ${folder} and show up in Files. The phone’s page has to stay open until it is done.`,
+      `Files go to ${folder} and show up in Folders. The phone’s page has to stay open until it is done.`,
     sendingNotePhotos: "Photos and videos show up in the timeline as they arrive. The phone’s page has to stay open until it is done.",
     arrivals: "Arrivals",
     thisWeek: "this week",
     photoCount: (count: number) => (one(count) ? `${n(count)} photo` : `${n(count)} photos`),
     videoCount: (count: number) => (one(count) ? `${n(count)} video` : `${n(count)} videos`),
     fileCount: files,
-    programWaiting: (count: number) => (one(count) ? `${n(count)} program waiting` : `${n(count)} programs waiting`),
     more: (count: number) => `+${n(count)}`,
     showInTimeline: "Show in the timeline",
-    showInFiles: "Show in Files",
     open: "Open",
     nothingArrived: "Nothing arrived this week. What the phone sends shows up here as it arrives.",
     arrivalsNote:
-      "What arrived this week. A file deleted on this PC leaves this list too. Everything else stays in the timeline and in Files.",
-    heldTitle: (name: string) => `${name} waits for you`,
-    heldDetail: (size: string) => `A program, ${size}. Keep it only if you know who sent it and why.`,
-    keep: "Keep…",
-    deleteHeld: "Delete",
-    keepTitle: (name: string) => `Keep ${name}?`,
-    keepDetail: (device: string) =>
-      `It is a program, sent from ${device} on this network. Keep it only if you know who sent it and why.`,
-    keepWhere: (folder: string) =>
-      `Kept, it goes to ${folder}, and Windows asks before it runs, as it does for a download.`,
-    keepIt: "Keep it",
-    keptToast: (name: string) => `${name} is in Files now.`,
-    deletedToast: (name: string) => `${name} is in the Recycle Bin.`,
+      "What arrived this week. A file deleted on this PC leaves this list too. Everything else stays in the timeline and in Folders.",
     receivedThisWeek: (count: number) => (count === 0 ? "Nothing received yet" : `${files(count)} received this week`),
     changeFolder: "Change…",
     receiveFailures: {
@@ -485,7 +773,7 @@ export function makeEn(f: Formatter) {
       folder: "A folder for what arrives cannot be made or written to. Choose another one in Settings.",
       other: "Receiving could not start. Turn it on again.",
     },
-    receiveFolders: "What a phone sends arrives in these two folders. Only photos and videos show up in the timeline.",
+    receiveFolders: "What a phone sends arrives in these two folders, both in the library: Folders shows them.",
     photosAndVideos: "Photos and videos",
     everythingElse: "Everything else",
     receiveAtStart: "Receive from the phone at start",
@@ -515,7 +803,6 @@ export function makeEn(f: Formatter) {
     quitGallery: "Quit Gallery",
 
     // Files
-    filesPage: "Files",
     fileKinds: {
       photo: "Photo",
       video: "Video",
@@ -554,27 +841,7 @@ export function makeEn(f: Formatter) {
       apk: "Android app",
     } as Record<string, string>,
     otherFileType: (extension: string) => `${extension} file`,
-    searchFiles: "Search the files",
-    photosNotHere: (album: string) =>
-      `Photos and videos from the phone are not listed here: they are in the timeline, and in the album ${album}.`,
-    showThem: "Show them",
-    noFilesYet: "No files yet",
-    noFilesDetail: "What a phone sends that is no photo or video arrives here: PDFs, documents, archives, anything.",
-    noFileMatches: (query: string) => `No file is called “${query}”`,
-    filesNote: "A file shows its first page where Windows can make one, else its kind. A double-click opens it in its own program.",
-    selectDayFiles: (count: number, day: string) =>
-      one(count) ? `Select the file of ${day}` : `Select all ${n(count)} files of ${day}`,
-    deselectDayFiles: (count: number, day: string) =>
-      one(count) ? `Deselect the file of ${day}` : `Deselect all ${n(count)} files of ${day}`,
-    filesCopied: (count: number, destination: string) => `Copied ${files(count)} to ${destination}`,
-    filesMoved: (count: number, destination: string) => `Moved ${files(count)} to ${destination}`,
-    filesRecycled: (count: number) => `Moved ${files(count)} to the Recycle Bin`,
-    filesFailed: (count: number) => `${n(count)} could not be done`,
-    recycleFilesQuestion: (count: number) =>
-      one(count) ? "Move this file to the Recycle Bin?" : `Move ${n(count)} files to the Recycle Bin?`,
     fileFacts: (kind: string, size: string) => `${kind} · ${size}`,
-    receivedWhen: (when: string) => `received ${when}`,
-    receivedFrom: (when: string, device: string, folder: string) => `Received ${when} from ${device} · ${folder}`,
     addedWhen: (when: string, folder: string) => `Added ${when} · ${folder}`,
 
     // Search

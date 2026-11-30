@@ -13,18 +13,25 @@ paths:
 - The schema is `src/db/library/*.sql` and `src/db/thumbnails/*.sql`, applied in order and counted by
   `PRAGMA user_version`. Until the first release `001_initial.sql` changes in place; after it, a change is a new
   numbered file, and one that shipped is never edited.
-- Files are read, never written: only `copy_items` (into the folder the user chose, never overwriting), `move_items`
-  (renamed into it without replacing a file, or copied, flushed and the original removed across drives; the item keeps
-  its row, and waits for the indexer's step through `Indexer::hold_files`), `move_to_recycle_bin` (the `trash` crate,
-  on a thread of its own: it sets COM up apartment-threaded and panics on a thread that has it multithreaded, as one
-  that asked for the network names has),
-  receiving (`src/receive/finish.rs`, what a phone sends, as new files renamed without ever replacing one: photos and
-  videos into the upload folder, programs, scripts and shortcuts (`files::HELD_EXTENSIONS`) into `<data>\receiving\held`
-  until `keep_received` moves one into the files folder or `discard_received` to the Recycle Bin, every other file into
-  the files folder; all but photos and videos marked from elsewhere, `platform::mark_from_elsewhere`), the files
-  folder's own operations (`copy_files`, `move_files`, `recycle_files`, each checking the name through
-  `files_folder::path_of`) and `save_video_frame` (`src/frame.rs`, a new JPEG beside the video, `create_new` under a
-  free name) touch the disk. Converted videos go into `videos\` in the data folder alone (`src/video/cache.rs`).
+- Files are read, never written: only the operations the user asks for touch the disk, through `src/operations.rs`
+  (`copy_file`, `move_file`, `copy_folder`, `move_folder`, `rename`, never replacing a file: a name taken gets a number,
+  `names`; a folder never goes into itself) and `Library`'s `copy_to`, `move_to`, `recycle`, `rename` and
+  `create_folder` on a `Selection` of items, files (the table `file`, by id) and folders: across drives a move copies,
+  flushes and then removes the original; the disk changes first, under `Indexer::hold_files` so that the indexer's step
+  never finds a file gone, then the rows follow (`record_file_moves`, `record_folder_move`) so that an item keeps its
+  albums and its date added, and the scan of both folders confirms it. A library folder itself is neither moved, renamed
+  nor recycled: Settings removes it. A copy and a move go through a `Transfer` (`src/transfer.rs`, `*_watched`):
+  measured first, told how far after each chunk and file, stopped between them; a stop leaves no file half copied and no
+  folder in part; what is dropped from Explorer is `copy_paths_to` or `move_paths_to`, the latter keeping the rows of
+  what the library knew and leaving a library folder where it is. A file's bytes go through
+  `platform::copy_file_watched` (`CopyFileExW` on Windows, which brings the Mark of the Web along), never a copy of
+  Gallery's own there. `move_to_recycle_bin` is the `trash` crate, on a thread of its own: it sets COM up
+  apartment-threaded and panics on a thread that has it multithreaded, as one that asked for the network names has.
+  Receiving (`src/receive/finish.rs`) puts what a phone sends as new files renamed without ever replacing one: photos
+  and videos into the upload folder, every other file into the files folder, programs, scripts and shortcuts as well;
+  all but photos and videos marked from elsewhere, `platform::mark_from_elsewhere`. `save_video_frame` (`src/frame.rs`)
+  writes a new JPEG beside the video, `create_new` under a free name. Converted videos go into `videos\` in the data
+  folder alone (`src/video/cache.rs`).
 - Videos (`src/video/`): the core tells a video's codecs (`bmff::read_tracks`, and Media Foundation on Windows) and
   whether the system decodes it; the WebView decides what it plays as it is (`canPlayType` in the UI). Converting is
   `platform::convert_video` behind `video::Preparations`, one at a time, which takes the converter as a function so
@@ -54,8 +61,13 @@ paths:
   library of 100,000 items to its time limits, in a debug build too.
 - Decoding runs under `catch_unwind`, so that a decoder that panics fails one file and not the app: the release
   profile must never set `panic = "abort"`.
-- The files folder (`src/files_folder.rs`) is listed from the disk each time, never indexed; `received.json` keeps a
-  week of what arrived for the protocol's answers, and the status leaves out what is no longer there
-  (`ReceivedList::gone`, looked at again every few seconds or after `look_again`).
+- Every file of a library folder is indexed: items in `item`, every other file in `file` (its kind by its extension,
+  `files::kind_of`; nothing read from it but what the folder tells), both reconciled by the scan, a file that turns up
+  elsewhere with the same size and modified time keeping its row. Hidden and system files that are no item, `Thumbs.db`
+  and `desktop.ini` are left out. The files folder is a library folder of its own, added once at start and when
+  receiving starts; `received.json` keeps a week of what arrived for the protocol's answers, and the status leaves out
+  what is no longer there (`ReceivedList::gone`, looked at again every few seconds, and at once, with the page told,
+  through `Inner::received_may_be_gone`: after Gallery's own operations, and after a scan that found files gone, as a
+  deletion in Explorer makes one).
 - The search (`src/search.rs`) folds words as names sort (`names::fold`) and runs its items' part in the timeline's own
   query (`TimelineQuery::search`): filters in SQL, words in Rust. It reads no language; the UI turns words into filters.

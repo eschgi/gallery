@@ -13,7 +13,7 @@ export type FileKind =
   | "presentation"
   | "audio"
   | "archive"
-  /** A program, an installer, a script or a shortcut: what Gallery holds until the user keeps it. */
+  /** A program, an installer, a script or a shortcut: marked as from elsewhere, so that Windows asks before it runs. */
   | "program"
   | "other";
 
@@ -28,7 +28,11 @@ export type TakenSource =
 
 export type SortField = "taken" | "modified" | "added" | "name" | "size";
 export type SortOrder = "desc" | "asc";
-export type ShowFilter = "all" | "photos" | "videos";
+/**
+ * What the timeline shows: photos and videos (`all`, as it always did), one of them, one kind of the other files
+ * (documents: PDFs, texts, spreadsheets and presentations; other: programs and the rest), or everything.
+ */
+export type ShowFilter = "all" | "photos" | "videos" | "documents" | "audio" | "archives" | "other" | "everything";
 /** How the timeline groups its items while sorted by a date: each day, or each month's days together. */
 export type GroupBy = "day" | "month";
 
@@ -42,6 +46,8 @@ export interface TimelineQuery {
   album: AlbumRef | null;
   /** Only the items a search found, when set (the page of a search's results). */
   search?: SearchFilter | null;
+  /** Only what is in this folder itself, items and files, when set (the page Folders). */
+  folder?: number | null;
 }
 
 /**
@@ -50,14 +56,52 @@ export interface TimelineQuery {
  */
 export type TimelineEntry = [id: number, aspectMilli: number, kind: 0 | 1, durationMs: number, minuteOfDay: number, stamp: number];
 
+/**
+ * One file of the timeline that is no photo or video: id, kind, name, size in bytes, the minute of the day of the
+ * sorted date, a stamp that changes when the file changes, and the folder it is in.
+ */
+export type TimelineFile = [
+  id: number,
+  kind: FileKind,
+  name: string,
+  sizeBytes: number,
+  minuteOfDay: number,
+  stamp: number,
+  folderId: number,
+];
+
 export interface TimelineGroup {
-  /** `2026-11-28`; null when the sort is by name or size, which shows one grid. */
+  /**
+   * `2026-11-28`; null when the sort is by name or size, which shows one grid. A file that is no photo or video goes by
+   * its date modified when the sort is by the date taken.
+   */
   day: string | null;
   items: TimelineEntry[];
+  /** The files that are no photo or video, in order, when what is shown takes them. */
+  files?: TimelineFile[];
+  /** In a group of name or size that holds both, the whole order: `i` the next item, `f` the next file. */
+  sequence?: string | null;
+  /** In that group, each item's name and size in the items' order: the grid names an item as it names a file. */
+  itemFacts?: [name: string, sizeBytes: number][];
+}
+
+/** How many of each kind the timeline could show, whatever it shows: the menu Show names them. */
+export interface KindCounts {
+  photos: number;
+  videos: number;
+  documents: number;
+  audio: number;
+  archives: number;
+  other: number;
 }
 
 export interface Timeline {
+  /** The items. */
   total: number;
+  /** The files that are no photo or video. */
+  files?: number;
+  /** In the whole library or the folder asked for; zeros for an album or a search. */
+  counts?: KindCounts;
   grouped: boolean;
   groups: TimelineGroup[];
 }
@@ -87,6 +131,8 @@ export interface ItemDetails {
   fileName: string;
   path: string;
   folderPath: string;
+  /** The folder it is in: Show in Folders opens it. */
+  folderId: number;
   sizeBytes: number;
   width: number | null;
   height: number | null;
@@ -173,9 +219,51 @@ export interface Settings {
   videoMuted: boolean;
   /** What was searched for lately, the latest first (at most 5). */
   recentSearches: string[];
+  /** How a click, a press and a drag work on photos, files and folders. */
+  clicks: ClickSettings;
 }
 
 export type SettingsPatch = Partial<Settings>;
+
+/** Where the click settings came from: a preset, or the user's own choices. */
+export type ClickPreset = "explorer" | "phone" | "own";
+/** What one click, or a tap, on a tile does. */
+export type TileClick = "select" | "open";
+/** What one click does while something is selected: selects only it, adds it or takes it away, or opens it. */
+export type WhileSelected = "only" | "add" | "open";
+export type HoldAction = "select" | "menu" | "nothing";
+/** How long a press is held before it counts: 0.3, 0.5 or 0.8 seconds. */
+export type HoldTime = "short" | "normal" | "long";
+export type RightClick = "menu" | "select";
+/** When the circle on each tile shows: under the pointer (and on every tile while something is selected), always, never. */
+export type Circles = "hover" | "always" | "never";
+/** What a drag onto a folder does: moves (Ctrl copies), copies (Shift moves), or asks. */
+export type DragMode = "move" | "copy" | "ask";
+/** What files and folders dropped from Explorer do. */
+export type DropMode = "copy" | "move" | "ask";
+export type TouchHold = "select" | "menu";
+
+/** How clicks, presses and drags work on the tiles of every page: a preset, and every choice behind it. */
+export interface ClickSettings {
+  preset: ClickPreset;
+  /** One click, with nothing selected, on a photo or a video, on another file, and on a folder. */
+  photoClick: TileClick;
+  fileClick: TileClick;
+  folderClick: TileClick;
+  whileSelected: WhileSelected;
+  /** The mouse button held down on a tile, and for how long. */
+  pressAndHold: HoldAction;
+  holdTime: HoldTime;
+  rightClick: RightClick;
+  circles: Circles;
+  /** Whether a click where there is nothing clears the selection. */
+  emptyClickClears: boolean;
+  drag: DragMode;
+  fromExplorer: DropMode;
+  /** A tap, and a finger held, on a touchscreen. */
+  tap: TileClick;
+  touchHold: TouchHold;
+}
 
 /** What Windows lacks to decode a video: an extension from the Microsoft Store, or its media features (Windows N). */
 export type MissingCodec = "hevc" | "av1" | "vp9" | "mpeg2" | "mediaFeaturePack";
@@ -242,6 +330,8 @@ export interface IndexStatus {
   state: IndexState;
   itemsTotal: number;
   itemsRead: number;
+  /** The other files known: what the folder tells of them is all there is to read. */
+  filesTotal: number;
   thumbnailsTotal: number;
   thumbnailsDone: number;
   currentFolder: string | null;
@@ -254,6 +344,8 @@ export interface LibraryFolderInfo {
   id: number;
   path: string;
   itemCount: number;
+  /** The files in it that are no photo or video. */
+  fileCount: number;
   folderCount: number;
   state: FolderState;
   progress: number | null;
@@ -264,10 +356,36 @@ export interface FolderCount {
   folders: number;
 }
 
+/** A folder of a library folder, the library folder itself included, for the page Folders and Copy to…, Move to…. */
+export interface FolderNode {
+  id: number;
+  libraryFolderId: number;
+  /** The folder it is in; null for a library folder. */
+  parentId: number | null;
+  name: string;
+  path: string;
+  /** The items in it, not counting the folders below. */
+  items: number;
+  /** The other files in it, not counting the folders below. */
+  files: number;
+}
+
+/** What an operation works on: items, other files and folders, by their ids. */
+export interface Selection {
+  items?: number[];
+  files?: number[];
+  folders?: number[];
+}
+
+/** One thing to rename. */
+export type Target = { kind: "item"; id: number } | { kind: "file"; id: number } | { kind: "folder"; id: number };
+
 export interface CopyReport {
   copied: number;
   failed: number;
   destination: string;
+  /** Whether the user stopped it: what was copied stays, the rest was not, and a folder half copied went again. */
+  stopped: boolean;
 }
 
 /** What *Move to…* did. */
@@ -280,6 +398,16 @@ export interface MoveReport {
   /** Whether the folder is in the library. Moved anywhere else, the items left it. */
   inLibrary: boolean;
   destination: string;
+  /** Whether the user stopped it: what moved stays moved, the rest is where it was, a folder whole. */
+  stopped: boolean;
+}
+
+/** How far a copy or a move is, as it goes: the files and the bytes done of all it has to do. */
+export interface TransferProgress {
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
 }
 
 export interface CacheInfo {
@@ -323,7 +451,8 @@ export interface SystemInfo {
   suggestedFolders: SuggestedFolder[];
 }
 
-export type ErrorCode = "notFound" | "invalid" | "database" | "io" | "decode" | "other";
+/** `exists`: a name is taken, a file or a folder of that name is there already. */
+export type ErrorCode = "notFound" | "invalid" | "exists" | "database" | "io" | "decode" | "other";
 
 /** What a command rejects with. The UI words it by its code; the message is for the log. */
 export interface CommandError {
@@ -375,10 +504,10 @@ export interface SendingPhone {
 }
 
 /**
- * Where a file from a phone went: a photo or a video into the upload folder (the timeline), any other file into the
- * files folder (the page Files), a program, a script or a shortcut held in Gallery's data folder until it is kept.
+ * Where a file from a phone went: a photo or a video into the upload folder (the timeline), any other file, programs
+ * too, into the files folder (the page Folders).
  */
-export type ReceivedPlace = "library" | "files" | "held";
+export type ReceivedPlace = "library" | "files";
 
 /** A file that arrived and is still there: one deleted since leaves the list. */
 export interface ReceivedFile {
@@ -414,40 +543,26 @@ export interface ReceiveStatus {
   password: boolean;
   computerName: string;
   sending: SendingPhone[];
-  /** The latest files that arrived and are still there, the newest first, and every file held. */
+  /** The latest files that arrived and are still there, the newest first. */
   received: ReceivedFile[];
   /** The files that arrived in the last week, were kept and are still there: those already there are not counted. */
   receivedThisWeek: number;
 }
 
-/** A file in the files folder, for the page Files and the search. */
+/** A file of the library that is no photo or video, as the search finds it. */
 export interface FileEntry {
+  id: number;
   name: string;
   sizeBytes: number;
   kind: FileKind;
-  /** When it came into the folder, RFC 3339 in UTC. */
+  /** The folder it is in, and its whole path. */
+  folderId: number;
+  folder: string;
+  /** When Gallery first found it, RFC 3339 in UTC. */
   addedAt: string;
-  /** That day on this PC's clock, `2026-11-29`: the page groups by it. */
-  addedDay: string;
   modifiedAt: string;
   /** Changes when the file changes, so that its thumbnail is asked for again. */
   stamp: number;
-  /** The phone it came from, while the list of what arrived (a week) tells. */
-  device: DeviceKind | null;
-}
-
-/** The files folder and what it holds, the newest first. */
-export interface FileList {
-  /** Empty until receiving first started and made it. */
-  folder: string;
-  files: FileEntry[];
-}
-
-/** What files' operations did. */
-export interface FilesReport {
-  done: number;
-  failed: number;
-  destination: string | null;
 }
 
 /**
@@ -456,7 +571,7 @@ export interface FilesReport {
  */
 export interface SearchFilter {
   text: string;
-  /** Taken (an item) or added (a file) on these days, both included: `2026-11-01`. */
+  /** Taken (an item) or modified (a file) on these days, both included: `2026-11-01`. */
   fromDay?: string | null;
   toDay?: string | null;
   /** As CameraCount.camera names it; only items have one. */
@@ -471,6 +586,8 @@ export interface SearchQuery {
   show: ShowFilter;
   /** At most this many items, the latest taken first. */
   limit: number;
+  /** At most this many files that are no photo or video, the last modified first. */
+  fileLimit: number;
 }
 
 export interface SearchResults {
@@ -479,6 +596,9 @@ export interface SearchResults {
   videos: number;
   /** The latest items found, grouped into days. */
   items: TimelineGroup[];
+  /** How many files that are no photo or video it found, whatever it lists. */
+  fileCount: number;
+  /** The latest files found, the last modified first. */
   files: FileEntry[];
 }
 

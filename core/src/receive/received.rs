@@ -2,7 +2,7 @@
 //! there, and an upload finished already is answered as complete, so that a phone whose last answer got lost does not
 //! send it again. A file deleted since keeps its entry for that answer; the page leaves it out.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -116,38 +116,30 @@ impl ReceivedList {
         self.lock().iter().rev().take(count).cloned().collect()
     }
 
-    /// The files held for the user, the newest first.
-    pub(crate) fn held(&self) -> Vec<Received> {
-        self.lock()
-            .iter()
-            .rev()
-            .filter(|entry| entry.place == ReceivedPlace::Held)
-            .cloned()
-            .collect()
-    }
-
     /// An entry by its upload's id.
     pub(crate) fn get(&self, id: &str) -> Option<Received> {
         self.lock().iter().rev().find(|entry| entry.id == id).cloned()
     }
 
-    /// Changes an entry, a held file the user kept, and saves the list.
-    pub(crate) fn update(&self, id: &str, change: impl FnOnce(&mut Received)) {
+    /// A file that once waited in `receiving\held` is in the files folder now, under this path: its entry follows it.
+    pub(crate) fn released(&self, from: &Path, to: &Path) {
+        let name = to
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let mut entries = self.lock();
-        if let Some(entry) = entries.iter_mut().rev().find(|entry| entry.id == id) {
-            change(entry);
+        let mut changed = false;
+        for entry in entries.iter_mut().filter(|entry| entry.path == from) {
+            entry.path = to.to_path_buf();
+            entry.name.clone_from(&name);
+            entry.place = ReceivedPlace::Files;
+            changed = true;
+        }
+        if changed {
             self.save(&entries);
         }
         drop(entries);
         self.look_again();
-    }
-
-    /// The phone each file listed came from, by its path.
-    pub(crate) fn devices(&self) -> HashMap<PathBuf, DeviceKind> {
-        self.lock()
-            .iter()
-            .map(|entry| (entry.path.clone(), entry.device))
-            .collect()
     }
 
     /// The files listed that are no longer there: deleted, or moved away. Looked at again after a few seconds, or

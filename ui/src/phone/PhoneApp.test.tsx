@@ -9,7 +9,6 @@ const INFO: PhoneInfo = {
   computer: "ANNA-PC",
   folder: "Pictures › From phone",
   filesFolder: "Downloads › From phone",
-  held: ["exe", "msi", "bat"],
   password: false,
   allowed: true,
   chunkSize: 20 * 1024 * 1024,
@@ -147,14 +146,16 @@ describe("the phone's page", () => {
     expect(await screen.findByRole("heading", { name: "Invia a ANNA-PC" })).toBeInTheDocument();
   });
 
-  it("says a program waits on the PC until someone there keeps it", async () => {
+  it("sends a program as any other file", async () => {
     const sender = start();
     await screen.findByRole("heading", { name: "Send to ANNA-PC" });
     act(() => {
       sender.rows = [fileRow("Boarding pass.pdf", "sent"), fileRow("setup.exe", "sending", 4 * 1024 * 1024, 1024)];
       sender.changed();
     });
-    expect(screen.getByText("4 MB · a program: ANNA-PC asks first")).toBeInTheDocument();
+    // Its row tells its size, as the PDF's does, and nothing more.
+    expect(screen.getAllByText("4 MB")).toHaveLength(2);
+    expect(screen.queryByText(/asks first/)).not.toBeInTheDocument();
     act(() => {
       sender.rows = sender.rows.map((each) => fileRow(each.name, "sent"));
       sender.changed();
@@ -163,7 +164,7 @@ describe("the phone's page", () => {
     expect(
       screen.getByText("They are on ANNA-PC now: the photos and videos in Gallery’s timeline, the rest in Downloads › From phone."),
     ).toBeInTheDocument();
-    expect(screen.getByText("setup.exe is a program, so it waits on ANNA-PC until someone there keeps it.")).toBeInTheDocument();
+    expect(screen.queryByText(/waits on ANNA-PC/)).not.toBeInTheDocument();
   });
 });
 

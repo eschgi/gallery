@@ -11,10 +11,13 @@ export interface Delivery {
   at: string;
   /** Photos and videos, in the upload folder: the timeline shows them. */
   items: ReceivedFile[];
-  /** Any other file, in the files folder. */
+  /** Any other file, in the files folder: programs, scripts and shortcuts too. */
   files: ReceivedFile[];
-  /** Programs, scripts and shortcuts waiting to be kept. */
-  held: ReceivedFile[];
+}
+
+/** The last two names of a path, as the pages say where a file goes: Downloads › From phone. */
+export function folderInWords(path: string): string {
+  return path.split(/[\\/]/).filter((part) => part !== "").slice(-2).join(" › ");
 }
 
 /** Files a phone sent without a batch belong together while each came at most this long after the one before. */
@@ -31,7 +34,7 @@ export function deliveries(received: readonly ReceivedFile[]): Delivery[] {
       const key = `${file.sender}|${file.batch}`;
       delivery = byBatch.get(key);
       if (!delivery) {
-        delivery = { key, sender: file.sender, device: file.device, at: file.receivedAt, items: [], files: [], held: [] };
+        delivery = { key, sender: file.sender, device: file.device, at: file.receivedAt, items: [], files: [] };
         byBatch.set(key, delivery);
         list.push(delivery);
       }
@@ -48,7 +51,6 @@ export function deliveries(received: readonly ReceivedFile[]): Delivery[] {
           at: file.receivedAt,
           items: [],
           files: [],
-          held: [],
         };
         list.push(delivery);
         loose = { delivery, last: at };
@@ -57,9 +59,7 @@ export function deliveries(received: readonly ReceivedFile[]): Delivery[] {
     if (file.receivedAt > delivery.at) {
       delivery.at = file.receivedAt;
     }
-    if (file.place === "held") {
-      delivery.held.push(file);
-    } else if (file.place === "files") {
+    if (file.place === "files") {
       delivery.files.push(file);
     } else {
       delivery.items.push(file);

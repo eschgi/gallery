@@ -1,16 +1,19 @@
-//! The search: albums, items and the files of the files folder, by words and filters (`docs/architecture.md`,
-//! *Search*). Words are compared with their case and accents folded (`names::fold`), each of them anywhere in what
-//! is searched; the items' part runs in the timeline's query (`timeline.rs`), so that a search's page of results is a
-//! timeline like any other.
+//! The search: albums, items and the library's other files, by words and filters (`docs/architecture.md`, *Search*).
+//! Words are compared with their case and accents folded (`names::fold`), each of them anywhere in what is searched;
+//! the items' part runs in the timeline's query (`timeline.rs`), so that a search's page of results is a timeline like
+//! any other.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use rusqlite::Connection;
 
 use crate::error::Result;
 use crate::files;
+use crate::folders;
 use crate::model::{AlbumList, AlbumSummary, CameraCount, ExtensionCount, FileEntry, MonthCount, SearchFilter};
 use crate::names::fold;
+use crate::time::{self, LocalClock};
 use crate::timeline::SHOWN;
 
 /// The words of a search, folded.
@@ -65,24 +68,81 @@ pub(crate) fn albums(list: AlbumList, filter: &SearchFilter) -> Vec<AlbumSummary
         .collect()
 }
 
-/// The files whose names hold every word, added on the days and with the extension asked. No file has a camera.
-pub(crate) fn files(listed: Vec<FileEntry>, filter: &SearchFilter) -> Vec<FileEntry> {
-    let words = Words::new(&filter.text);
+/// Whether a file that is no photo or video is found: every word in its path below its library folder, its name among
+/// them, modified on the days (`day`, this PC's) and with the extension asked. No file has a camera.
+fn file_found(words: &Words, relative_path: &str, day: &str, filter: &SearchFilter) -> bool {
+    let name = relative_path.rsplit('/').next().unwrap_or(relative_path);
+    filter.camera.is_none()
+        && words.all_in(&fold(relative_path))
+        && filter
+            .extension
+            .as_ref()
+            .is_none_or(|extension| files::extension(name) == extension.to_lowercase())
+        && filter.from_day.as_deref().is_none_or(|from| day >= from)
+        && filter.to_day.as_deref().is_none_or(|to| day <= to)
+}
+
+/// The files that are no photo or video a search finds: how many, and the last modified first, at most `limit`.
+pub(crate) fn files(connection: &Connection, filter: &SearchFilter, limit: u32) -> Result<(u32, Vec<FileEntry>)> {
+    let words = Words::new(filter.text.as_str());
     if filter.camera.is_some() {
-        return Vec::new();
+        return Ok((0, Vec::new()));
     }
-    listed
-        .into_iter()
-        .filter(|file| words.all_in(&fold(&file.name)))
-        .filter(|file| {
-            filter
-                .extension
-                .as_ref()
-                .is_none_or(|extension| files::extension(&file.name) == extension.to_lowercase())
-        })
-        .filter(|file| filter.from_day.as_ref().is_none_or(|from| file.added_day >= *from))
-        .filter(|file| filter.to_day.as_ref().is_none_or(|to| file.added_day <= *to))
-        .collect()
+    let mut statement = connection.prepare_cached(
+        "select f.id, f.relative_path, f.file_name, f.size_bytes, f.kind, f.folder_id, l.path, f.added_at,
+             f.modified_at, f.stamp
+         from file f join library_folder l on l.id = f.library_folder_id
+         order by f.modified_at desc, f.id desc",
+    )?;
+    let mut rows = statement.query([])?;
+    let mut clock = LocalClock::new();
+    let mut count = 0u32;
+    let mut found = Vec::new();
+    while let Some(row) = rows.next()? {
+        let relative_path: String = row.get(1)?;
+        let modified_at: i64 = row.get(8)?;
+        let day = time::day_text(time::day_number(clock.wall_clock_ms(modified_at)));
+        if !file_found(&words, &relative_path, &day, filter) {
+            continue;
+        }
+        count += 1;
+        if found.len() >= limit as usize {
+            continue;
+        }
+        let root: String = row.get(6)?;
+        let kind: String = row.get(4)?;
+        let added_at: i64 = row.get(7)?;
+        let folder = folders::absolute(Path::new(&root), folders::parent(&relative_path).unwrap_or(""));
+        found.push(FileEntry {
+            id: row.get(0)?,
+            name: row.get(2)?,
+            size_bytes: row.get(3)?,
+            kind: files::kind_from_code(&kind),
+            folder_id: row.get(5)?,
+            folder: folder.to_string_lossy().into_owned(),
+            added_at: time::rfc3339(added_at),
+            modified_at: time::rfc3339(modified_at),
+            stamp: row.get(9)?,
+        });
+    }
+    Ok((count, found))
+}
+
+/// How many files that are no photo or video the library holds, and their extensions.
+pub(crate) fn file_overview(connection: &Connection) -> Result<(u32, HashMap<String, u32>)> {
+    let mut statement = connection.prepare_cached("select file_name from file")?;
+    let mut rows = statement.query([])?;
+    let mut count = 0u32;
+    let mut extensions: HashMap<String, u32> = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(0)?;
+        count += 1;
+        let extension = files::extension(&name);
+        if !extension.is_empty() {
+            *extensions.entry(extension).or_default() += 1;
+        }
+    }
+    Ok((count, extensions))
 }
 
 /// The names of the albums of one's own each item is in, folded, for the words to be found in.
@@ -174,14 +234,11 @@ pub(crate) fn item_overview(connection: &Connection) -> Result<ItemOverview> {
 /// An item's camera as the search names it: its model, else its make.
 pub(crate) const CAMERA: &str = "coalesce(nullif(i.camera_model, ''), nullif(i.camera_make, ''))";
 
-/// The extensions of the items and of the files, the most used first.
-pub(crate) fn extensions(items: HashMap<String, u32>, listed: &[FileEntry]) -> Vec<ExtensionCount> {
+/// The extensions of the items and of the other files, the most used first.
+pub(crate) fn extensions(items: HashMap<String, u32>, files: HashMap<String, u32>) -> Vec<ExtensionCount> {
     let mut counts: HashMap<String, (u32, u32)> = items.into_iter().map(|(key, count)| (key, (count, 0))).collect();
-    for file in listed {
-        let extension = files::extension(&file.name);
-        if !extension.is_empty() {
-            counts.entry(extension).or_default().1 += 1;
-        }
+    for (extension, count) in files {
+        counts.entry(extension).or_default().1 += count;
     }
     let mut extensions: Vec<ExtensionCount> = counts
         .into_iter()
@@ -202,7 +259,7 @@ pub(crate) fn extensions(items: HashMap<String, u32>, listed: &[FileEntry]) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{AlbumRef, FileKind};
+    use crate::model::AlbumRef;
 
     fn album(id: i64, name: &str, own: bool, hidden: bool) -> AlbumSummary {
         AlbumSummary {
@@ -221,19 +278,6 @@ mod tests {
             parent_path: None,
             changed_at: None,
             hidden,
-        }
-    }
-
-    fn file(name: &str, day: &str) -> FileEntry {
-        FileEntry {
-            name: name.into(),
-            size_bytes: 1,
-            kind: files::file_kind(name),
-            added_at: format!("{day}T10:00:00Z"),
-            added_day: day.into(),
-            modified_at: format!("{day}T10:00:00Z"),
-            stamp: 1,
-            device: None,
         }
     }
 
@@ -271,40 +315,40 @@ mod tests {
     }
 
     #[test]
-    fn finds_files_by_name_extension_and_day() {
-        let listed = vec![
-            file("Boarding pass.pdf", "2026-11-29"),
-            file("Alps hut tour.gpx", "2026-11-14"),
-            file("Scan_0012.PDF", "2026-11-02"),
+    fn finds_files_by_name_folder_extension_and_day() {
+        let listed = [
+            ("Travel/Boarding pass.pdf", "2026-11-29"),
+            ("Alps hut tour.gpx", "2026-11-14"),
+            ("Scans/Scan_0012.PDF", "2026-11-02"),
         ];
-        let names = |found: Vec<FileEntry>| found.into_iter().map(|file| file.name).collect::<Vec<_>>();
-        assert_eq!(
-            names(files(listed.clone(), &text("pdf"))),
-            ["Boarding pass.pdf", "Scan_0012.PDF"]
-        );
+        let names = |filter: &SearchFilter| {
+            let words = Words::new(&filter.text);
+            listed
+                .iter()
+                .filter(|(path, day)| file_found(&words, path, day, filter))
+                .map(|(path, _)| *path)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&text("pdf")), ["Travel/Boarding pass.pdf", "Scans/Scan_0012.PDF"]);
+        assert_eq!(names(&text("travel")), ["Travel/Boarding pass.pdf"]);
         let pdfs = SearchFilter {
             extension: Some("pdf".into()),
             from_day: Some("2026-11-10".into()),
             ..SearchFilter::default()
         };
-        assert_eq!(names(files(listed.clone(), &pdfs)), ["Boarding pass.pdf"]);
+        assert_eq!(names(&pdfs), ["Travel/Boarding pass.pdf"]);
         let camera = SearchFilter {
             camera: Some("iPhone 15 Pro".into()),
             ..SearchFilter::default()
         };
-        assert!(files(listed.clone(), &camera).is_empty());
-        assert_eq!(files(listed, &text("alps"))[0].kind, FileKind::Other);
+        assert!(names(&camera).is_empty());
     }
 
     #[test]
     fn counts_the_extensions_of_items_and_files_together() {
         let counted = extensions(
             HashMap::from([("heic".to_string(), 3), ("jpg".to_string(), 1)]),
-            &[
-                file("a.pdf", "2026-11-01"),
-                file("b.pdf", "2026-11-01"),
-                file("c.jpg", "2026-11-01"),
-            ],
+            HashMap::from([("pdf".to_string(), 2), ("jpg".to_string(), 1)]),
         );
         let listed: Vec<(&str, u32, u32)> = counted
             .iter()

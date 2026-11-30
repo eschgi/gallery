@@ -11,6 +11,7 @@ mod receiving;
 mod startup;
 mod system_info;
 mod thumbnail_protocol;
+mod transfers;
 mod tray;
 mod words;
 
@@ -20,13 +21,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gallery_core::{EventSink, Library, LibraryEvent, ReceiveState, ReceiveStatus};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
 /// What every command reaches: the library and the folder its data lives in.
 pub(crate) struct AppState {
     pub library: Library,
     pub data_dir: PathBuf,
+    /// The copies and moves the UI follows and may stop, and what was last dropped from Explorer.
+    pub transfers: Arc<transfers::Transfers>,
 }
 
 /// The events the UI listens to (`ui/src/api/tauriBackend.ts`).
@@ -108,7 +111,14 @@ pub fn run() {
             commands::hide_folder_album,
             commands::copy_to,
             commands::move_to,
+            commands::copy_dropped,
+            commands::move_dropped,
+            commands::stop_transfer,
             commands::move_to_recycle_bin,
+            commands::rename,
+            commands::create_folder,
+            commands::folders,
+            commands::reveal_folder,
             commands::reveal_in_explorer,
             commands::open_in_default_app,
             commands::video_info,
@@ -130,14 +140,8 @@ pub fn run() {
             commands::pick_receive_files_folder,
             commands::open_files_folder,
             commands::open_received,
-            commands::keep_received,
-            commands::discard_received,
-            commands::files,
             commands::open_file,
             commands::reveal_file,
-            commands::copy_files_to,
-            commands::move_files_to,
-            commands::recycle_files,
             commands::search,
             commands::search_overview,
             commands::hide_window,
@@ -226,6 +230,7 @@ fn setup(app: &mut tauri::App, data_dir: PathBuf, background: bool) -> Result<()
     app.manage(AppState {
         library: library.clone(),
         data_dir: data_dir.clone(),
+        transfers: Arc::default(),
     });
 
     if let Some(tray) = tray::create(app.handle(), &settings.language) {
@@ -428,12 +433,16 @@ fn make_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let handle = app.clone();
-    window.on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event
-            && keeps_running(&handle)
-        {
-            api.prevent_close();
+    window.on_window_event(move |event| match event {
+        WindowEvent::CloseRequested { api, .. } if keeps_running(&handle) => api.prevent_close(),
+        // Files and folders dropped from Explorer: the UI says which folder they go into and whether they are copied
+        // there or moved (`copy_dropped`, `move_dropped`).
+        WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+            if let Some(state) = handle.try_state::<AppState>() {
+                state.transfers.dropped(paths.clone());
+            }
         }
+        _ => {}
     });
 
     std::thread::Builder::new()

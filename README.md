@@ -42,6 +42,12 @@ where they are and changes a file only when you ask: copied, moved or put in the
 | ![A day selected](docs/screenshots/selected-day-de.jpg) | ![The viewer](docs/screenshots/viewer.jpg) |
 | **Albums, your own and from folders** | **A slideshow** |
 | ![Albums](docs/screenshots/albums.jpg) | ![A slideshow](docs/screenshots/slideshow.jpg) |
+| **Show: every kind of file, with how many** | **Gallery's own menu on a right-click** |
+| ![The menu Show](docs/screenshots/show.jpg) | ![Gallery's menu](docs/screenshots/menu.jpg) |
+| **Folders: every folder, with all its files** | **A folder dragged onto another** |
+| ![Folders](docs/screenshots/folders.jpg) | ![A folder dragged](docs/screenshots/drag.jpg) |
+| **A long move, with how far it is and Stop** | **Settings › Clicks and selection** |
+| ![A long move](docs/screenshots/transfer.jpg) | ![Clicks and selection](docs/screenshots/settings-clicks.jpg) |
 | **From phone** | **The phone's page, in German and English** |
 | ![From phone](docs/screenshots/from-phone.jpg) | ![The phone's page](docs/screenshots/phone.jpg) |
 

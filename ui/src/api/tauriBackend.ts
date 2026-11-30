@@ -3,8 +3,39 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { Backend } from "./backend";
-import type { IndexStatus, LibraryChange, ReceiveStatus, VideoPreparation } from "./types";
+import type { Backend, ExplorerDrag } from "./backend";
+import type { IndexStatus, LibraryChange, ReceiveStatus, TransferProgress, VideoPreparation } from "./types";
+
+/** What the window tells of files dragged from Explorer: where the pointer is, in the screen's pixels. */
+interface DragDropPayload {
+  paths?: string[] | null;
+  position: { x: number; y: number };
+}
+
+/** The window's drag and drop of files from Explorer, the pointer in the page's pixels. */
+function explorerDrag(listener: (drag: ExplorerDrag) => void): () => void {
+  let count = 0;
+  const at = (payload: DragDropPayload) => {
+    const scale = window.devicePixelRatio || 1;
+    return { x: payload.position.x / scale, y: payload.position.y / scale };
+  };
+  const stops = [
+    subscribe<DragDropPayload>("tauri://drag-enter", (payload) => {
+      count = payload.paths?.length ?? 0;
+      listener({ kind: "enter", count, ...at(payload) });
+    }),
+    subscribe<DragDropPayload>("tauri://drag-over", (payload) => listener({ kind: "over", count, ...at(payload) })),
+    subscribe<DragDropPayload>("tauri://drag-drop", (payload) =>
+      listener({ kind: "drop", count: payload.paths?.length ?? count, ...at(payload) }),
+    ),
+    subscribe<unknown>("tauri://drag-leave", () => listener({ kind: "leave", count, x: 0, y: 0 })),
+  ];
+  return () => {
+    for (const stop of stops) {
+      stop();
+    }
+  };
+}
 
 function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
   let stop: (() => void) | undefined;
@@ -49,11 +80,22 @@ export const tauriBackend: Backend = {
   deleteAlbum: (albumId) => invoke("delete_album", { albumId }),
   hideFolderAlbum: (folderId, hidden) => invoke("hide_folder_album", { folderId, hidden }),
 
-  copyTo: (itemIds) => invoke("copy_to", { itemIds }),
-  moveTo: (itemIds) => invoke("move_to", { itemIds }),
-  moveToRecycleBin: (itemIds) => invoke("move_to_recycle_bin", { itemIds }),
+  copyTo: (selection, destination, transfer) =>
+    invoke("copy_to", { selection, destination: destination ?? null, transfer: transfer ?? null }),
+  moveTo: (selection, destination, transfer) =>
+    invoke("move_to", { selection, destination: destination ?? null, transfer: transfer ?? null }),
+  copyDropped: (folderId, transfer) => invoke("copy_dropped", { folderId, transfer: transfer ?? null }),
+  moveDropped: (folderId, transfer) => invoke("move_dropped", { folderId, transfer: transfer ?? null }),
+  stopTransfer: (transfer) => invoke("stop_transfer", { transfer }),
+  moveToRecycleBin: (selection) => invoke("move_to_recycle_bin", { selection }),
+  rename: (target, name) => invoke("rename", { target, name }),
+  createFolder: (parentId, name) => invoke("create_folder", { parentId, name }),
+  folders: () => invoke("folders"),
   revealInExplorer: (itemId) => invoke("reveal_in_explorer", { itemId }),
   openInDefaultApp: (itemId) => invoke("open_in_default_app", { itemId }),
+  revealFolder: (folderId) => invoke("reveal_folder", { folderId }),
+  openFile: (fileId) => invoke("open_file", { fileId }),
+  revealFile: (fileId) => invoke("reveal_file", { fileId }),
 
   videoInfo: (id) => invoke("video_info", { id }),
   prepareVideo: (id) => invoke("prepare_video", { id }),
@@ -77,9 +119,8 @@ export const tauriBackend: Backend = {
   setFullscreen: (fullscreen) => getCurrentWindow().setFullscreen(fullscreen),
 
   thumbnailUrl: (id, stamp, size) => `${convertFileSrc(String(id), "thumb")}?size=${size}&v=${stamp}`,
-  // The name after `file/`, encoded on its own: convertFileSrc would encode the slash too.
-  fileThumbnailUrl: (name, stamp, size) =>
-    `${convertFileSrc("file", "thumb")}/${encodeURIComponent(name)}?size=${size}&v=${stamp}`,
+  // The id after `file/`, added on its own: convertFileSrc would encode the slash.
+  fileThumbnailUrl: (fileId, stamp, size) => `${convertFileSrc("file", "thumb")}/${fileId}?size=${size}&v=${stamp}`,
   originalUrl: (path) => convertFileSrc(path),
 
   receiveStatus: () => invoke("receive_status"),
@@ -90,15 +131,6 @@ export const tauriBackend: Backend = {
   pickReceiveFilesFolder: () => invoke("pick_receive_files_folder"),
   openFilesFolder: () => invoke("open_files_folder"),
   openReceived: (id) => invoke("open_received", { id }),
-  keepReceived: (id) => invoke("keep_received", { id }),
-  discardReceived: (id) => invoke("discard_received", { id }),
-
-  files: () => invoke("files"),
-  openFile: (name) => invoke("open_file", { name }),
-  revealFile: (name) => invoke("reveal_file", { name }),
-  copyFilesTo: (names) => invoke("copy_files_to", { names }),
-  moveFilesTo: (names) => invoke("move_files_to", { names }),
-  recycleFiles: (names) => invoke("recycle_files", { names }),
 
   search: (query) => invoke("search", { query }),
   searchOverview: () => invoke("search_overview"),
@@ -111,5 +143,10 @@ export const tauriBackend: Backend = {
   onLibraryChanged: (listener) => subscribe<LibraryChange>("library-changed", listener),
   onReceiveStatus: (listener) => subscribe<ReceiveStatus>("receive-status", listener),
   onVideoProgress: (listener) => subscribe<VideoPreparation>("video-progress", listener),
+  onTransferProgress: (listener) =>
+    subscribe<{ id: number; progress: TransferProgress }>("transfer-progress", (event) =>
+      listener(event.id, event.progress),
+    ),
+  onExplorerDrag: explorerDrag,
   onCloseRequested: (listener) => subscribe<null>("close-requested", () => listener()),
 };

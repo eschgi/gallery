@@ -4,32 +4,40 @@
 //
 // In the browser, the address can set it up: ?lang=de|it (Windows' language), ?firstRun=1, ?tick=0 (indexing and the
 // phone stand still), ?theme=onyx, ?accent=teal, ?show=videos|photos, and for receiving from a phone ?receive=on,
-// ?network=hotspot and ?password=1 (mockReceive.ts). The files folder is mockFiles.ts.
+// ?network=hotspot and ?password=1 (mockReceive.ts). The files that are no photo or video, the files folder's among
+// them, are mockFiles.ts.
 
-import type { Backend, ThumbnailSize } from "./backend";
+import type { Backend, ExplorerDrag, ThumbnailSize } from "./backend";
 import { generateLibrary, type MockFolder, type MockItem, type MockLanguage, type MockLibrary } from "./mockLibrary";
-import { createMockFiles, fileKindOf } from "./mockFiles";
+import { createMockFiles, fileKindOf, namesFor, type MockFile } from "./mockFiles";
 import { createMockReceiving } from "./mockReceive";
+import { EXPLORER_CLICKS } from "../clicks/clicks";
+import { validName } from "../folders/tree";
 import type {
   AlbumLink,
   AlbumList,
   AlbumSummary,
   CacheInfo,
   CommandError,
+  CopyReport,
   ErrorCode,
   FileEntry,
-  FilesReport,
+  FileKind,
   FolderCount,
+  FolderNode,
   IndexStatus,
   ItemDetails,
+  KindCounts,
   LibraryChange,
   LibraryFolderInfo,
   MissingCodec,
+  MoveReport,
   ReceiveStatus,
   SavedFrame,
   SearchFilter,
   SearchOverview,
   SearchResults,
+  Selection,
   Settings,
   SettingsPatch,
   StartupState,
@@ -37,8 +45,10 @@ import type {
   SystemInfo,
   Timeline,
   TimelineEntry,
+  TimelineFile,
   TimelineGroup,
   TimelineQuery,
+  TransferProgress,
   VideoInfo,
   VideoPreparation,
 } from "./types";
@@ -75,9 +85,33 @@ export interface MockBackend extends Backend {
   readonly quitCalled: boolean;
   /** The pages opened for what Windows lacks to decode a video. */
   readonly codecPages: readonly MissingCodec[];
-  /** The files opened in their programs and shown in Explorer: names of the files folder, or received ids. */
+  /** The files opened in their programs and shown in Explorer: their names, folders' paths, or received ids. */
   readonly filesOpened: readonly string[];
   readonly filesRevealed: readonly string[];
+  /** Files dropped from Explorer onto the window at a point, as the window tells it. */
+  explorerDrop(dropped: readonly { name: string; sizeBytes: number }[], at: { x: number; y: number }): void;
+}
+
+/** The kinds of the menu Show that take files, and the kinds of file each takes. */
+const FILE_SHOWS: Record<"documents" | "audio" | "archives" | "other", readonly FileKind[]> = {
+  documents: ["pdf", "document", "spreadsheet", "presentation"],
+  audio: ["audio"],
+  archives: ["archive"],
+  other: ["program", "other"],
+};
+
+/** Whether what is shown takes a file of this kind, as `ShowFilter::shows_file` tells. */
+function showsFile(show: TimelineQuery["show"], kind: FileKind): boolean {
+  if (show === "everything") {
+    return true;
+  }
+  return show in FILE_SHOWS && FILE_SHOWS[show as keyof typeof FILE_SHOWS].includes(kind);
+}
+
+/** The wall clock of an instant on this PC, `2026-11-28T16:42:07`, which sorts with the items' date taken. */
+function localWallClock(iso: string): string {
+  const date = new Date(iso);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 /** Text with its case and accents folded, as the core's search compares it. */
@@ -284,11 +318,29 @@ interface LibraryFolderState {
   rescanUntil: number;
 }
 
+/** Whether a path is a folder or below it, whatever the case, as Windows tells. */
+/** The drive of a path, as `d:`; empty for a share. */
+function drive(path: string): string {
+  return path.slice(0, path.indexOf("\\")).toLowerCase();
+}
+
+/** Whether a browser's drag carries files from the desktop. */
+function carriesFiles(event: DragEvent): boolean {
+  return event.dataTransfer?.types.includes("Files") ?? false;
+}
+
+function isWithin(path: string, folder: string): boolean {
+  return path.toLowerCase() === folder.toLowerCase() || path.toLowerCase().startsWith(`${folder.toLowerCase()}\\`);
+}
+
 export function createMockBackend(options: MockOptions = {}): MockBackend {
   const language = options.language ?? "en";
   const delayMs = options.delayMs ?? 0;
   const firstRun = options.firstRun ?? false;
   const library: MockLibrary = generateLibrary(language);
+  const files = createMockFiles(language);
+  // The files folder is a library folder like any other: the timeline shows its files, Folders the folder.
+  library.libraryFolders.push({ id: 4, path: files.folder });
   const items = new Map<number, MockItem>(library.items.map((item) => [item.id, item]));
   const folders = new Map(library.folders.map((folder) => [folder.id, folder]));
   const paths = new Map<string, MockItem>();
@@ -296,24 +348,51 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     paths.set(`${folders.get(item.folderId)!.path}\\${item.fileName}`, item);
   }
   const libraryPathOf = new Map(library.libraryFolders.map((folder) => [folder.id, folder.path]));
-  /** The folder the mock's picker chooses for *Move to…*: Pictures\Sorted, a folder of the library, made at the first move. */
-  const sortedFolder = (): MockFolder => {
-    const pictures = library.libraryFolders.find((folder) => folder.path.endsWith("\\Pictures"))!;
-    const path = `${pictures.path}\\Sorted`;
-    const known = library.folders.find((folder) => folder.path === path);
+  const folderAt = (path: string) => library.folders.find((folder) => folder.path.toLowerCase() === path.toLowerCase());
+  /** The folder at a path of a library folder, made with those it is in when they are missing; null outside them. */
+  const ensureFolder = (path: string): MockFolder | null => {
+    const known = folderAt(path);
     if (known) {
       return known;
     }
+    const root = library.libraryFolders
+      .filter((folder) => isWithin(path, folder.path))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    if (!root) {
+      return null;
+    }
+    const isRoot = path.toLowerCase() === root.path.toLowerCase();
+    const parentPath = isRoot ? "" : path.slice(0, path.lastIndexOf("\\"));
+    if (!isRoot) {
+      ensureFolder(parentPath);
+    }
     const folder: MockFolder = {
-      id: Math.max(...library.folders.map((each) => each.id)) + 1,
-      libraryFolderId: pictures.id,
+      id: Math.max(0, ...library.folders.map((each) => each.id)) + 1,
+      libraryFolderId: root.id,
       path,
-      parentPath: pictures.path,
-      name: "Sorted",
+      parentPath,
+      name: path.slice(path.lastIndexOf("\\") + 1),
     };
     library.folders.push(folder);
     folders.set(folder.id, folder);
     return folder;
+  };
+  // Every folder of the library folders, those in between too, as the scan finds them.
+  for (const root of library.libraryFolders) {
+    ensureFolder(root.path);
+  }
+  // A copy: the folders made on the way join the list.
+  const scanned = library.folders.slice();
+  for (const folder of scanned) {
+    ensureFolder(folder.parentPath);
+  }
+  for (const file of files.all()) {
+    ensureFolder(file.folderPath);
+  }
+  /** The folder the mock's picker chooses for *Move to…*: Pictures\Sorted, a folder of the library, made at the first move. */
+  const sortedFolder = (): MockFolder => {
+    const pictures = library.libraryFolders.find((folder) => folder.path.endsWith("\\Pictures"))!;
+    return ensureFolder(`${pictures.path}\\Sorted`)!;
   };
 
   let settings: Settings = {
@@ -340,6 +419,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     videoVolume: 100,
     videoMuted: false,
     recentSearches: [],
+    clicks: EXPLORER_CLICKS,
     ...options.settings,
   };
 
@@ -385,7 +465,6 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   let windowHidden = false;
   let quitCalled = false;
   let startup: StartupState = { available: true, enabled: false, ...options.startup };
-  const files = createMockFiles(language);
   const receiving = createMockReceiving(
     {
       on: options.receive?.on ?? false,
@@ -420,6 +499,23 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   const isPresent = (item: MockItem) => present.has(libraryPathOf.get(libraryFolderOfItem(item)) ?? "");
   const isShown = (item: MockItem) => read.has(item.id) && !recycled.has(item.id) && isPresent(item);
   const shownItems = () => library.items.filter(isShown);
+  /** The files that are no photo or video in the library folders that are there. */
+  const shownFiles = (): MockFile[] =>
+    files.all().filter((file) => {
+      const folder = folderAt(file.folderPath);
+      return folder !== undefined && present.has(libraryPathOf.get(folder.libraryFolderId) ?? "");
+    });
+  const folderIdOf = (file: MockFile) => folderAt(file.folderPath)?.id ?? 0;
+  /** A file as the timeline gives it, at the wall clock of the date it is sorted by. */
+  const fileTuple = ({ file, at }: { file: MockFile; at: string }): TimelineFile => [
+    file.id,
+    file.kind,
+    file.name,
+    file.sizeBytes,
+    Number(at.slice(11, 13)) * 60 + Number(at.slice(14, 16)),
+    file.stamp,
+    folderIdOf(file),
+  ];
 
   function enqueue(libraryFolderPath: string) {
     const ids = library.items
@@ -484,6 +580,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       state,
       itemsTotal: total,
       itemsRead: readCount,
+      filesTotal: shownFiles().length,
       thumbnailsTotal: total,
       thumbnailsDone: thumbnails,
       currentFolder:
@@ -572,6 +669,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       id: folder.id,
       path: folder.path,
       itemCount: shown.length,
+      fileCount: shownFiles().filter((file) => isWithin(file.folderPath, folder.path)).length,
       folderCount: subfolders.size,
       state: indexing ? "indexing" : "upToDate",
       progress: indexing && inFolder.length > 0 ? shown.length / inFolder.length : null,
@@ -675,21 +773,44 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     };
   }
 
+  function fileEntryOf(file: MockFile): FileEntry {
+    return {
+      id: file.id,
+      name: file.name,
+      sizeBytes: file.sizeBytes,
+      kind: file.kind,
+      folderId: folderIdOf(file),
+      folder: file.folderPath,
+      addedAt: file.addedAt,
+      modifiedAt: file.modifiedAt,
+      stamp: file.stamp,
+    };
+  }
+
   function searchFiles(filter: SearchFilter): FileEntry[] {
     if (filter.camera) {
       return [];
     }
     const wanted = words(filter.text);
-    return files
-      .list()
-      .filter((file) => wanted.every((word) => fold(file.name).includes(word)))
+    return shownFiles()
+      .filter((file) => {
+        const folder = folderAt(file.folderPath)!;
+        const below = file.folderPath.slice((libraryPathOf.get(folder.libraryFolderId) ?? "").length).replaceAll("\\", "/");
+        const found = fold(`${below}/${file.name}`);
+        return wanted.every((word) => found.includes(word));
+      })
       .filter((file) => !filter.extension || extensionOf(file.name) === filter.extension.toLowerCase())
-      .filter((file) => (!filter.fromDay || file.addedDay >= filter.fromDay) && (!filter.toDay || file.addedDay <= filter.toDay));
+      .filter((file) => {
+        const day = localWallClock(file.modifiedAt).slice(0, 10);
+        return (!filter.fromDay || day >= filter.fromDay) && (!filter.toDay || day <= filter.toDay);
+      })
+      .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || b.id - a.id)
+      .map(fileEntryOf);
   }
 
-  function search(filter: SearchFilter, show: "all" | "photos" | "videos", limit: number): SearchResults {
+  function search(filter: SearchFilter, show: TimelineQuery["show"], limit: number, fileLimit: number): SearchResults {
     if (isEmptyFilter(filter)) {
-      return { albums: [], photos: 0, videos: 0, items: [], files: [] };
+      return { albums: [], photos: 0, videos: 0, items: [], fileCount: 0, files: [] };
     }
     const found = timeline({ sort: "taken", order: "desc", show: "all", album: null, search: filter });
     let photos = 0;
@@ -703,7 +824,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         } else {
           photos += 1;
         }
-        const shown = show === "all" || (show === "videos") === (each[2] === 1);
+        const shown = show === "photos" ? each[2] === 0 : show === "videos" ? each[2] === 1 : true;
         if (shown && listed < limit) {
           listed += 1;
           return true;
@@ -722,7 +843,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
             wanted.every((word) => fold(album.name).includes(word)),
           )
         : [];
-    return { albums, photos, videos, items: groups, files: searchFiles(filter) };
+    const foundFiles = searchFiles(filter);
+    return { albums, photos, videos, items: groups, fileCount: foundFiles.length, files: foundFiles.slice(0, fileLimit) };
   }
 
   function searchOverview(): SearchOverview {
@@ -744,7 +866,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       counted.items += 1;
       extensions.set(extension, counted);
     }
-    const listed = files.list();
+    const listed = shownFiles();
     for (const file of listed) {
       const extension = extensionOf(file.name);
       const counted = extensions.get(extension) ?? { items: 0, files: 0 };
@@ -767,9 +889,49 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     };
   }
 
-  /** Files of the files folder, by their names; a name not there fails. */
-  function fileNamed(name: string): FileEntry {
-    return files.get(name) ?? fail("notFound", `no file ${name}`);
+  /** A file that is no photo or video, by its id; one not there fails. */
+  function fileWithId(id: number): MockFile {
+    const file = files.byId(id);
+    if (!file || !shownFiles().includes(file)) {
+      fail("notFound", `no file ${id}`);
+    }
+    return file;
+  }
+
+  function folderWithId(id: number): MockFolder {
+    return folders.get(id) ?? fail("notFound", `no folder ${id}`);
+  }
+
+  /** How many of each kind the library holds, or a folder itself, for the menu Show. */
+  function kindCounts(folderId: number | null): KindCounts {
+    const counts: KindCounts = { photos: 0, videos: 0, documents: 0, audio: 0, archives: 0, other: 0 };
+    for (const item of shownItems()) {
+      if (folderId === null || item.folderId === folderId) {
+        counts[item.kind === "video" ? "videos" : "photos"] += 1;
+      }
+    }
+    for (const file of shownFiles()) {
+      if (folderId !== null && folderIdOf(file) !== folderId) {
+        continue;
+      }
+      for (const [show, kinds] of Object.entries(FILE_SHOWS) as [keyof typeof FILE_SHOWS, readonly FileKind[]][]) {
+        if (kinds.includes(file.kind)) {
+          counts[show] += 1;
+        }
+      }
+    }
+    return counts;
+  }
+
+  /** The files a timeline shows, in its order, each with the wall clock it is placed and grouped by. */
+  function timelineFiles(query: TimelineQuery): { file: MockFile; at: string }[] {
+    if (query.album || query.search || !(query.show === "everything" || query.show in FILE_SHOWS)) {
+      return [];
+    }
+    return shownFiles()
+      .filter((file) => showsFile(query.show, file.kind))
+      .filter((file) => query.folder === undefined || query.folder === null || folderIdOf(file) === query.folder)
+      .map((file) => ({ file, at: localWallClock(query.sort === "added" ? file.addedAt : file.modifiedAt) }));
   }
 
   function timeline(query: TimelineQuery): Timeline {
@@ -781,9 +943,14 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     } else if (album?.kind === "folder") {
       list = list.filter((item) => item.folderId === album.id);
     }
-    if (query.show !== "all") {
+    if (query.folder !== undefined && query.folder !== null) {
+      list = list.filter((item) => item.folderId === query.folder);
+    }
+    if (query.show === "photos" || query.show === "videos") {
       const kind = query.show === "videos" ? "video" : "photo";
       list = list.filter((item) => item.kind === kind);
+    } else if (query.show !== "all" && query.show !== "everything") {
+      list = [];
     }
     if (query.search) {
       list = list.filter(matches(query.search));
@@ -819,32 +986,96 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       return compared * direction || (a.id - b.id) * direction;
     });
 
+    // The files, sorted the same way and placed among the items.
+    const otherFiles = timelineFiles(query);
+    const fileKey = ({ file, at }: { file: MockFile; at: string }): string | number => {
+      switch (query.sort) {
+        case "size":
+          return file.sizeBytes;
+        case "name":
+          return file.name;
+        default:
+          return at;
+      }
+    };
+    const itemKey = (item: MockItem): string | number => {
+      const value = key(item);
+      // The dates of items and files compare as the wall clock where they happened.
+      return query.sort === "modified" || query.sort === "added" ? localWallClock(String(value)) : value;
+    };
+    const compare = (left: string | number, right: string | number) =>
+      typeof left === "number" && typeof right === "number"
+        ? left - right
+        : query.sort === "name"
+          ? collator.compare(String(left), String(right))
+          : String(left) < String(right)
+            ? -1
+            : String(left) > String(right)
+              ? 1
+              : 0;
+    otherFiles.sort((a, b) => compare(fileKey(a), fileKey(b)) * direction || (a.file.id - b.file.id) * direction);
+    // Both in one order: an item first where they are equal.
+    const merged: ({ item: MockItem } | { file: { file: MockFile; at: string } })[] = [];
+    let itemIndex = 0;
+    let fileIndex = 0;
+    while (itemIndex < list.length || fileIndex < otherFiles.length) {
+      const item = list[itemIndex];
+      const file = otherFiles[fileIndex];
+      if (item && (!file || compare(itemKey(item), fileKey(file)) * direction <= 0)) {
+        merged.push({ item });
+        itemIndex += 1;
+      } else if (file) {
+        merged.push({ file });
+        fileIndex += 1;
+      }
+    }
+    const counts = query.album || query.search ? undefined : kindCounts(query.folder ?? null);
+
     const grouped = query.sort === "taken" || query.sort === "modified" || query.sort === "added";
     if (!grouped) {
+      const group: TimelineGroup = {
+        day: null,
+        items: list.map((item) => entry(item, takenMinute(item))),
+        files: otherFiles.map(fileTuple),
+        sequence: list.length > 0 && otherFiles.length > 0 ? merged.map((each) => ("item" in each ? "i" : "f")).join("") : null,
+        itemFacts: list.length > 0 && otherFiles.length > 0 ? list.map((item) => [item.fileName, item.sizeBytes]) : [],
+      };
       return {
         total: list.length,
+        files: otherFiles.length,
+        counts,
         grouped: false,
-        groups: list.length > 0 ? [{ day: null, items: list.map((item) => entry(item, takenMinute(item))) }] : [],
+        groups: merged.length > 0 ? [group] : [],
       };
     }
     const groups: TimelineGroup[] = [];
     let current: TimelineGroup | null = null;
-    for (const item of list) {
+    for (const each of merged) {
       let day: string;
-      let minute: number;
-      if (query.sort === "taken") {
-        day = item.takenLocal.slice(0, 10);
-        minute = takenMinute(item);
+      if ("item" in each) {
+        const item = each.item;
+        let minute: number;
+        if (query.sort === "taken") {
+          day = item.takenLocal.slice(0, 10);
+          minute = takenMinute(item);
+        } else {
+          ({ day, minute } = localDayAndMinute(query.sort === "modified" ? item.modifiedAt : item.addedAt));
+        }
+        if (!current || current.day !== day) {
+          current = { day, items: [], files: [] };
+          groups.push(current);
+        }
+        current.items.push(entry(item, minute));
       } else {
-        ({ day, minute } = localDayAndMinute(query.sort === "modified" ? item.modifiedAt : item.addedAt));
+        day = each.file.at.slice(0, 10);
+        if (!current || current.day !== day) {
+          current = { day, items: [], files: [] };
+          groups.push(current);
+        }
+        current.files!.push(fileTuple(each.file));
       }
-      if (!current || current.day !== day) {
-        current = { day, items: [] };
-        groups.push(current);
-      }
-      current.items.push(entry(item, minute));
     }
-    return { total: list.length, grouped: true, groups };
+    return { total: list.length, files: otherFiles.length, counts, grouped: true, groups };
   }
 
   /** A video of the library; a photo or an item that is gone is refused, as by the app. */
@@ -880,6 +1111,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       fileName: item.fileName,
       path: `${folder.path}\\${item.fileName}`,
       folderPath: folder.path,
+      folderId: folder.id,
       sizeBytes: item.sizeBytes,
       width: item.width,
       height: item.height,
@@ -919,6 +1151,105 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     return { files: 40 + (seed % 1800), folders: 1 + (seed % 9) };
   }
 
+  /** Every folder of the library folders that are there, each library folder before those below it. */
+  function folderNodes(): FolderNode[] {
+    const shownByFolder = new Map<number, number>();
+    for (const item of shownItems()) {
+      shownByFolder.set(item.folderId, (shownByFolder.get(item.folderId) ?? 0) + 1);
+    }
+    const filesByFolder = new Map<number, number>();
+    for (const file of shownFiles()) {
+      const id = folderIdOf(file);
+      filesByFolder.set(id, (filesByFolder.get(id) ?? 0) + 1);
+    }
+    return library.folders
+      .filter((folder) => present.has(libraryPathOf.get(folder.libraryFolderId) ?? ""))
+      .map((folder) => ({
+        id: folder.id,
+        libraryFolderId: folder.libraryFolderId,
+        parentId: folder.parentPath === "" ? null : (folderAt(folder.parentPath)?.id ?? null),
+        name: folder.name,
+        path: folder.path,
+        items: shownByFolder.get(folder.id) ?? 0,
+        files: filesByFolder.get(folder.id) ?? 0,
+      }))
+      .sort(
+        (a, b) =>
+          (libraryPathOf.get(a.libraryFolderId) ?? "").localeCompare(libraryPathOf.get(b.libraryFolderId) ?? "") ||
+          a.path.localeCompare(b.path),
+      );
+  }
+
+  /** The folders below a folder, itself included. */
+  const folderTree = (folder: MockFolder) => library.folders.filter((each) => isWithin(each.path, folder.path));
+
+  /** Moves a folder, with everything in it, to another path: its folders, items and files follow. */
+  function relocate(folder: MockFolder, path: string, libraryFolderId: number) {
+    const from = folder.path;
+    for (const each of folderTree(folder)) {
+      const rest = each.path.slice(from.length);
+      for (const item of library.items.filter((candidate) => candidate.folderId === each.id)) {
+        paths.delete(`${each.path}\\${item.fileName}`);
+        paths.set(`${path}${rest}\\${item.fileName}`, item);
+      }
+      for (const file of files.all().filter((candidate) => candidate.folderPath === each.path)) {
+        file.folderPath = `${path}${rest}`;
+      }
+      each.path = `${path}${rest}`;
+      each.libraryFolderId = libraryFolderId;
+      if (each !== folder) {
+        each.parentPath = `${path}${each.parentPath.slice(from.length)}`;
+      }
+    }
+    folder.parentPath = path.slice(0, path.lastIndexOf("\\"));
+    folder.name = path.slice(path.lastIndexOf("\\") + 1);
+  }
+
+  /** Whether a name is taken in a folder, by a file, an item or a folder, whatever its case. */
+  function nameTaken(folderPath: string, name: string): boolean {
+    const lower = `${folderPath}\\${name}`.toLowerCase();
+    return (
+      files.taken(folderPath, name) ||
+      [...paths.keys()].some((path) => path.toLowerCase() === lower && !recycled.has(paths.get(path)!.id)) ||
+      library.folders.some((folder) => folder.path.toLowerCase() === lower)
+    );
+  }
+
+  /** The first of a name's numbered names that is free in a folder. */
+  function freeName(folderPath: string, name: string): string {
+    for (const candidate of namesFor(name)) {
+      if (!nameTaken(folderPath, candidate)) {
+        return candidate;
+      }
+    }
+    return name;
+  }
+
+  /** Takes a folder and everything in it out of the library, as the Recycle Bin or a move away does. */
+  function forget(folder: MockFolder) {
+    const below = folderTree(folder);
+    for (const each of below) {
+      for (const item of library.items.filter((candidate) => candidate.folderId === each.id)) {
+        recycled.add(item.id);
+      }
+      for (const file of files.all().filter((candidate) => candidate.folderPath === each.path)) {
+        files.remove(file.id);
+      }
+    }
+    library.folders = library.folders.filter((each) => !below.includes(each));
+    for (const each of below) {
+      folders.delete(each.id);
+    }
+  }
+
+  const changedEverything = () =>
+    setTimeout(() => {
+      emitChange({ items: true, albums: true, folders: true });
+      emitStatus();
+      // Those a phone sent leave the page From phone too.
+      emitReceive();
+    }, 0);
+
   const suggestedFolders = (): SuggestedFolder[] => {
     const names = KNOWN_FOLDER_NAMES[language];
     return [
@@ -926,6 +1257,295 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       { kind: "videos", path: "C:\\Users\\Anna\\Videos", displayName: names.videos },
       { kind: "oneDrivePictures", path: ONE_DRIVE_PICTURES, displayName: `OneDrive · ${names.pictures}` },
     ];
+  };
+
+  // Copies and moves as they go: one that takes more than a moment (a copy, or a move to another drive, of many bytes)
+  // takes the time its bytes would at 150 MB/s, at most 8 seconds, telling how far it is; Stop leaves all as it was.
+  const transferListeners = new Set<(transfer: number, progress: TransferProgress) => void>();
+  const stoppedTransfers = new Set<number>();
+  const explorerListeners = new Set<(drag: ExplorerDrag) => void>();
+  /** What was last dropped from Explorer (a browser's own drag of files, or `explorerDrop`). */
+  let lastDrop: { name: string; sizeBytes: number }[] = [];
+  /** Puts what was last dropped into a folder, as a copy or a move from outside the library does. */
+  const placeDropped = <T>(
+    folderId: number,
+    transfer: number | undefined,
+    done: (count: number, destination: string) => T,
+    stopped: (destination: string) => T,
+  ): Promise<T> => {
+    const target = folders.get(folderId);
+    const dropped = lastDrop;
+    lastDrop = [];
+    if (!target || dropped.length === 0) {
+      return answer(() => fail("notFound", "nothing was dropped"));
+    }
+    const measure = {
+      files: dropped.length,
+      bytes: dropped.reduce((sum, each) => sum + each.sizeBytes, 0),
+    };
+    return transferring<T>(
+      transfer,
+      measure,
+      true,
+      () => {
+        const now = new Date().toISOString();
+        for (const each of dropped) {
+          files.place(
+            {
+              kind: fileKindOf(each.name),
+              sizeBytes: each.sizeBytes,
+              addedAt: now,
+              modifiedAt: now,
+              stamp: 1,
+              device: null,
+            },
+            freeName(target.path, each.name),
+            target.path,
+          );
+        }
+        changedEverything();
+        return done(dropped.length, target.path);
+      },
+      () => stopped(target.path),
+    );
+  };
+  const transferring = <T>(
+    transfer: number | undefined,
+    measure: { files: number; bytes: number },
+    takesTime: boolean,
+    apply: () => T,
+    stopped: () => T,
+  ): Promise<T> => {
+    const seconds = takesTime ? Math.min(8, measure.bytes / 150e6) : 0;
+    if (transfer === undefined || seconds < 0.4) {
+      return answer(apply);
+    }
+    return new Promise<T>((resolve, reject) => {
+      const started = Date.now();
+      const step = () => {
+        if (stoppedTransfers.delete(transfer)) {
+          resolve(stopped());
+          return;
+        }
+        const share = Math.min(1, (Date.now() - started) / (seconds * 1000));
+        const progress: TransferProgress = {
+          filesDone: Math.floor(measure.files * share),
+          filesTotal: measure.files,
+          bytesDone: Math.round(measure.bytes * share),
+          bytesTotal: measure.bytes,
+        };
+        for (const listener of transferListeners) {
+          listener(transfer, progress);
+        }
+        if (share < 1) {
+          setTimeout(step, 100);
+          return;
+        }
+        try {
+          resolve(apply());
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      };
+      setTimeout(step, 100);
+    });
+  };
+  /** The files and bytes of a selection, a folder's with everything in it. */
+  const measureOf = (selection: Selection) => {
+    const measure = { files: 0, bytes: 0 };
+    const add = (bytes: number) => {
+      measure.files += 1;
+      measure.bytes += bytes;
+    };
+    for (const id of selection.items ?? []) {
+      const item = items.get(id);
+      if (item && !recycled.has(id)) {
+        add(item.sizeBytes);
+      }
+    }
+    for (const id of selection.files ?? []) {
+      const file = files.byId(id);
+      if (file) {
+        add(file.sizeBytes);
+      }
+    }
+    for (const id of selection.folders ?? []) {
+      const folder = folders.get(id);
+      if (!folder) {
+        continue;
+      }
+      for (const item of library.items) {
+        const at = folders.get(item.folderId);
+        if (at && !recycled.has(item.id) && isWithin(at.path, folder.path)) {
+          add(item.sizeBytes);
+        }
+      }
+      for (const file of files.all()) {
+        if (isWithin(file.folderPath, folder.path)) {
+          add(file.sizeBytes);
+        }
+      }
+    }
+    return measure;
+  };
+  /** Whether anything of a selection is on another drive than a folder: then a move copies it first. */
+  const anotherDrive = (selection: Selection, destination: string) => {
+    const sources = [
+      ...(selection.items ?? []).map((id) => folders.get(items.get(id)?.folderId ?? -1)?.path),
+      ...(selection.files ?? []).map((id) => files.byId(id)?.folderPath),
+      ...(selection.folders ?? []).map((id) => folders.get(id)?.path),
+    ];
+    return sources.some((path) => path !== undefined && drive(path) !== drive(destination));
+  };
+  const copyNow = (selection: Selection, destination?: string | null): CopyReport => {
+    const target = destination ? (ensureFolder(destination) ?? null) : null;
+    let copied = 0;
+    let failed = 0;
+    for (const id of selection.items ?? []) {
+      if (items.has(id) && !recycled.has(id)) {
+        copied += 1;
+      } else {
+        failed += 1;
+      }
+    }
+    for (const id of selection.files ?? []) {
+      const file = files.byId(id);
+      if (!file) {
+        failed += 1;
+        continue;
+      }
+      if (target) {
+        files.place({ ...file, addedAt: new Date().toISOString() }, freeName(target.path, file.name), target.path);
+      }
+      copied += 1;
+    }
+    for (const id of selection.folders ?? []) {
+      if (folders.has(id)) {
+        copied += 1;
+      } else {
+        failed += 1;
+      }
+    }
+    if (target) {
+      changedEverything();
+    }
+    return { copied, failed, destination: destination ?? "D:\\Export", stopped: false };
+
+  };
+  const moveNow = (selection: Selection, destination?: string | null): MoveReport => {
+    const target = destination ? ensureFolder(destination) : sortedFolder();
+    let moved = 0;
+    let alreadyThere = 0;
+    let failed = 0;
+    for (const id of selection.items ?? []) {
+      const item = items.get(id);
+      if (!item || recycled.has(id)) {
+        failed += 1;
+      } else if (item.folderId === target?.id) {
+        alreadyThere += 1;
+      } else if (!target) {
+        recycled.add(id);
+        moved += 1;
+      } else {
+        paths.delete(`${folders.get(item.folderId)!.path}\\${item.fileName}`);
+        item.fileName = freeName(target.path, item.fileName);
+        item.folderId = target.id;
+        paths.set(`${target.path}\\${item.fileName}`, item);
+        moved += 1;
+      }
+    }
+    for (const id of selection.files ?? []) {
+      const file = files.byId(id);
+      if (!file) {
+        failed += 1;
+      } else if (file.folderPath === target?.path) {
+        alreadyThere += 1;
+      } else if (!target) {
+        files.remove(id);
+        moved += 1;
+      } else {
+        file.name = freeName(target.path, file.name);
+        file.folderPath = target.path;
+        moved += 1;
+      }
+    }
+    for (const id of selection.folders ?? []) {
+      const folder = folders.get(id);
+      if (!folder || folder.parentPath === "" || (target && isWithin(target.path, folder.path))) {
+        failed += 1;
+      } else if (folder.parentPath === target?.path) {
+        alreadyThere += 1;
+      } else if (!target) {
+        forget(folder);
+        moved += 1;
+      } else {
+        relocate(folder, `${target.path}\\${freeName(target.path, folder.name)}`, target.libraryFolderId);
+        moved += 1;
+      }
+    }
+    if (moved > 0) {
+      changedEverything();
+    }
+    return {
+      moved,
+      failed,
+      alreadyThere,
+      inLibrary: target !== null,
+      destination: target?.path ?? destination ?? "",
+      stopped: false,
+    };
+
+  };
+  const tellExplorerDrag = (drag: ExplorerDrag) => {
+    for (const listener of explorerListeners) {
+      listener(drag);
+    }
+  };
+  const browserDragOver = (event: DragEvent) => {
+    if (carriesFiles(event)) {
+      event.preventDefault();
+      tellExplorerDrag({ kind: "over", x: event.clientX, y: event.clientY, count: 0 });
+    }
+  };
+  // In a browser, files dragged from the desktop stand in for Explorer's.
+  const browserDrag = () => {
+    let depth = 0;
+    const enter = (event: DragEvent) => {
+      if (!carriesFiles(event)) {
+        return;
+      }
+      depth += 1;
+      if (depth === 1) {
+        tellExplorerDrag({ kind: "enter", x: event.clientX, y: event.clientY, count: event.dataTransfer?.items.length ?? 0 });
+      }
+    };
+    const leave = (event: DragEvent) => {
+      if (carriesFiles(event)) {
+        depth = Math.max(0, depth - 1);
+        if (depth === 0) {
+          tellExplorerDrag({ kind: "leave", x: 0, y: 0, count: 0 });
+        }
+      }
+    };
+    const drop = (event: DragEvent) => {
+      if (!carriesFiles(event)) {
+        return;
+      }
+      event.preventDefault();
+      depth = 0;
+      lastDrop = [...(event.dataTransfer?.files ?? [])].map((file) => ({ name: file.name, sizeBytes: file.size }));
+      tellExplorerDrag({ kind: "drop", x: event.clientX, y: event.clientY, count: lastDrop.length });
+    };
+    document.addEventListener("dragenter", enter);
+    document.addEventListener("dragover", browserDragOver);
+    document.addEventListener("dragleave", leave);
+    document.addEventListener("drop", drop);
+    return () => {
+      document.removeEventListener("dragenter", enter);
+      document.removeEventListener("dragover", browserDragOver);
+      document.removeEventListener("dragleave", leave);
+      document.removeEventListener("drop", drop);
+    };
   };
 
   const backend: MockBackend = {
@@ -1110,47 +1730,157 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         setTimeout(() => emitChange({ items: false, albums: true, folders: false }), 0);
       }),
 
-    copyTo: (itemIds) => answer(() => ({ copied: itemIds.length, failed: 0, destination: "D:\\Export" })),
-    moveTo: (itemIds) =>
+    // Without a folder of the library, the system's picker would ask: the mock's picks D:\Export to copy into.
+    copyTo: (selection: Selection, destination?: string | null, transfer?: number) =>
+      transferring(transfer, measureOf(selection), true, () => copyNow(selection, destination), () => ({
+        copied: 0,
+        failed: 0,
+        destination: destination ?? "D:\\Export",
+        stopped: true,
+      })),
+    // Without a folder of the library, the mock's picker chooses Pictures\Sorted, made at the first move. A move to
+    // another drive takes its time; on the same drive it is a rename, done at once.
+    moveTo: (selection: Selection, destination?: string | null, transfer?: number) =>
+      transferring(
+        transfer,
+        measureOf(selection),
+        anotherDrive(selection, destination ?? sortedFolder().path),
+        () => moveNow(selection, destination),
+        () => ({
+          moved: 0,
+          failed: 0,
+          alreadyThere: 0,
+          inLibrary: true,
+          destination: destination ?? "",
+          stopped: true,
+        }),
+      ),
+    copyDropped: (folderId: number, transfer?: number) =>
+      placeDropped<CopyReport>(
+        folderId,
+        transfer,
+        (count, destination) => ({ copied: count, failed: 0, destination, stopped: false }),
+        (destination) => ({ copied: 0, failed: 0, destination, stopped: true }),
+      ),
+    // What is dropped comes from outside the mock's library: moved in, it arrives as a copy would.
+    moveDropped: (folderId: number, transfer?: number) =>
+      placeDropped<MoveReport>(
+        folderId,
+        transfer,
+        (count, destination) => ({
+          moved: count,
+          failed: 0,
+          alreadyThere: 0,
+          inLibrary: true,
+          destination,
+          stopped: false,
+        }),
+        (destination) => ({ moved: 0, failed: 0, alreadyThere: 0, inLibrary: true, destination, stopped: true }),
+      ),
+    stopTransfer: (transfer: number) =>
       answer(() => {
-        const destination = sortedFolder();
-        let moved = 0;
-        let alreadyThere = 0;
-        let failed = 0;
-        for (const id of itemIds) {
-          const item = items.get(id);
-          if (!item || recycled.has(id)) {
-            failed += 1;
-          } else if (item.folderId === destination.id) {
-            alreadyThere += 1;
-          } else {
-            paths.delete(`${folders.get(item.folderId)!.path}\\${item.fileName}`);
-            item.folderId = destination.id;
-            paths.set(`${destination.path}\\${item.fileName}`, item);
-            moved += 1;
-          }
-        }
-        if (moved > 0) {
-          setTimeout(() => emitChange({ items: true, albums: true, folders: true }), 0);
-        }
-        return { moved, failed, alreadyThere, inLibrary: true, destination: destination.path };
+        stoppedTransfers.add(transfer);
       }),
-    moveToRecycleBin: (itemIds) =>
+    moveToRecycleBin: (selection: Selection) =>
       answer(() => {
         let moved = 0;
-        for (const id of itemIds) {
+        for (const id of selection.items ?? []) {
           if (items.has(id) && !recycled.has(id)) {
             recycled.add(id);
             moved += 1;
           }
         }
-        setTimeout(() => {
-          emitChange({ items: true, albums: true, folders: true });
-          emitStatus();
-          // Those a phone sent leave the page From phone too.
-          emitReceive();
-        }, 0);
+        for (const id of selection.files ?? []) {
+          if (files.remove(id)) {
+            moved += 1;
+          }
+        }
+        for (const id of selection.folders ?? []) {
+          const folder = folders.get(id);
+          if (folder && folder.parentPath !== "") {
+            forget(folder);
+            moved += 1;
+          }
+        }
+        changedEverything();
         return moved;
+      }),
+    rename: (target, name) =>
+      answer(() => {
+        if (!validName(name)) {
+          fail("invalid", `${name} is no name for a file`);
+        }
+        if (target.kind === "item") {
+          const item = items.get(target.id);
+          if (!item || recycled.has(target.id)) {
+            fail("notFound", `no item ${target.id}`);
+          }
+          const folder = folders.get(item.folderId)!;
+          if (item.fileName !== name) {
+            if (item.fileName.toLowerCase() !== name.toLowerCase() && nameTaken(folder.path, name)) {
+              fail("exists", name);
+            }
+            paths.delete(`${folder.path}\\${item.fileName}`);
+            item.fileName = name;
+            paths.set(`${folder.path}\\${name}`, item);
+          }
+        } else if (target.kind === "file") {
+          const file = fileWithId(target.id);
+          if (file.name !== name) {
+            if (file.name.toLowerCase() !== name.toLowerCase() && nameTaken(file.folderPath, name)) {
+              fail("exists", name);
+            }
+            file.name = name;
+            file.kind = fileKindOf(name);
+          }
+        } else {
+          const folder = folderWithId(target.id);
+          if (folder.parentPath === "") {
+            fail("invalid", "a library folder keeps its name");
+          }
+          if (folder.name !== name) {
+            if (folder.name.toLowerCase() !== name.toLowerCase() && nameTaken(folder.parentPath, name)) {
+              fail("exists", name);
+            }
+            relocate(folder, `${folder.parentPath}\\${name}`, folder.libraryFolderId);
+          }
+        }
+        changedEverything();
+        return name;
+      }),
+    createFolder: (parentId, name) =>
+      answer<FolderNode>(() => {
+        if (!validName(name) || name.startsWith(".")) {
+          fail("invalid", `${name} is no name for a folder`);
+        }
+        const parent = folderWithId(parentId);
+        if (nameTaken(parent.path, name)) {
+          fail("exists", name);
+        }
+        const folder = ensureFolder(`${parent.path}\\${name}`)!;
+        setTimeout(() => emitChange({ items: false, albums: false, folders: true }), 0);
+        return {
+          id: folder.id,
+          libraryFolderId: folder.libraryFolderId,
+          parentId,
+          name,
+          path: folder.path,
+          items: 0,
+          files: 0,
+        };
+      }),
+    folders: () => answer(() => folderNodes()),
+    revealFolder: (folderId) =>
+      answer(() => {
+        filesRevealed.push(folderWithId(folderId).path);
+      }),
+    openFile: (fileId) =>
+      answer(() => {
+        filesOpened.push(fileWithId(fileId).name);
+      }),
+    revealFile: (fileId) =>
+      answer(() => {
+        filesRevealed.push(fileWithId(fileId).name);
       }),
     revealInExplorer: (itemId) =>
       answer(() => {
@@ -1257,8 +1987,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       return item ? urlOf(item, false) : "";
     },
     // Windows draws a PDF's or a document's first page; the mock draws one of its own, and nothing for the rest.
-    fileThumbnailUrl: (name: string, _stamp: number, _size: ThumbnailSize) => {
-      const kind = fileKindOf(name);
+    fileThumbnailUrl: (fileId: number, _stamp: number, _size: ThumbnailSize) => {
+      const kind = files.byId(fileId)?.kind;
       if (kind !== "pdf" && kind !== "document" && kind !== "spreadsheet") {
         return "";
       }
@@ -1316,63 +2046,13 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     openFilesFolder: () => answer(() => undefined),
     openReceived: (id) =>
       answer(() => {
-        const file = receiving.find(id) ?? fail("notFound", `received file ${id}`);
-        if (file.place === "held") {
-          fail("invalid", `${file.name} waits to be kept`);
+        if (!receiving.find(id)) {
+          fail("notFound", `received file ${id}`);
         }
         filesOpened.push(id);
       }),
-    keepReceived: (id) =>
-      answer(() => {
-        let name: string;
-        try {
-          name = receiving.keep(id);
-        } catch {
-          fail("notFound", `held file ${id}`);
-        }
-        setTimeout(() => emitReceive(), 0);
-        return name;
-      }),
-    discardReceived: (id) =>
-      answer(() => {
-        try {
-          receiving.discard(id);
-        } catch {
-          fail("notFound", `held file ${id}`);
-        }
-        setTimeout(() => emitReceive(), 0);
-      }),
 
-    files: () => answer(() => ({ folder: files.folder, files: files.list() })),
-    openFile: (name) =>
-      answer(() => {
-        fileNamed(name);
-        filesOpened.push(name);
-      }),
-    revealFile: (name) =>
-      answer(() => {
-        fileNamed(name);
-        filesRevealed.push(name);
-      }),
-    copyFilesTo: (names) =>
-      answer<FilesReport>(() => {
-        const known = names.filter((name) => files.has(name));
-        return { done: known.length, failed: names.length - known.length, destination: "D:\\Documents" };
-      }),
-    moveFilesTo: (names) =>
-      answer<FilesReport>(() => {
-        const known = names.filter((name) => files.remove(name));
-        setTimeout(() => emitReceive(), 0);
-        return { done: known.length, failed: names.length - known.length, destination: "D:\\Documents" };
-      }),
-    recycleFiles: (names) =>
-      answer<FilesReport>(() => {
-        const known = names.filter((name) => files.remove(name));
-        setTimeout(() => emitReceive(), 0);
-        return { done: known.length, failed: names.length - known.length, destination: null };
-      }),
-
-    search: (query) => answer(() => search(query.filter, query.show, query.limit)),
+    search: (query) => answer(() => search(query.filter, query.show, query.limit, query.fileLimit)),
     searchOverview: () => answer(() => searchOverview()),
     hideWindow: () =>
       answer(() => {
@@ -1402,6 +2082,24 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     onCloseRequested: (listener) => {
       closeListeners.add(listener);
       return () => closeListeners.delete(listener);
+    },
+    onTransferProgress: (listener) => {
+      transferListeners.add(listener);
+      return () => transferListeners.delete(listener);
+    },
+    onExplorerDrag: (listener) => {
+      explorerListeners.add(listener);
+      const stopBrowser = explorerListeners.size === 1 ? browserDrag() : null;
+      return () => {
+        explorerListeners.delete(listener);
+        stopBrowser?.();
+      };
+    },
+    explorerDrop: (dropped, at) => {
+      lastDrop = [...dropped];
+      tellExplorerDrag({ kind: "enter", ...at, count: dropped.length });
+      tellExplorerDrag({ kind: "over", ...at, count: dropped.length });
+      tellExplorerDrag({ kind: "drop", ...at, count: dropped.length });
     },
   };
   return backend;

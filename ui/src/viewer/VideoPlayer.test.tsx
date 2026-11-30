@@ -54,7 +54,7 @@ async function openFirstVideo() {
   backend = createMockBackend({ tick: false, videoStepMs: 5, settings: { show: "videos" } });
   render(<App backend={backend} />);
   const videos = await screen.findAllByRole("button", { name: /^Video of / });
-  await user.click(videos[0]!);
+  await user.dblClick(videos[0]!);
   await screen.findByRole("dialog", { name: "C101210.MP4" });
   return user;
 }
@@ -154,6 +154,7 @@ describe("the video player", () => {
     // Settings tells the copies' space and deletes them.
     await user.keyboard("{Escape}");
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "Storage" }));
     expect(await screen.findByText("for 1 video")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete them" }));
     expect(

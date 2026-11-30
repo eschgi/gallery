@@ -17,6 +17,18 @@ export function makeDe(f: Formatter): Dictionary {
   const foldersDative = (count: number) => (one(count) ? `${n(count)} Ordner` : `${n(count)} Ordnern`);
   const files = (count: number) => (one(count) ? `${n(count)} Datei` : `${n(count)} Dateien`);
   const albums = (count: number) => (one(count) ? `${n(count)} Album` : `${n(count)} Alben`);
+  /** What a selection holds, in a sentence: `9 Elemente`, `2 Dateien und 1 Ordner`. */
+  const what = (itemCount: number, fileCount: number, folderCount: number) =>
+    f.list(
+      [
+        itemCount > 0 ? items(itemCount) : null,
+        fileCount > 0 ? files(fileCount) : null,
+        folderCount > 0 ? folders(folderCount) : null,
+      ].filter((part): part is string => part !== null),
+    );
+  /** Items and files together: `1.234 Elemente und 12 Dateien`. */
+  const itemsAndFiles = (itemCount: number, fileCount: number) =>
+    fileCount === 0 ? items(itemCount) : itemCount === 0 ? files(fileCount) : f.list([items(itemCount), files(fileCount)]);
 
   return {
     loadFailed: "Gallery konnte seine Bibliothek nicht öffnen.",
@@ -24,6 +36,7 @@ export function makeDe(f: Formatter): Dictionary {
     errors: {
       notFound: "Es ist nicht mehr vorhanden.",
       invalid: "Das geht nicht.",
+      exists: "Dort gibt es schon eine Datei oder einen Ordner dieses Namens.",
       database: "Die Bibliothek konnte nicht gelesen oder gespeichert werden.",
       io: "Eine Datei oder ein Ordner konnte nicht gelesen oder geschrieben werden.",
       decode: "Die Datei konnte nicht gelesen werden.",
@@ -36,6 +49,12 @@ export function makeDe(f: Formatter): Dictionary {
     openAlbums: "Alben öffnen",
     timeline: "Zeitachse",
     albums: "Alben",
+    foldersPage: "Ordner",
+    collapse: "Einklappen",
+    expand: "Ausklappen",
+    collapseSidebar: "Seitenleiste einklappen",
+    expandSidebar: "Seitenleiste ausklappen",
+    collapseShortcut: "Strg B",
     recentAlbums: "Letzte Alben",
     newAlbum: "Neues Album",
     settings: "Einstellungen",
@@ -46,23 +65,36 @@ export function makeDe(f: Formatter): Dictionary {
     makingThumbnails: "Miniaturen werden erstellt",
     paused: "Angehalten",
     itemsOf: (done, total) => `${n(done)} von ${itemsDative(total)}`,
-    thumbnailsOf: (done, total) =>
-      one(total) ? `${n(done)} von ${n(total)} Miniatur` : `${n(done)} von ${n(total)} Miniaturen`,
-    itemsFound: (count) => `${items(count)} gefunden`,
     lookingIn: (path) => `Wird durchsucht: ${path}`,
     readingFolder: (path) => `Wird gelesen: ${path}`,
     pausedByUser: "Angehalten, bis Sie fortsetzen",
     pausedOnBattery: "Wartet, bis der PC ans Stromnetz angeschlossen ist",
-    libraryItems: (itemCount, folderCount) => `${items(itemCount)} in ${foldersDative(folderCount)}`,
     watching: "Achtet auf neue Dateien",
     pauseIndexing: "Indizierung anhalten",
     resumeIndexing: "Indizierung fortsetzen",
+    libraryFiles: (fileCount, folderCount) => `${files(fileCount)} in ${foldersDative(folderCount)}`,
+    indexed: "Indiziert",
+    thumbnailsLine: "Miniaturen",
+    filesOf: (done, total) => `${n(done)} von ${files(total)}`,
+    countOf: (done, total) => `${n(done)} von ${n(total)}`,
+    filesIndexed: (done, total) => `${n(done)} von ${files(total)} indiziert`,
+    thumbnailsMade: (done, total) =>
+      one(total) ? `${n(done)} von ${n(total)} Miniatur` : `${n(done)} von ${n(total)} Miniaturen`,
 
     items,
     show: "Anzeigen",
-    showAll: "Alle",
-    showPhotos: "Fotos",
-    showVideos: "Videos",
+    shows: {
+      all: "Fotos und Videos",
+      photos: "Fotos",
+      videos: "Videos",
+      documents: "Dokumente",
+      audio: "Audio",
+      archives: "Archive",
+      other: "Andere",
+      everything: "Alles",
+    },
+    showLabel: (shown) => `Anzeigen: ${shown}`,
+    showNote: "Alles, nach „Hinzugefügt am“ sortiert, ist das, was zuletzt kam.",
     sortBy: "Sortieren nach",
     sortFields: {
       taken: "Aufnahmedatum",
@@ -89,7 +121,8 @@ export function makeDe(f: Formatter): Dictionary {
     },
     groupBy: "Gruppieren nach",
     groupings: { day: "Tag", month: "Monat" },
-    sortNote: "Die Daten gliedern die Zeitachse in Tage oder Monate. Name und Größe zeigen ein einziges Raster.",
+    sortNote:
+      "Die Daten gliedern die Zeitachse in Tage oder Monate; eine Datei, die kein Foto oder Video ist, zählt mit ihrem Änderungsdatum. Name und Größe zeigen ein einziges Raster.",
     sortLabel: (field, order) => `Sortierung: ${field}, ${order}`,
     thumbnailSize: "Miniaturgröße",
 
@@ -104,6 +137,32 @@ export function makeDe(f: Formatter): Dictionary {
     showInExplorer: "Im Explorer anzeigen",
     moveToRecycleBin: "In den Papierkorb verschieben",
     removeFromAlbum: "Aus dem Album entfernen",
+    showInFolders: "Unter Ordner zeigen",
+    showWhereInFolders: (where) => `Unter Ordner zeigen: ${where}`,
+    renameEllipsis: "Umbenennen…",
+    moreActions: "Mehr",
+    pathsCopied: (count) => (one(count) ? "Pfad kopiert" : `${n(count)} Pfade kopiert`),
+    pathsNotCopied: "Der Pfad konnte nicht kopiert werden",
+    slideshowFromHere: "Diashow ab hier",
+    slideshowOfThese: "Diashow mit diesen",
+
+    copyWhatTo: (itemCount, fileCount, folderCount) => `${what(itemCount, fileCount, folderCount)} kopieren nach`,
+    moveWhatTo: (itemCount, fileCount, folderCount) => `${what(itemCount, fileCount, folderCount)} verschieben nach`,
+    copyHere: "Hierher kopieren",
+    moveHere: "Hierher verschieben",
+    anotherFolder: "Anderer Ordner…",
+    destinationNote: "Ein Name, den es dort schon gibt, bekommt eine Nummer: Nichts wird ersetzt.",
+    renameTitle: "Umbenennen",
+    newName: "Neuer Name",
+    invalidName:
+      "Ein Name darf nicht leer sein, kein \\ / : * ? \" < > | enthalten und nicht auf einen Punkt oder ein Leerzeichen enden.",
+    renamedTo: (name) => `Umbenannt in ${name}`,
+    renameNote: "Die Endung bleibt, und ein Name, den eine andere Datei dort hat, ist vergeben.",
+    renameFolderNote: "Ein Name, den ein anderer Ordner dort hat, ist vergeben.",
+    newFolder: "Neuer Ordner",
+    newFolderIn: (folder) => `Neuer Ordner in „${folder}“`,
+    folderName: "Name",
+    folderMade: (name) => `Ordner „${name}“ erstellt`,
 
     addItemsTo: (count) => `${items(count)} hinzufügen zu`,
     findOrName: "Album suchen oder anlegen",
@@ -129,21 +188,103 @@ export function makeDe(f: Formatter): Dictionary {
       one(count)
         ? "Der Ordner gehört nicht zur Bibliothek, darum zeigt Gallery es nicht mehr."
         : "Der Ordner gehört nicht zur Bibliothek, darum zeigt Gallery sie nicht mehr.",
-    recycled: (count) => `${items(count)} in den Papierkorb verschoben`,
+    copiedWhat: (destination, itemCount, fileCount, folderCount) =>
+      `${what(itemCount, fileCount, folderCount)} nach ${destination} kopiert`,
+    movedWhat: (destination, itemCount, fileCount, folderCount) =>
+      `${what(itemCount, fileCount, folderCount)} nach ${destination} verschoben`,
+    recycledWhat: (itemCount, fileCount, folderCount) =>
+      `${what(itemCount, fileCount, folderCount)} in den Papierkorb verschoben`,
+    copiedOf: (done, total, destination) => `${n(done)} von ${n(total)} nach ${destination} kopiert`,
+    movedOf: (done, total, destination) => `${n(done)} von ${n(total)} nach ${destination} verschoben`,
+    recycledOf: (done, total) => `${n(done)} von ${n(total)} in den Papierkorb verschoben`,
+    copyStopped: (done, total, destination) =>
+      done === 0 ? "Gestoppt: Nichts wurde kopiert" : `Gestoppt: ${n(done)} von ${n(total)} nach ${destination} kopiert`,
+    moveStopped: (done, total, destination) =>
+      done === 0
+        ? "Gestoppt: Alles ist, wo es war"
+        : `Gestoppt: ${n(done)} von ${n(total)} nach ${destination} verschoben, der Rest ist, wo er war`,
+    moveStoppedWhole: (count) =>
+      one(count) ? "Gestoppt: Der Ordner ist vollständig, wo er war" : "Gestoppt: Die Ordner sind vollständig, wo sie waren",
+    droppedIn: (destination) => `Was Sie abgelegt haben, wurde nach ${destination} kopiert`,
+    droppedMovedIn: (destination) => `Was Sie abgelegt haben, wurde nach ${destination} verschoben`,
+    transferWhat: (itemCount, fileCount, folderCount) =>
+      itemCount + fileCount + folderCount === 0 ? "nichts" : what(itemCount, fileCount, folderCount),
+    transferCopying: (things, where) => `${things} wird nach ${where} kopiert`,
+    transferMoving: (things, where) => `${things} wird nach ${where} verschoben`,
+    transferCopyingDropped: (where) => `Was Sie abgelegt haben, wird nach ${where} kopiert`,
+    transferMovingDropped: (where) => `Was Sie abgelegt haben, wird nach ${where} verschoben`,
+    transferBytes: (done, total) => `${done} von ${total}`,
+    transferPreparing: "Wird vorbereitet…",
+    transferAnotherDrive: (name) =>
+      `Anderes Laufwerk: Erst wird alles kopiert, und erst dann verlässt ${name} seinen Platz.`,
+    transferStop: "Stoppen",
+    transferStopping: "Wird gestoppt…",
+    transferOnTheWay: (percent) => `Unterwegs · ${percent}`,
+    dragMoveTo: (name) => `Nach ${name} verschieben`,
+    dragCopyTo: (name) => `Nach ${name} kopieren`,
+    dragAskTo: (name) => `Nach ${name} verschieben oder kopieren`,
+    dragHint: (mode, held) => {
+      if (held === "ctrl") {
+        return mode === "ask" ? "Ohne Strg: fragen" : "Ohne Strg: verschieben";
+      }
+      if (held === "shift") {
+        return mode === "ask" ? "Ohne Umschalt: fragen" : "Ohne Umschalt: kopieren";
+      }
+      return mode === "move"
+        ? "Strg: stattdessen kopieren"
+        : mode === "copy"
+          ? "Umschalt: stattdessen verschieben"
+          : "Strg: kopieren · Umschalt: verschieben";
+    },
+    dragIntoItself: "Ein Ordner kann nicht in sich selbst",
+    dragAlreadyHere: "Schon hier",
+    dragOntoFolder: "Auf einen Ordner im Baum oder die Kachel eines Ordners",
+    dropOntoFolder: (mode) =>
+      mode === "copy"
+        ? "Auf einen Ordner, um es dorthin zu kopieren"
+        : mode === "move"
+          ? "Auf einen Ordner, um es dorthin zu verschieben"
+          : "Auf einen Ordner: Gallery fragt, was geschehen soll",
+    dragAskTitle: (things, where) => `${things} nach ${where}`,
+    dropAskTitle: (where) => `Was Sie abgelegt haben, nach ${where}`,
+    recycleWhatQuestion: (itemCount, fileCount, folderCount) =>
+      itemCount + fileCount + folderCount === 1
+        ? itemCount === 1
+          ? "Dieses Element in den Papierkorb verschieben?"
+          : fileCount === 1
+            ? "Diese Datei in den Papierkorb verschieben?"
+            : "Diesen Ordner in den Papierkorb verschieben?"
+        : `${what(itemCount, fileCount, folderCount)} in den Papierkorb verschieben?`,
+    recycleWhatDetail: (count, withFolders) =>
+      withFolders
+        ? "Ein Ordner geht mit allem, was darin ist. Aus dem Papierkorb lässt sich alles wiederherstellen."
+        : one(count)
+          ? "Sie können es aus dem Papierkorb wiederherstellen."
+          : "Sie können sie aus dem Papierkorb wiederherstellen.",
     removedFrom: (count, album) => `${items(count)} aus „${album}“ entfernt`,
     pathCopied: "Pfad kopiert",
     thumbnailsCleared: "Die Miniaturen werden im Hintergrund neu erstellt.",
     albumDeleted: (name) => `Album „${name}“ gelöscht`,
-    recycleQuestion: (count) =>
-      one(count) ? "Dieses Element in den Papierkorb verschieben?" : `${n(count)} Elemente in den Papierkorb verschieben?`,
-    recycleDetail: (count) =>
-      one(count)
-        ? "Sie können es aus dem Papierkorb wiederherstellen."
-        : "Sie können sie aus dem Papierkorb wiederherstellen.",
     cancel: "Abbrechen",
 
     groupCount: (count, selectedCount) =>
       selectedCount > 0 ? `${items(count)} · ${n(selectedCount)} ausgewählt` : items(count),
+    groupCountWithFiles: (itemCount, fileCount, selectedCount) => {
+      const counted = itemCount > 0 ? `${items(itemCount)}, ${files(fileCount)}` : files(fileCount);
+      return selectedCount > 0 ? `${counted} · ${n(selectedCount)} ausgewählt` : counted;
+    },
+    selectGroup: (count, day) => `Alle ${n(count)} vom ${day} auswählen`,
+    deselectGroup: (count, day) => `Alle ${n(count)} vom ${day} abwählen`,
+    parts: {
+      items: "Fotos und Videos",
+      documents: "Dokumente",
+      audio: "Audio",
+      archives: "Archive",
+      other: "Andere",
+    },
+    selectFile: (name) => `${name} auswählen`,
+    deselectFile: (name) => `${name} abwählen`,
+    fileMeta: (kind, size, time) => `${kind} · ${size} · ${time} Uhr`,
     selectDay: (count, day) =>
       one(count) ? `Das Element vom ${day} auswählen` : `Alle ${n(count)} Elemente vom ${day} auswählen`,
     deselectDay: (count, day) =>
@@ -159,11 +300,21 @@ export function makeDe(f: Formatter): Dictionary {
     emptyLibraryText:
       "Fügen Sie einen Ordner hinzu, und Gallery zeigt die Fotos und Videos darin und in allen seinen Unterordnern.",
     emptyIndexingText: "Die ersten Fotos und Videos erscheinen hier, sobald sie gelesen sind.",
-    nothingToShow: { photos: "Hier sind keine Fotos", videos: "Hier sind keine Videos" },
+    nothingToShow: {
+      all: "Hier sind keine Fotos oder Videos",
+      photos: "Hier sind keine Fotos",
+      videos: "Hier sind keine Videos",
+      documents: "Hier sind keine Dokumente",
+      audio: "Hier ist kein Audio",
+      archives: "Hier sind keine Archive",
+      other: "Hier sind keine anderen Dateien",
+      everything: "Hier ist nichts",
+    },
     years: "Jahre",
 
     backToTimeline: "Zurück zur Zeitachse",
     backToAlbum: (name) => `Zurück zu „${name}“`,
+    backToFolder: (name) => `Zurück zu „${name}“`,
     positionOf: (position, count) => `${n(position)} von ${n(count)}`,
     previous: "Vorheriges",
     next: "Nächstes",
@@ -191,7 +342,17 @@ export function makeDe(f: Formatter): Dictionary {
     frameSaved: (name) => `Als ${name} neben dem Video gespeichert`,
     volume: "Lautstärke",
     keyboardShortcuts: "Tastenkombinationen",
-    keyNames: { space: "Leertaste", shift: "Umschalt", esc: "Esc", enter: "Eingabe", tab: "Tab", ctrlEnter: "Strg Eingabe", backspace: "Rücktaste" },
+    keyNames: {
+      space: "Leertaste",
+      shift: "Umschalt",
+      esc: "Esc",
+      enter: "Eingabe",
+      tab: "Tab",
+      ctrlEnter: "Strg Eingabe",
+      backspace: "Rücktaste",
+      delete: "Entf",
+      copyPath: "Strg+Umschalt+C",
+    },
     keys: {
       playPause: "Wiedergabe oder Pause",
       seekShort: "5 Sekunden zurück oder vor",
@@ -307,15 +468,40 @@ export function makeDe(f: Formatter): Dictionary {
     deleteAlbumQuestion: (name) => `Album „${name}“ löschen?`,
     deleteAlbumDetail: "Die Fotos und Videos bleiben, wo sie sind: Nur das Album wird gelöscht.",
 
+    foldersTitle: "Ordner",
+    whereLabel: "Wo",
+    folderSummary: (folderCount, itemCount, fileCount) =>
+      f.list(
+        [
+          folderCount > 0 ? folders(folderCount) : null,
+          itemCount > 0 ? items(itemCount) : null,
+          fileCount > 0 ? files(fileCount) : null,
+        ].filter((part): part is string => part !== null),
+      ) || "Leer",
+    itemsAndFiles,
+    folderTileMeta: (itemCount, fileCount) => (itemCount + fileCount === 0 ? "Leer" : itemsAndFiles(itemCount, fileCount)),
+    emptyFolder: "Nichts in diesem Ordner",
+    noFoldersTitle: "Noch keine Ordner",
+    noFoldersText: "Fügen Sie einen Ordner hinzu, und Gallery zeigt ihn hier mit allem, was darin ist.",
+    selectFolder: (name) => `${name} auswählen`,
+    deselectFolder: (name) => `${name} abwählen`,
+    expandFolder: (name) => `Die Ordner in „${name}“ zeigen`,
+    collapseFolder: (name) => `Die Ordner in „${name}“ ausblenden`,
+    openInFolders: "Unter Ordner öffnen",
+    newFolderInIt: "Neuer Ordner darin",
+    removeFromLibrary: "Aus der Bibliothek entfernen…",
+
     library: "Bibliothek",
     libraryNote: "Die Ordner, die Gallery zeigt, jeweils mit allen Unterordnern.",
-    itemsInFolders: (itemCount, folderCount) => `${items(itemCount)} in ${foldersDative(folderCount)}`,
     folderIndexing: (fraction) => (fraction === null ? "Indizierung" : `Indizierung · ${f.percent(fraction)}`),
     folderMissing: "Nicht gefunden",
-    readAgain: (path) => `${path} erneut lesen`,
-    removeFolder: (path) => `${path} aus der Bibliothek entfernen`,
+    readItAgain: "Erneut lesen",
+    libraryFolderMeta: (itemCount, fileCount, folderCount) =>
+      `${itemsAndFiles(itemCount, fileCount)} in ${foldersDative(folderCount)}`,
     removeFolderQuestion: (path) => `${path} aus der Bibliothek entfernen?`,
-    removeFolderDetail: "Die Fotos und Videos darin bleiben, wo sie sind; Gallery zeigt sie nicht mehr.",
+    removeFolderDetail: "Die Dateien darin bleiben, wo sie sind; Gallery zeigt sie nicht mehr.",
+    filesStay: "Die Dateien darin bleiben, wo sie sind.",
+    phoneFoldersShown: "Was ein Handy sendet, erscheint auch: Seine Ordner stehen unter Vom Handy.",
     remove: "Entfernen",
     addFolder: "Ordner hinzufügen",
     noLibraryFolders: "Noch keine Ordner.",
@@ -337,7 +523,6 @@ export function makeDe(f: Formatter): Dictionary {
     deleteThem: "Löschen",
     convertedDeleted: "Die umgewandelten Videos sind gelöscht. Beim nächsten Abspielen werden sie neu umgewandelt.",
     appearance: "Darstellung",
-    appearanceNote: "Ein Design und eine Akzentfarbe. Fotos und Videos öffnen sich immer auf Schwarz.",
     theme: "Design",
     accent: "Akzentfarbe",
     themes: {
@@ -358,6 +543,111 @@ export function makeDe(f: Formatter): Dictionary {
     },
     language: "Sprache",
     languageNote: "Die Wörter der App. Datum und Zahlen folgen dem Regionalformat von Windows.",
+    settingsTabs: {
+      general: "Allgemein",
+      library: "Bibliothek",
+      clicks: "Klicken und Auswählen",
+      phone: "Vom Handy",
+      appearance: "Darstellung",
+      storage: "Speicher",
+    },
+    readingTitle: "Die Ordner lesen",
+    readingNote: "Wie Gallery verfolgt, was in ihnen ist.",
+    arrivesTitle: "Wo es ankommt",
+    receivingTitle: "Empfangen",
+    receivingNote: "Wann Gallery auf ein Handy wartet und was es zuerst fragt.",
+    openFromPhonePage: "Die Seite Vom Handy öffnen",
+    themeNote: "Fotos und Videos öffnen immer auf Schwarz, welches Design auch gewählt ist.",
+    accentNote: "Markiert die wichtigste Aktion, was ausgewählt ist, die Seite, auf der Sie sind, und den Fokus.",
+    clicksTitle: "Klicken und Auswählen",
+    clicksNote: "Wie ein Klick, ein Drücken und ein Ziehen auf Fotos, Dateien und Ordnern wirken, überall in Gallery.",
+    clickPresets: { explorer: "Wie im Explorer", phone: "Wie auf dem Handy", own: "Eigene" },
+    clickPresetDetails: {
+      explorer: "Ein Klick wählt aus, ein Doppelklick öffnet, Strg + Klick wählt eines dazu.",
+      phone: "Ein Klick öffnet. Gedrückt halten wählt aus, danach wählt ein Klick eines dazu.",
+      own: "Jede Einstellung nach Ihrem Wunsch, für Fotos, Dateien und Ordner getrennt.",
+    },
+    clickGroups: { clicking: "Klick auf eine Kachel", dragging: "Ziehen", touch: "Auf einem Touchscreen" },
+    clickRows: {
+      photoClick: {
+        label: "Ein Klick auf ein Foto oder Video",
+        detail: "In der Zeitachse, einem Album, der Suche und unter Ordner",
+      },
+      fileClick: { label: "Ein Klick auf eine andere Datei", detail: "Ein PDF, ein Dokument, Musik, ein Archiv" },
+      folderClick: { label: "Ein Klick auf einen Ordner", detail: "Die Kachel eines Unterordners unter Ordner" },
+      whileSelected: {
+        label: "Ein Klick, während etwas ausgewählt ist",
+        detail: "Ist eines ausgewählt, der nächste Klick",
+      },
+      pressAndHold: { label: "Gedrückt halten", detail: "Die Maustaste auf einer Kachel gedrückt gehalten" },
+      holdTime: { label: "Wie lange halten", detail: "Bis ein Drücken als gehalten gilt" },
+      rightClick: { label: "Rechtsklick", detail: "Auf eine Kachel" },
+      circles: { label: "Der Kreis auf jeder Kachel", detail: "Ein Klick darauf wählt eines dazu oder ab" },
+      emptyClickClears: { label: "Ein Klick, wo nichts ist", detail: "Hebt die Auswahl auf" },
+      drag: { label: "Auf einen Ordner ziehen", detail: "Eine Kachel oder einen Ordner des Baums" },
+      fromExplorer: { label: "Aus dem Explorer abgelegt", detail: "Dateien und Ordner von außerhalb von Gallery" },
+      tap: { label: "Tippen", detail: "Mit dem Finger oder einem Stift" },
+      touchHold: { label: "Berühren und halten", detail: "Ein Finger auf einer Kachel gehalten" },
+    },
+    clickOptions: {
+      selectIt: "Wählt es aus",
+      openIt: "Öffnet es",
+      selectOnly: "Wählt nur es aus",
+      addOrTakeAway: "Wählt dazu oder ab",
+      stillOpens: "Öffnet trotzdem",
+      openMenu: "Öffnet das Menü",
+      nothing: "Nichts",
+      short: "Kurz",
+      normal: "Normal",
+      long: "Lang",
+      underPointer: "Unter dem Zeiger",
+      always: "Immer",
+      never: "Nie",
+      moveCtrlCopies: "Verschiebt · Strg kopiert",
+      copyShiftMoves: "Kopiert · Umschalt verschiebt",
+      askEachTime: "Fragt jedes Mal",
+      copyIn: "Kopiert es hinein",
+      moveIn: "Verschiebt es hinein",
+    },
+    clicksFixed:
+      "Was auch eingestellt ist: Ein Doppelklick öffnet, Strg + Klick wählt eines dazu oder ab, Umschalt + Klick wählt alles dazwischen aus, die Eingabetaste öffnet, was den Fokus hat, und die Leertaste wählt es aus. Wie schnell ein Doppelklick ist, legt Windows fest.",
+    clicksOpen: (kinds, count) =>
+      count >= 3
+        ? "Ein Klick öffnet"
+        : count <= 0
+          ? "Ein Klick wählt aus, ein Doppelklick öffnet"
+          : `Ein Klick öffnet ${kinds} und wählt den Rest aus`,
+    clickKinds: { photos: "Fotos und Videos", files: "andere Dateien", folders: "Ordner" },
+    clicksHold: { select: "gedrückt halten wählt aus", menu: "gedrückt halten öffnet das Menü" },
+    clicksThen: { add: "danach wählt ein Klick dazu", open: "ein Klick öffnet trotzdem" },
+    tryIt: "Ausprobieren",
+    tryNames: { alps: "Alpen.jpg", lake: "See.jpg", tickets: "Tickets.pdf", trips: "Reisen" },
+    tryWays: {
+      click: "Klick",
+      doubleClick: "Doppelklick",
+      ctrlClick: "Strg + Klick",
+      shiftClick: "Umschalt + Klick",
+      circle: "Der Kreis",
+      hold: "Gedrückt halten",
+      rightClick: "Rechtsklick",
+      tap: "Tippen",
+      touchHold: "Berühren und halten",
+      key: "Die Tastatur",
+      nothing: "Ein Klick, wo nichts ist",
+    },
+    tryDid: {
+      opensPhoto: (name) => `${name} öffnet sich in der Ansicht`,
+      opensFile: (name) => `${name} öffnet sich in seinem Programm`,
+      opensFolder: (name) => `der Ordner ${name} öffnet sich`,
+      selected: (name) => `${name} ausgewählt`,
+      selectedOnly: (name) => `nur ${name} ausgewählt`,
+      added: (name) => `${name} dazu ausgewählt`,
+      tookAway: (name) => `${name} abgewählt`,
+      range: "alles dazwischen ausgewählt",
+      menu: "das Menü von Gallery öffnet sich",
+      cleared: "jetzt ist nichts ausgewählt",
+      kept: "die Auswahl bleibt",
+    },
     sameAsWindows: "Wie Windows",
     about: "Info",
     version: (version) => `Gallery ${version}`,
@@ -419,7 +709,6 @@ export function makeDe(f: Formatter): Dictionary {
     networkKindDetails: { wifi: "WLAN", ethernet: "Kabel zum Router", other: "Netzwerk" },
     done: "Fertig",
     devices: { iPhone: "iPhone", iPad: "iPad", android: "Android-Handy", other: "Ein Handy" },
-    devicesInSentence: { iPhone: "einem iPhone", iPad: "einem iPad", android: "einem Android-Handy", other: "einem Handy" },
     phoneSending: (device, total) => `${device} sendet ${files(total)}`,
     sendingProgress: (done, total, bytes) => `${n(done)} von ${n(total)} · ${bytes}`,
     bytesOf: (done, total) => `${done} von ${total}`,
@@ -432,7 +721,7 @@ export function makeDe(f: Formatter): Dictionary {
     alreadyThere: "Schon auf diesem PC",
     moreToCome: (count) => (one(count) ? `${files(count)} folgt noch` : `${files(count)} folgen noch`),
     sendingNoteFiles: (folder) =>
-      `Dateien kommen nach ${folder} und erscheinen unter Dateien. Die Seite auf dem Handy muss offen bleiben, bis es fertig ist.`,
+      `Dateien kommen nach ${folder} und erscheinen unter Ordner. Die Seite auf dem Handy muss offen bleiben, bis es fertig ist.`,
     sendingNotePhotos:
       "Fotos und Videos erscheinen in der Zeitachse, sobald sie ankommen. Die Seite auf dem Handy muss offen bleiben, bis es fertig ist.",
     arrivals: "Angekommen",
@@ -440,26 +729,12 @@ export function makeDe(f: Formatter): Dictionary {
     photoCount: (count) => (one(count) ? `${n(count)} Foto` : `${n(count)} Fotos`),
     videoCount: (count) => (one(count) ? `${n(count)} Video` : `${n(count)} Videos`),
     fileCount: files,
-    programWaiting: (count) => (one(count) ? `${n(count)} Programm wartet` : `${n(count)} Programme warten`),
     more: (count) => `+${n(count)}`,
     showInTimeline: "In der Zeitachse zeigen",
-    showInFiles: "Unter Dateien zeigen",
     open: "Öffnen",
     nothingArrived: "Diese Woche ist nichts angekommen. Was das Handy sendet, erscheint hier, sobald es ankommt.",
     arrivalsNote:
-      "Was diese Woche angekommen ist. Eine auf diesem PC gelöschte Datei verschwindet auch aus dieser Liste. Alles andere bleibt in der Zeitachse und unter Dateien.",
-    heldTitle: (name) => `${name} wartet auf Sie`,
-    heldDetail: (size) => `Ein Programm, ${size}. Behalten Sie es nur, wenn Sie wissen, wer es gesendet hat und warum.`,
-    keep: "Behalten…",
-    deleteHeld: "Löschen",
-    keepTitle: (name) => `${name} behalten?`,
-    keepDetail: (device) =>
-      `Es ist ein Programm, gesendet von ${device} in diesem Netzwerk. Behalten Sie es nur, wenn Sie wissen, wer es gesendet hat und warum.`,
-    keepWhere: (folder) =>
-      `Behalten kommt es nach ${folder}, und Windows fragt, bevor es ausgeführt wird, wie bei einem Download.`,
-    keepIt: "Behalten",
-    keptToast: (name) => `${name} ist jetzt unter Dateien.`,
-    deletedToast: (name) => `${name} ist im Papierkorb.`,
+      "Was diese Woche angekommen ist. Eine auf diesem PC gelöschte Datei verschwindet auch aus dieser Liste. Alles andere bleibt in der Zeitachse und unter Ordner.",
     receivedThisWeek: (count) => (count === 0 ? "Noch nichts empfangen" : `${files(count)} diese Woche empfangen`),
     changeFolder: "Ändern…",
     receiveFailures: {
@@ -469,8 +744,7 @@ export function makeDe(f: Formatter): Dictionary {
         "Ein Ordner für Empfangenes kann nicht angelegt oder beschrieben werden. Wählen Sie in den Einstellungen einen anderen.",
       other: "Der Empfang konnte nicht starten. Schalten Sie ihn wieder ein.",
     },
-    receiveFolders:
-      "Was ein Handy sendet, kommt in diese zwei Ordner. Nur Fotos und Videos erscheinen in der Zeitachse.",
+    receiveFolders: "Was ein Handy sendet, kommt in diese zwei Ordner, beide in der Bibliothek: Die Seite Ordner zeigt sie.",
     photosAndVideos: "Fotos und Videos",
     everythingElse: "Alles andere",
     receiveAtStart: "Beim Start vom Handy empfangen",
@@ -500,7 +774,6 @@ export function makeDe(f: Formatter): Dictionary {
     quitGallery: "Gallery beenden",
 
     // Dateien
-    filesPage: "Dateien",
     fileKinds: {
       photo: "Foto",
       video: "Video",
@@ -538,29 +811,7 @@ export function makeDe(f: Formatter): Dictionary {
       apk: "Android-App",
     },
     otherFileType: (extension) => `${extension}-Datei`,
-    searchFiles: "Dateien durchsuchen",
-    photosNotHere: (album) =>
-      `Fotos und Videos vom Handy stehen nicht hier: Sie sind in der Zeitachse und im Album ${album}.`,
-    showThem: "Zeigen",
-    noFilesYet: "Noch keine Dateien",
-    noFilesDetail:
-      "Was ein Handy sendet und kein Foto oder Video ist, kommt hier an: PDFs, Dokumente, Archive, alles.",
-    noFileMatches: (query) => `Keine Datei heißt „${query}“`,
-    filesNote:
-      "Eine Datei zeigt ihre erste Seite, wo Windows sie erstellen kann, sonst ihre Art. Ein Doppelklick öffnet sie in ihrem Programm.",
-    selectDayFiles: (count, day) =>
-      one(count) ? `Die Datei vom ${day} auswählen` : `Alle ${n(count)} Dateien vom ${day} auswählen`,
-    deselectDayFiles: (count, day) =>
-      one(count) ? `Auswahl der Datei vom ${day} aufheben` : `Auswahl aller ${n(count)} Dateien vom ${day} aufheben`,
-    filesCopied: (count, destination) => `${files(count)} nach ${destination} kopiert`,
-    filesMoved: (count, destination) => `${files(count)} nach ${destination} verschoben`,
-    filesRecycled: (count) => `${files(count)} in den Papierkorb verschoben`,
-    filesFailed: (count) => (one(count) ? `${n(count)} ging nicht` : `${n(count)} gingen nicht`),
-    recycleFilesQuestion: (count) =>
-      one(count) ? "Diese Datei in den Papierkorb verschieben?" : `${n(count)} Dateien in den Papierkorb verschieben?`,
     fileFacts: (kind, size) => `${kind} · ${size}`,
-    receivedWhen: (when) => `empfangen ${when}`,
-    receivedFrom: (when, device, folder) => `Empfangen ${when} von ${device} · ${folder}`,
     addedWhen: (when, folder) => `Hinzugefügt ${when} · ${folder}`,
 
     // Suche

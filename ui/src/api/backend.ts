@@ -6,9 +6,8 @@ import type {
   AlbumSummary,
   CacheInfo,
   CopyReport,
-  FileList,
-  FilesReport,
   FolderCount,
+  FolderNode,
   IndexStatus,
   ItemDetails,
   LibraryChange,
@@ -20,12 +19,15 @@ import type {
   SearchOverview,
   SearchQuery,
   SearchResults,
+  Selection,
   Settings,
   StartupState,
   SettingsPatch,
   SystemInfo,
+  Target,
   Timeline,
   TimelineQuery,
+  TransferProgress,
   VideoCacheInfo,
   VideoInfo,
   VideoPreparation,
@@ -62,14 +64,37 @@ export interface Backend {
   deleteAlbum(albumId: number): Promise<void>;
   hideFolderAlbum(folderId: number, hidden: boolean): Promise<void>;
 
-  /** Asks for a folder and copies the items into it; null when the user cancels the picker. */
-  copyTo(itemIds: number[]): Promise<CopyReport | null>;
-  /** Asks for a folder and moves the items into it; null when the user cancels the picker. */
-  moveTo(itemIds: number[]): Promise<MoveReport | null>;
-  /** Returns how many were moved. */
-  moveToRecycleBin(itemIds: number[]): Promise<number>;
+  /**
+   * Copies items, files and folders into a folder of the library, or with none given asks for one first; null when
+   * the user cancels the picker. With a transfer id, onTransferProgress tells how far it is and stopTransfer stops it.
+   */
+  copyTo(selection: Selection, destination?: string | null, transfer?: number): Promise<CopyReport | null>;
+  /**
+   * Moves items, files and folders into a folder of the library, or with none given asks for one first; null when the
+   * user cancels the picker. With a transfer id, onTransferProgress tells how far it is and stopTransfer stops it.
+   */
+  moveTo(selection: Selection, destination?: string | null, transfer?: number): Promise<MoveReport | null>;
+  /** Copies what was last dropped onto the window from Explorer into a folder of the library. */
+  copyDropped(folderId: number, transfer?: number): Promise<CopyReport>;
+  /** Moves what was last dropped onto the window from Explorer into a folder of the library. */
+  moveDropped(folderId: number, transfer?: number): Promise<MoveReport>;
+  /** Stops a copy or a move started with this transfer id: it stops between files and keeps what it did. */
+  stopTransfer(transfer: number): Promise<void>;
+  /** Moves items, files and folders to the Recycle Bin; returns how many went. */
+  moveToRecycleBin(selection: Selection): Promise<number>;
+  /** Renames an item, a file or a folder where it is; returns its name now. A name taken fails with `exists`. */
+  rename(target: Target, name: string): Promise<string>;
+  /** Makes a folder in a folder of the library; a name taken fails with `exists`. */
+  createFolder(parentId: number, name: string): Promise<FolderNode>;
+  /** Every folder of the library folders, each library folder before those below it. */
+  folders(): Promise<FolderNode[]>;
   revealInExplorer(itemId: number): Promise<void>;
   openInDefaultApp(itemId: number): Promise<void>;
+  /** Shows a folder in Explorer, chosen in the folder it is in. */
+  revealFolder(folderId: number): Promise<void>;
+  /** Opens a file that is no photo or video in its own program. */
+  openFile(fileId: number): Promise<void>;
+  revealFile(fileId: number): Promise<void>;
 
   /** A video's facts, its type with its codecs for the WebView's `canPlayType`, and whether Gallery can convert it. */
   videoInfo(id: number): Promise<VideoInfo>;
@@ -99,8 +124,8 @@ export interface Backend {
   setFullscreen(fullscreen: boolean): Promise<void>;
 
   thumbnailUrl(id: number, stamp: number, size: ThumbnailSize): string;
-  /** A file of the files folder as the system draws it (a PDF's first page); it fails where the system draws none. */
-  fileThumbnailUrl(name: string, stamp: number, size: ThumbnailSize): string;
+  /** A file that is no photo or video as the system draws it (a PDF's first page); it fails where it draws none. */
+  fileThumbnailUrl(fileId: number, stamp: number, size: ThumbnailSize): string;
   /** The original file, for what the WebView shows itself (ItemDetails.viewable). */
   originalUrl(path: string): string;
 
@@ -116,22 +141,8 @@ export interface Backend {
   /** Asks for the files folder, for every file that is no photo or video; null when the user cancels the picker. */
   pickReceiveFilesFolder(): Promise<ReceiveStatus | null>;
   openFilesFolder(): Promise<void>;
-  /** Opens a file a phone sent in its own program; not one held. */
+  /** Opens a file a phone sent in its own program. */
   openReceived(id: string): Promise<void>;
-  /** Keeps a program, a script or a shortcut a phone sent, into the files folder; returns its name there. */
-  keepReceived(id: string): Promise<string>;
-  /** Moves a held program, script or shortcut to the Recycle Bin. */
-  discardReceived(id: string): Promise<void>;
-
-  /** The files folder and its files, the newest first. */
-  files(): Promise<FileList>;
-  openFile(name: string): Promise<void>;
-  revealFile(name: string): Promise<void>;
-  /** Asks for a folder and copies the files into it; null when the user cancels the picker. */
-  copyFilesTo(names: string[]): Promise<FilesReport | null>;
-  /** Asks for a folder and moves the files into it; null when the user cancels the picker. */
-  moveFilesTo(names: string[]): Promise<FilesReport | null>;
-  recycleFiles(names: string[]): Promise<FilesReport>;
 
   /** Searches the albums, the items and the files; a search for nothing finds nothing. */
   search(query: SearchQuery): Promise<SearchResults>;
@@ -152,4 +163,17 @@ export interface Backend {
   onVideoProgress(listener: (preparation: VideoPreparation) => void): () => void;
   /** The window was closed the first time while Gallery stays in the notification area: the UI says so, then hides it. */
   onCloseRequested(listener: () => void): () => void;
+  /** How far a copy or a move started with a transfer id is. */
+  onTransferProgress(listener: (transfer: number, progress: TransferProgress) => void): () => void;
+  /** Files and folders dragged from Explorer over the window: where the pointer is, and when they are dropped. */
+  onExplorerDrag(listener: (drag: ExplorerDrag) => void): () => void;
+}
+
+/** Files and folders dragged from Explorer over the window, the pointer in the page's pixels. */
+export interface ExplorerDrag {
+  kind: "enter" | "over" | "drop" | "leave";
+  x: number;
+  y: number;
+  /** How many files and folders, as Explorer gives them. */
+  count: number;
 }

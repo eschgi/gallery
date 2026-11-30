@@ -1,0 +1,47 @@
+/* The ring that fills at the pointer while the mouse is held on a tile: shown once the press lasts longer than a click. */
+.hold-ring {
+  position: fixed;
+  z-index: 70;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  pointer-events: none;
+  opacity: 0;
+  animation: hold-ring-show 0.01s linear 0.15s forwards;
+}
+
+.hold-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.hold-ring-track {
+  fill: rgb(0 0 0 / 0.35);
+  stroke: rgb(255 255 255 / 0.35);
+  stroke-width: 3;
+}
+
+.hold-ring-fill {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: hold-ring-fill var(--hold-ms, 500ms) linear forwards;
+}
+
+@keyframes hold-ring-show {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes hold-ring-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}

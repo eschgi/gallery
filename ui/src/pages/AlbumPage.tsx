@@ -54,13 +54,13 @@ export function AlbumPage({ album }: { album: AlbumRef }) {
         viewKey={`album:${album.kind}:${album.id}`}
         backLabel={t.backToAlbum(summary.name)}
         ownAlbum={album.kind === "own" ? summary : null}
-        title={(total) => (
+        title={(counted) => (
           <>
             <button type="button" className="icon-btn page-back" aria-label={t.albums} title={t.albums} onClick={back}>
               <ArrowLeft size={20} strokeWidth={2} aria-hidden />
             </button>
             <h1 className="page-album-name">{summary.name}</h1>
-            <span className="page-count">{t.albumMeta(total ?? summary.itemCount, span)}</span>
+            <span className="page-count">{t.albumMeta(counted?.items ?? summary.itemCount, span)}</span>
             {summary.kind === "folder" && summary.path && (
               <span className="page-path" title={summary.path}>
                 <Folder size={13} strokeWidth={2} aria-hidden />

@@ -18,7 +18,9 @@ paths:
   the primary action, the selection, the active page and focus.
 - No pop-up the browser draws (`select`, date pickers): the UI's own menus and popovers (`src/components/`). An icon
   button names itself with `aria-label` and a `title`. A header's named actions (`btn-collapsible`) become icons where
-  their names do not fit, as `useCompactActions` in `TimelineView.tsx` measures: a new action needs no width of its own.
+  their names do not fit, as `useCompactActions` in `TimelineView.tsx` measures (`data-compact`); where even then the
+  bar is short, the menus Show and Sort (`btn-iconed`) keep their icons alone (`data-compact="more"`): a new action
+  needs no width of its own, and a title that shortens itself marks its parts `data-fit`.
 - Full screen is the window's, through `useFullscreen` (`src/state/fullscreen.tsx`), never the DOM's
   `requestFullscreen`, which fills only the WebView. Esc leaves it first, unless a dialog, a popover or the slideshow is
   open: those close themselves.
@@ -41,5 +43,27 @@ paths:
 - The search window (`src/search/SearchPalette.tsx`) is the app's, over any page (Ctrl K is caught once, in `App.tsx`);
   what words could mean beyond a name is read in the UI's language by `src/search/query.ts` and handed to the core as
   filters. Its page of results reuses `TimelineView` (`search`, a fixed `show`, `openItem`).
-- The page From phone groups what arrived into deliveries (`src/receive/deliveries.ts`); a held program's card
-  (`src/receive/HeldCard.tsx`) is the pages From phone's and Files' alike.
+- The page From phone groups what arrived into deliveries (`src/receive/deliveries.ts`) and asks for the status again
+  when it opens: with the folders not watched, nothing else tells it what was deleted meanwhile.
+- One selection holds items by their ids and files that are no photo or video by their keys (`fileKey`, the id made
+  negative), and on the page Folders the subfolders in a set of their own; `operandsOf` turns them into the core's
+  `Selection`. The viewer and the slideshow go through items alone (`order`), a range and Ctrl+A through everything
+  shown (`selectable`). The operations and their dialogs are `src/folders/Operations.tsx` (`useOperations`), wherever
+  they are offered.
+- Drag and drop on the page Folders is the pointer's (`src/folders/drag.tsx`), never the browser's: on Windows the
+  window takes the drag and drop of files from Explorer (`onExplorerDrag`, then `copyDropped` or `moveDropped` by the
+  folder's id, or a menu that asks, as set). A drop element names its folder (`data-drop-folder`, `data-drop-place`);
+  the drag's state is a small store, so that only the ghost follows the pointer. Copies and moves run as transfers
+  (`src/folders/transfers.tsx`): the card at the bottom follows them by id and stops them.
+- A tile goes as Settings › *Clicks and selection* says (`settings.clicks`), Explorer's way by default: a tile tells
+  what was done to it (`tileEvents` in `src/timeline/Cells.tsx`: a click, a double-click, Enter, Space, a press, a
+  right-click, the menu key) and the view decides by `src/clicks/clicks.ts`, one pure decision that Settings' *Try it*
+  shares, so a new tile or a new way to click goes through both. Ctrl, Shift, the double-click, Enter and Space stay as
+  they are whatever is set. A double-click counts only where both of its clicks were (`countsHere`,
+  `src/components/doubleClick.ts`): a second click on what the first one opened does nothing. A press held is
+  `holdPress` (`src/clicks/press.ts`), which swallows the click its release makes. Gallery's menu is
+  `src/components/ContextMenu.tsx`; a tile's entries are made in `TimelineView.tsx`, a folder's in
+  `src/folders/folderMenu.tsx`; the browser's own menu shows only in fields and in `.selectable` text (`App.tsx`).
+- A day's files follow its items as tiles of one size (`cellFor`), their padding reaching into the margin so that
+  previews line up with the photos, each kind under a subtitle where the day holds more than one: the layout
+  (`layoutTimeline`) places them, the grid (`TimelineGrid.tsx`, `Cells.tsx`) only draws what it is given.

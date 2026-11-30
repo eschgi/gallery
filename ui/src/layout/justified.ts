@@ -1,9 +1,32 @@
 // The timeline's justified rows, laid out from the items' aspect ratios alone: rows of one height, as Google Photos
 // and Immich have them, so that the scroll height and the scrubber are right before a thumbnail has loaded. The
 // timeline lays out every day this way, or every month's days as one, and the page draws only the blocks near the
-// viewport.
+// viewport. A day's files that are no photo or video follow its items as tiles of one size, by their kind, each kind
+// under a subtitle where the day holds more than one; the page Folders puts its subfolders' tiles above everything.
 
-import type { GroupBy, TimelineGroup } from "../api/types";
+import type { FileKind, GroupBy, TimelineGroup } from "../api/types";
+
+/** The kinds of files a day shows apart, in the menu Show's order. */
+export type FilePart = "documents" | "audio" | "archives" | "other";
+/** What a subtitle names: a day's photos and videos, or one kind of its other files. */
+export type DayPart = "items" | FilePart;
+export const FILE_PARTS: readonly FilePart[] = ["documents", "audio", "archives", "other"];
+
+export function partOf(kind: FileKind): FilePart {
+  switch (kind) {
+    case "pdf":
+    case "document":
+    case "spreadsheet":
+    case "presentation":
+      return "documents";
+    case "audio":
+      return "audio";
+    case "archive":
+      return "archives";
+    default:
+      return "other";
+  }
+}
 
 export interface JustifyOptions {
   /** The width the tiles fill. */
@@ -110,20 +133,57 @@ export function justify(
   return { rows, height: top - gap };
 }
 
+/** A tile of one size: an item (its place in the order shown) or a file (its group, and its place among its files). */
+export interface CellBox {
+  left: number;
+  width: number;
+  item: number | null;
+  file: readonly [group: number, index: number] | null;
+}
+
+/** A subfolder's tile on the page Folders: its place in the subfolders shown. */
+export interface FolderBox {
+  index: number;
+  left: number;
+  width: number;
+}
+
 /**
  * What the timeline draws, from the top: a month's heading (its items the `count` from the place `first` on in the
- * order shown), a day's heading (`group`, the day's index in the timeline's groups) and a row of tiles, each tile's
- * `index` the item's place in the order shown.
+ * order shown, its days the groups from `groupFrom` up to `groupTo`), a day's heading (`group`, the day's index in the
+ * timeline's groups), a row of tiles, each tile's `index` the item's place in the order shown, a subtitle, a row of
+ * tiles of one size, and a row of subfolders.
  */
 export type Block =
-  | { kind: "month"; top: number; height: number; month: string; year: number; first: number; count: number }
+  | {
+      kind: "month";
+      top: number;
+      height: number;
+      month: string;
+      year: number;
+      first: number;
+      count: number;
+      groupFrom: number;
+      groupTo: number;
+    }
   | { kind: "day"; top: number; height: number; group: number; year: number }
-  | { kind: "row"; top: number; height: number; year: number; tiles: TileBox[] };
+  | { kind: "row"; top: number; height: number; year: number; tiles: TileBox[] }
+  | { kind: "subtitle"; top: number; height: number; year: number; part: DayPart }
+  | { kind: "cells"; top: number; height: number; year: number; cells: CellBox[] }
+  | { kind: "folders"; top: number; height: number; year: number; folders: FolderBox[] };
 
 export interface TimelineLayout {
   blocks: Block[];
   height: number;
   width: number;
+}
+
+/** Tiles of one size: at least `minWidth` wide, `height` tall, `gap` apart; their padding reaches `bleed` beyond the edges. */
+export interface CellOptions {
+  minWidth: number;
+  height: number;
+  gap: number;
+  bleed: number;
 }
 
 export interface TimelineLayoutOptions extends JustifyOptions {
@@ -133,14 +193,66 @@ export interface TimelineLayoutOptions extends JustifyOptions {
   dayHeight: number;
   /** Below a day's last row, or by month below a month's. */
   dayGap: number;
+  /** The files' tiles, and every tile of a grid that mixes items and files. */
+  cell?: CellOptions;
+  subtitleHeight?: number;
+  /** Between a day's items and its files, and between two kinds. */
+  partGap?: number;
+  /** The page Folders: how many subfolders head the page, and their tiles. */
+  folderCount?: number;
+  folder?: CellOptions;
 }
 
-export const TIMELINE_METRICS = { gap: 4, monthHeight: 60, dayHeight: 46, dayGap: 22 } as const;
+export const TIMELINE_METRICS = {
+  gap: 4,
+  monthHeight: 60,
+  dayHeight: 46,
+  dayGap: 22,
+  subtitleHeight: 30,
+  partGap: 14,
+} as const;
 
 /** The row height for Settings.thumbnailSize 1 to 5. */
 export function rowHeightFor(size: number): number {
   const heights = [112, 144, 180, 236, 312];
   return heights[Math.min(5, Math.max(1, Math.round(size))) - 1]!;
+}
+
+/**
+ * A file's tile for a row height: its preview as tall as most of the row, below it its name on up to two lines, its
+ * facts and, with `where`, the folder it is in. Its padding reaches into the margin, so that previews line up with
+ * the photos.
+ */
+export function cellFor(rowHeight: number, where = true): CellOptions {
+  return {
+    minWidth: Math.round(rowHeight * 0.82) + 16,
+    height: cellPreviewHeight(rowHeight) + (where ? 100 : 80),
+    gap: 10,
+    bleed: 8,
+  };
+}
+
+/** The preview's height within a file's tile (cellFor). */
+export function cellPreviewHeight(rowHeight: number): number {
+  return Math.round(rowHeight * 0.72);
+}
+
+/** Lays tiles of one size out in rows, left to right: the boxes of each row. */
+export function cellGrid<T>(things: readonly T[], width: number, cell: CellOptions): { left: number; width: number; thing: T }[][] {
+  const span = width + 2 * cell.bleed;
+  const columns = Math.max(1, Math.floor((span + cell.gap) / (cell.minWidth + cell.gap)));
+  const cellWidth = (span - (columns - 1) * cell.gap) / columns;
+  const rows: { left: number; width: number; thing: T }[][] = [];
+  things.forEach((thing, index) => {
+    const column = index % columns;
+    if (column === 0) {
+      rows.push([]);
+    }
+    const left = Math.round(-cell.bleed + column * (cellWidth + cell.gap));
+    const right = Math.round(-cell.bleed + column * (cellWidth + cell.gap) + cellWidth);
+    rows[rows.length - 1]!.push({ left, width: right - left, thing });
+  });
+  return rows;
 }
 
 /**
@@ -161,6 +273,9 @@ export function layoutTimeline(groups: readonly TimelineGroup[], options: Timeli
       place += 1;
     }
   }
+  const cell = options.cell ?? cellFor(options.rowHeight);
+  const subtitleHeight = options.subtitleHeight ?? TIMELINE_METRICS.subtitleHeight;
+  const partGap = options.partGap ?? TIMELINE_METRICS.partGap;
 
   const blocks: Block[] = [];
   let top = 0;
@@ -172,6 +287,72 @@ export function layoutTimeline(groups: readonly TimelineGroup[], options: Timeli
     }
     top += laid.height + gapAfter;
   };
+  /** Tiles of one size in rows, and the gap after them. */
+  const cells = (things: readonly Omit<CellBox, "left" | "width">[], year: number, gapAfter: number) => {
+    const laid = cellGrid(things, options.width, cell);
+    laid.forEach((row, rowIndex) => {
+      blocks.push({
+        kind: "cells",
+        top,
+        height: cell.height,
+        year,
+        cells: row.map((box) => ({ ...box.thing, left: box.left, width: box.width })),
+      });
+      top += cell.height + (rowIndex === laid.length - 1 ? gapAfter : cell.gap);
+    });
+  };
+  const subtitle = (part: DayPart, year: number) => {
+    blocks.push({ kind: "subtitle", top, height: subtitleHeight, year, part });
+    top += subtitleHeight;
+  };
+  /** A day's (or a month's) items from `from` to `to`, then the files of its groups by kind, each under a subtitle
+   * where there is more than one part. */
+  const body = (from: number, to: number, groupIndexes: readonly number[], year: number) => {
+    const byPart = new Map<FilePart, [number, number][]>();
+    for (const groupIndex of groupIndexes) {
+      groups[groupIndex]!.files?.forEach((file, fileIndex) => {
+        const part = partOf(file[1]);
+        const list = byPart.get(part) ?? [];
+        list.push([groupIndex, fileIndex]);
+        byPart.set(part, list);
+      });
+    }
+    const parts = FILE_PARTS.filter((part) => byPart.has(part));
+    const titled = (to > from ? 1 : 0) + parts.length > 1;
+    if (to > from) {
+      if (titled) {
+        subtitle("items", year);
+      }
+      rows(from, to, year, parts.length > 0 ? partGap : options.dayGap);
+    }
+    parts.forEach((part, partIndex) => {
+      if (titled) {
+        subtitle(part, year);
+      }
+      const files = byPart.get(part)!.map((file) => ({ item: null, file }));
+      cells(files, year, partIndex === parts.length - 1 ? options.dayGap : partGap);
+    });
+  };
+
+  // The page Folders: its subfolders first, as tiles of the files' size without where they are.
+  if (options.folderCount && options.folderCount > 0) {
+    const folder = options.folder ?? cellFor(options.rowHeight, false);
+    const laid = cellGrid(
+      Array.from({ length: options.folderCount }, (_, index) => index),
+      options.width,
+      folder,
+    );
+    laid.forEach((row, rowIndex) => {
+      blocks.push({
+        kind: "folders",
+        top,
+        height: folder.height,
+        year: 0,
+        folders: row.map((box) => ({ index: box.thing, left: box.left, width: box.width })),
+      });
+      top += folder.height + (rowIndex === laid.length - 1 ? options.dayGap : folder.gap);
+    });
+  }
 
   let start = 0;
   let index = 0;
@@ -179,7 +360,28 @@ export function layoutTimeline(groups: readonly TimelineGroup[], options: Timeli
     const group = groups[index]!;
     const day = options.groupBy === null ? null : group.day;
     if (!day) {
-      rows(start, start + group.items.length, 0, options.gap);
+      if (group.sequence) {
+        // Items and files in one grid of tiles of one size, in their order.
+        const mixed: Omit<CellBox, "left" | "width">[] = [];
+        let item = start;
+        let file = 0;
+        for (const next of group.sequence) {
+          if (next === "i") {
+            mixed.push({ item: item++, file: null });
+          } else {
+            mixed.push({ item: null, file: [index, file++] });
+          }
+        }
+        cells(mixed, 0, options.gap);
+      } else {
+        if (group.items.length > 0) {
+          rows(start, start + group.items.length, 0, options.gap);
+        }
+        const files = (group.files ?? []).map((_, fileIndex) => ({ item: null, file: [index, fileIndex] as const }));
+        if (files.length > 0) {
+          cells(files, 0, options.gap);
+        }
+      }
       start += group.items.length;
       index += 1;
       continue;
@@ -193,16 +395,27 @@ export function layoutTimeline(groups: readonly TimelineGroup[], options: Timeli
       monthEnd += groups[end]!.items.length;
       end += 1;
     }
-    blocks.push({ kind: "month", top, height: options.monthHeight, month, year, first: start, count: monthEnd - start });
+    blocks.push({
+      kind: "month",
+      top,
+      height: options.monthHeight,
+      month,
+      year,
+      first: start,
+      count: monthEnd - start,
+      groupFrom: index,
+      groupTo: end,
+    });
     top += options.monthHeight;
     if (options.groupBy === "month") {
-      rows(start, monthEnd, year, options.dayGap);
+      const monthGroups = Array.from({ length: end - index }, (_, offset) => index + offset);
+      body(start, monthEnd, monthGroups, year);
     } else {
       for (let dayIndex = index; dayIndex < end; dayIndex += 1) {
         const dayEnd = start + groups[dayIndex]!.items.length;
         blocks.push({ kind: "day", top, height: options.dayHeight, group: dayIndex, year });
         top += options.dayHeight;
-        rows(start, dayEnd, year, options.dayGap);
+        body(start, dayEnd, [dayIndex], year);
         start = dayEnd;
       }
     }

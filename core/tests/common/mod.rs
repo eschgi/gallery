@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use gallery_core::{IndexState, Library, LibraryEvent, TimelineQuery};
+use gallery_core::{FileKind, IndexState, Library, LibraryEvent, ShowFilter, TimelineQuery};
 use image::{Rgb, RgbImage};
 
 /// A JPEG's EXIF, as far as the tests need it.
@@ -479,6 +479,22 @@ pub fn wait_for(seconds: u64, mut condition: impl FnMut() -> bool) -> bool {
         std::thread::sleep(Duration::from_millis(100));
     }
     condition()
+}
+
+/// The files that are no photo or video, by name and kind, as the timeline shows them with everything.
+pub fn other_files(library: &Library) -> Vec<(String, FileKind)> {
+    let query = TimelineQuery {
+        show: ShowFilter::Everything,
+        ..TimelineQuery::default()
+    };
+    library
+        .timeline(&query)
+        .unwrap()
+        .groups
+        .into_iter()
+        .flat_map(|group| group.files)
+        .map(|file| (file.2, file.1))
+        .collect()
 }
 
 /// The ids in the timeline's order, sorted by the date taken, newest first.

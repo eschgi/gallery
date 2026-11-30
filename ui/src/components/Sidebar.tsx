@@ -1,13 +1,16 @@
-// The sidebar: Search (Ctrl K, the search window), Timeline, Albums, Files, From phone, the recent albums, the
-// library's state and Settings.
+// The sidebar: Search (Ctrl K, the search window), Timeline, Albums, Folders, From phone, the recent albums, how far
+// the library is (its files indexed, its thumbnails made) and Settings. Ctrl B collapses it to a rail of icons, each
+// named beside it under the pointer.
 
 import {
   BookImage,
   CircleCheck,
-  FileText,
+  FolderTree,
   Image as ImageIcon,
   Images,
   LoaderCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   Plus,
@@ -15,7 +18,7 @@ import {
   Settings as SettingsIcon,
   Smartphone,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/i18n";
 import {
   errorText,
@@ -38,6 +41,7 @@ function SearchButton({ onSearch }: { onSearch(): void }) {
       <Search size={16} strokeWidth={2} aria-hidden />
       <span className="sidebar-search-label">{t.search}</span>
       <kbd className="sidebar-search-key">{t.searchShortcut}</kbd>
+      <Tip label={t.search} note={t.searchShortcut} />
     </button>
   );
 }
@@ -46,7 +50,6 @@ function NavRow({
   icon,
   label,
   count,
-  countLabel,
   dot,
   active,
   onClick,
@@ -54,8 +57,6 @@ function NavRow({
   icon: ReactNode;
   label: string;
   count?: string;
-  /** What the count stands for, where it is no plain number of things: a program waiting. */
-  countLabel?: string;
   /** A green dot that says the page's thing is on, with its words for a screen reader. */
   dot?: string;
   active: boolean;
@@ -65,124 +66,220 @@ function NavRow({
     <button type="button" className="nav-row" aria-current={active ? "page" : undefined} onClick={onClick}>
       <span className="nav-icon">{icon}</span>
       <span className="nav-label">{label}</span>
-      {count &&
-        (countLabel ? (
-          <span className="nav-badge" role="img" aria-label={countLabel} title={countLabel}>
-            {count}
-          </span>
-        ) : (
-          <span className="nav-count">{count}</span>
-        ))}
+      {count && <span className="nav-count">{count}</span>}
       {dot && <span className="nav-dot" role="img" aria-label={dot} title={dot} />}
+      <Tip label={label} note={dot ?? count} />
     </button>
   );
 }
 
-function IndexingCard() {
-  const backend = useBackend();
+/** What a row of the collapsed sidebar is, beside it while the pointer is on it. */
+function Tip({ label, note }: { label: string; note?: string | undefined }) {
+  return (
+    <span className="sidebar-tip" aria-hidden>
+      {label}
+      {note && <span className="sidebar-tip-note">{note}</span>}
+    </span>
+  );
+}
+
+/** How far the library is: its files indexed, its thumbnails made, or that it is up to date. */
+function useProgress() {
   const { t } = useI18n();
-  const { status, set } = useIndexStatus();
+  const { status } = useIndexStatus();
   const { folders } = useLibrary();
   const { settings } = useSettings();
-  const toast = useToast();
-
-  const pause = (paused: boolean) => {
-    backend.pauseIndexing(paused).then(set, (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }));
-  };
-
-  if (status.state === "idle") {
-    const items = folders.reduce((sum, folder) => sum + folder.itemCount, 0);
-    return (
-      <div className="index-card" data-state="idle">
-        <div className="index-head">
-          <CircleCheck size={16} strokeWidth={2} aria-hidden />
-          <span className="index-title">{t.upToDate}</span>
-        </div>
-        <p className="index-line">{t.libraryItems(items, folders.length)}</p>
-        {settings.watchFolders && <p className="index-line index-quiet">{t.watching}</p>}
-      </div>
-    );
-  }
-
-  const thumbnails = status.state === "thumbnails";
-  const done = thumbnails ? status.thumbnailsDone : status.itemsRead;
-  const total = thumbnails ? status.thumbnailsTotal : status.itemsTotal;
-  const fraction = total > 0 ? Math.min(1, done / total) : 0;
+  const done = status.state === "idle";
   const paused = status.state === "paused";
-  const title = paused ? t.paused : thumbnails ? t.makingThumbnails : t.indexing;
-  let detail: string | null = null;
+  const files = status.itemsTotal + status.filesTotal;
+  // The other files are read as the folders are listed: what the folder tells of them is all there is.
+  const read = Math.min(files, status.itemsRead + status.filesTotal);
+  const libraryFiles = folders.reduce((sum, folder) => sum + folder.itemCount + folder.fileCount, 0);
+  const folderCount = folders.reduce((sum, folder) => sum + folder.folderCount, 0);
+  const title = done
+    ? t.upToDate
+    : paused
+      ? t.paused
+      : status.state === "thumbnails"
+        ? t.makingThumbnails
+        : t.indexing;
+  let note: string | null = null;
   if (paused) {
-    detail = status.pausedReason === "battery" ? t.pausedOnBattery : t.pausedByUser;
+    note = status.pausedReason === "battery" ? t.pausedOnBattery : t.pausedByUser;
   } else if (status.state === "scanning" && status.currentFolder) {
-    detail = t.lookingIn(status.currentFolder);
+    note = t.lookingIn(status.currentFolder);
   } else if (status.state === "reading" && status.currentFolder) {
-    detail = t.readingFolder(status.currentFolder);
+    note = t.readingFolder(status.currentFolder);
   }
+  const share =
+    files + status.thumbnailsTotal > 0 ? (read + status.thumbnailsDone) / (files + status.thumbnailsTotal) : 0;
+  return {
+    status,
+    done,
+    paused,
+    title,
+    note,
+    lines: done
+      ? []
+      : [
+          { label: t.indexed, count: t.filesOf(read, files), fraction: files > 0 ? read / files : 0 },
+          {
+            label: t.thumbnailsLine,
+            count: t.countOf(status.thumbnailsDone, status.thumbnailsTotal),
+            fraction: status.thumbnailsTotal > 0 ? status.thumbnailsDone / status.thumbnailsTotal : 0,
+          },
+        ],
+    /** The two lines the collapsed sidebar's ring tells beside it. */
+    summary: done
+      ? [t.libraryFiles(libraryFiles, folderCount), settings.watchFolders ? t.watching : null]
+      : [t.filesIndexed(read, files), t.thumbnailsMade(status.thumbnailsDone, status.thumbnailsTotal)],
+    share: Math.min(1, share),
+    libraryLine: t.libraryFiles(libraryFiles, folderCount),
+    watching: settings.watchFolders,
+  };
+}
 
+function PauseButton({ paused }: { paused: boolean }) {
+  const backend = useBackend();
+  const { t } = useI18n();
+  const { set } = useIndexStatus();
+  const toast = useToast();
+  const label = paused ? t.resumeIndexing : t.pauseIndexing;
   return (
-    <div className="index-card" data-state={status.state}>
+    <button
+      type="button"
+      className="icon-btn icon-btn-sm index-pause"
+      aria-label={label}
+      title={label}
+      onClick={() =>
+        backend
+          .pauseIndexing(!paused)
+          .then(set, (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }))
+      }
+    >
+      {paused ? (
+        <Play size={14} strokeWidth={2.25} fill="currentColor" aria-hidden />
+      ) : (
+        <Pause size={14} strokeWidth={2.25} fill="currentColor" aria-hidden />
+      )}
+    </button>
+  );
+}
+
+function ProgressCard() {
+  const { t } = useI18n();
+  const progress = useProgress();
+  const { status, done, paused, title, note, lines } = progress;
+  return (
+    <section className="index-card" data-state={status.state} aria-label={title}>
       <div className="index-head">
-        {paused ? (
+        {done ? (
+          <CircleCheck size={16} strokeWidth={2} aria-hidden />
+        ) : paused ? (
           <Pause size={16} strokeWidth={2} aria-hidden />
         ) : (
           <LoaderCircle size={16} strokeWidth={2} className="spin" aria-hidden />
         )}
         <span className="index-title">{title}</span>
-        {status.pausedReason !== "battery" && (
-          <button
-            type="button"
-            className="icon-btn icon-btn-sm index-pause"
-            aria-label={paused ? t.resumeIndexing : t.pauseIndexing}
-            title={paused ? t.resumeIndexing : t.pauseIndexing}
-            onClick={() => pause(!paused)}
-          >
-            {paused ? (
-              <Play size={14} strokeWidth={2.25} fill="currentColor" aria-hidden />
-            ) : (
-              <Pause size={14} strokeWidth={2.25} fill="currentColor" aria-hidden />
-            )}
-          </button>
-        )}
+        {!done && status.pausedReason !== "battery" && <PauseButton paused={paused} />}
       </div>
-      <p className="index-line">
-        {status.state === "scanning"
-          ? t.itemsFound(status.itemsTotal)
-          : thumbnails
-            ? t.thumbnailsOf(done, total)
-            : t.itemsOf(done, total)}
-      </p>
-      {status.state !== "scanning" && (
-        <div className="index-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)} aria-label={title}>
-          <span style={{ width: `${fraction * 100}%` }} />
+      {lines.map((line) => (
+        <div key={line.label} className="index-bar">
+          <div className="index-bar-words">
+            <span>{line.label}</span>
+            <span className="index-quiet">{line.count}</span>
+          </div>
+          <div
+            className="index-progress"
+            role="progressbar"
+            aria-label={line.label}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(line.fraction * 100)}
+          >
+            <span style={{ width: `${Math.min(1, line.fraction) * 100}%` }} />
+          </div>
         </div>
-      )}
-      {detail && (
-        <p className="index-line index-quiet index-path" title={detail}>
-          {detail}
+      ))}
+      {done && <p className="index-line">{progress.libraryLine}</p>}
+      {done && progress.watching && <p className="index-line index-quiet">{t.watching}</p>}
+      {note && (
+        <p className="index-line index-quiet index-path" title={note}>
+          {note}
         </p>
       )}
-    </div>
+    </section>
   );
 }
 
-/** How many files the files folder holds, counted again when what arrived changes. */
-function useFileCount(): number {
-  const backend = useBackend();
-  const { status } = useReceive();
-  // What arrived, kept or deleted, as one text: when it changes, the folder is counted again.
-  const received = `${status?.receivedThisWeek ?? 0}|${status?.received.map((file) => `${file.id}:${file.place}`).join("|") ?? ""}`;
-  const [count, setCount] = useState<{ received: string; count: number } | null>(null);
-  useEffect(() => {
-    let current = true;
-    backend.files().then(
-      (list) => current && setCount({ received, count: list.files.length }),
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [backend, received]);
-  return count?.count ?? 0;
+/** The progress card of the collapsed sidebar: a ring of how far it is, its lines beside it; a click opens the sidebar. */
+function ProgressRing({ onExpand }: { onExpand(): void }) {
+  const { t } = useI18n();
+  const { done, paused, title, summary, share } = useProgress();
+  const circle = 2 * Math.PI * 14;
+  const lines = summary.filter((line): line is string => line !== null);
+  return (
+    <button
+      type="button"
+      className="nav-row index-ring"
+      aria-label={`${title}: ${lines.join(", ")}. ${t.expandSidebar}`}
+      onClick={onExpand}
+    >
+      <span className="nav-icon">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden>
+          <circle cx="16" cy="16" r="14" className="index-ring-track" />
+          {!done && (
+            <circle
+              cx="16"
+              cy="16"
+              r="14"
+              className="index-ring-done"
+              strokeDasharray={`${(share * circle).toFixed(1)} ${circle.toFixed(1)}`}
+            />
+          )}
+        </svg>
+        <span className="index-ring-icon">
+          {done ? (
+            <CircleCheck size={16} strokeWidth={2} aria-hidden />
+          ) : paused ? (
+            <Pause size={13} strokeWidth={2.25} aria-hidden />
+          ) : (
+            <LoaderCircle size={14} strokeWidth={2.25} className="spin" aria-hidden />
+          )}
+        </span>
+      </span>
+      <span className="sidebar-tip sidebar-tip-wide" aria-hidden>
+        {title}
+        {lines.map((line) => (
+          <span key={line} className="sidebar-tip-line">
+            {line}
+          </span>
+        ))}
+      </span>
+    </button>
+  );
+}
+
+const RAIL_KEY = "gallery.sidebar.rail";
+
+/** Whether the sidebar was left collapsed, which this PC remembers. */
+function useRail(): [boolean, (rail: boolean) => void] {
+  const [rail, setRail] = useState(() => {
+    try {
+      return localStorage.getItem(RAIL_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const change = useCallback((next: boolean) => {
+    setRail(next);
+    try {
+      localStorage.setItem(RAIL_KEY, next ? "1" : "0");
+    } catch {
+      // Not remembered: the sidebar opens wide next time.
+    }
+  }, []);
+  return [rail, change];
 }
 
 export function Sidebar({ onSearch }: { onSearch(): void }) {
@@ -194,18 +291,33 @@ export function Sidebar({ onSearch }: { onSearch(): void }) {
   const { status: receiving } = useReceive();
   const toast = useToast();
   const [naming, setNaming] = useState(false);
+  const [rail, setRail] = useRail();
+
+  // Ctrl B collapses the sidebar and opens it again.
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    const target = event.target as HTMLElement | null;
+    const typing = target?.isContentEditable || target?.tagName === "INPUT" || target?.tagName === "TEXTAREA";
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key === "b" || event.key === "B") && !typing) {
+      event.preventDefault();
+      setRail(!rail);
+    }
+  });
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => onKey(event);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
 
   const items = folders.reduce((sum, folder) => sum + folder.itemCount, 0);
-  const held = receiving?.received.filter((file) => file.place === "held").length ?? 0;
-  const files = useFileCount();
   const albumCount = albums.own.length + (settings.folderAlbums ? albums.folders.filter((album) => !album.hidden).length : 0);
   const recent = useMemo(
     () => [...albums.own].sort((a, b) => (b.changedAt ?? "").localeCompare(a.changedAt ?? "")).slice(0, 4),
     [albums.own],
   );
+  const toggleLabel = rail ? t.expandSidebar : t.collapseSidebar;
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" data-rail={rail || undefined}>
       <div className="sidebar-brand">
         <span className="brand-mark">
           <ImageIcon size={17} strokeWidth={2.25} aria-hidden />
@@ -229,17 +341,14 @@ export function Sidebar({ onSearch }: { onSearch(): void }) {
           onClick={() => navigate({ page: "albums", tab: "all" })}
         />
         <NavRow
-          icon={<FileText size={18} strokeWidth={2} />}
-          label={t.filesPage}
-          count={files > 0 ? f.number(files) : undefined}
-          active={route.page === "files"}
-          onClick={() => navigate({ page: "files" })}
+          icon={<FolderTree size={18} strokeWidth={2} />}
+          label={t.foldersPage}
+          active={route.page === "folders"}
+          onClick={() => navigate({ page: "folders" })}
         />
         <NavRow
           icon={<Smartphone size={18} strokeWidth={2} />}
           label={t.fromPhone}
-          count={held > 0 ? f.number(held) : undefined}
-          countLabel={held > 0 ? t.programWaiting(held) : undefined}
           dot={receiving?.state === "on" ? t.receivingState.on : undefined}
           active={route.page === "receive"}
           onClick={() => navigate({ page: "receive" })}
@@ -267,18 +376,37 @@ export function Sidebar({ onSearch }: { onSearch(): void }) {
             onClick={() => navigate({ page: "album", album: { kind: "own", id: album.id } })}
           >
             <AlbumCover album={album} size="chip" />
-            <span>{album.name}</span>
+            <span className="sidebar-album-name">{album.name}</span>
+            <Tip label={album.name} />
           </button>
         ))}
       </div>
       <div className="sidebar-spacer" />
-      <IndexingCard />
+      {rail ? <ProgressRing onExpand={() => setRail(false)} /> : <ProgressCard />}
       <NavRow
         icon={<SettingsIcon size={18} strokeWidth={2} />}
         label={t.settings}
         active={route.page === "settings"}
         onClick={() => navigate({ page: "settings" })}
       />
+      <button
+        type="button"
+        className="nav-row sidebar-toggle"
+        aria-label={toggleLabel}
+        aria-expanded={!rail}
+        onClick={() => setRail(!rail)}
+      >
+        <span className="nav-icon">
+          {rail ? (
+            <PanelLeftOpen size={18} strokeWidth={2} aria-hidden />
+          ) : (
+            <PanelLeftClose size={18} strokeWidth={2} aria-hidden />
+          )}
+        </span>
+        <span className="nav-label">{t.collapse}</span>
+        <kbd className="sidebar-search-key">{t.collapseShortcut}</kbd>
+        <Tip label={t.expand} note={t.collapseShortcut} />
+      </button>
       {naming && (
         <NameDialog
           title={t.newAlbum}

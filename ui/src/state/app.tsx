@@ -19,6 +19,7 @@ import type {
   AlbumRef,
   CommandError,
   ErrorCode,
+  FolderNode,
   IndexStatus,
   LibraryFolderInfo,
   Settings,
@@ -56,7 +57,7 @@ export function useSystem(): SystemInfo {
 /** The words for what a command rejected with. */
 export function errorText(t: Dictionary, error: unknown): string {
   const code = (error as Partial<CommandError> | null)?.code;
-  const known: readonly ErrorCode[] = ["notFound", "invalid", "database", "io", "decode", "other"];
+  const known: readonly ErrorCode[] = ["notFound", "invalid", "exists", "database", "io", "decode", "other"];
   return code && known.includes(code) ? t.errors[code] : t.errors.other;
 }
 
@@ -100,12 +101,14 @@ export function useSettings(): SettingsValue {
   return required(useContext(SettingsContext), "useSettings");
 }
 
-/* The library: albums and folders, and a counter that moves when items change */
+/* The library: albums, library folders and every folder in them, and a counter that moves when items change */
 
 interface LibraryValue {
   albums: AlbumList;
   albumsLoaded: boolean;
   folders: LibraryFolderInfo[];
+  /** Every folder of the library folders, each library folder before those below it: the page Folders' tree. */
+  tree: FolderNode[];
   /** Moves on whenever items were added, changed or removed: timelines fetch again. */
   itemsVersion: number;
   reloadAlbums(): void;
@@ -159,6 +162,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [albums, setAlbums] = useState<AlbumList>(NO_ALBUMS);
   const [albumsLoaded, setAlbumsLoaded] = useState(false);
   const [folders, setFolders] = useState<LibraryFolderInfo[]>([]);
+  const [tree, setTree] = useState<FolderNode[]>([]);
   const [itemsVersion, setItemsVersion] = useState(0);
   const albumsRequest = useRef(0);
   const foldersRequest = useRef(0);
@@ -177,10 +181,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [backend]);
   const loadFolders = useCallback(() => {
     const request = ++foldersRequest.current;
-    backend.libraryFolders().then(
-      (list) => {
+    Promise.all([backend.libraryFolders(), backend.folders()]).then(
+      ([list, nodes]) => {
         if (request === foldersRequest.current) {
           setFolders(list);
+          setTree(nodes);
         }
       },
       () => undefined,
@@ -212,8 +217,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [backend, loadAlbums, loadFolders, itemsChanged, reloadAlbums, reloadFolders]);
 
   const value = useMemo(
-    () => ({ albums, albumsLoaded, folders, itemsVersion, reloadAlbums, reloadFolders, itemsChanged }),
-    [albums, albumsLoaded, folders, itemsVersion, reloadAlbums, reloadFolders, itemsChanged],
+    () => ({ albums, albumsLoaded, folders, tree, itemsVersion, reloadAlbums, reloadFolders, itemsChanged }),
+    [albums, albumsLoaded, folders, tree, itemsVersion, reloadAlbums, reloadFolders, itemsChanged],
   );
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
 }
@@ -228,6 +233,7 @@ const IDLE: IndexStatus = {
   state: "idle",
   itemsTotal: 0,
   itemsRead: 0,
+  filesTotal: 0,
   thumbnailsTotal: 0,
   thumbnailsDone: 0,
   currentFolder: null,
@@ -268,29 +274,48 @@ export function useIndexStatus(): { status: IndexStatus; set(status: IndexStatus
 export type AlbumsTab = "all" | "own" | "folders";
 
 export type Route =
-  | { page: "timeline" }
+  /** The timeline; with these selected and in sight. */
+  | { page: "timeline"; select?: FolderSelect }
   | { page: "albums"; tab: AlbumsTab }
   | { page: "album"; album: AlbumRef }
-  /** The files folder, with these files selected and in sight. */
-  | { page: "files"; select?: readonly string[] }
+  /** A folder of the library, the first library folder's without one; with these selected and in sight. */
+  | { page: "folders"; folder?: number | null; select?: FolderSelect }
   | { page: "receive" }
   /** A search's results; the viewer open on an item, when one was chosen in the search window. */
   | { page: "search"; search: SearchState; open?: number | null }
   | { page: "settings" };
 
+/** What the page Folders shows selected, and scrolled to: items and files by their ids, or files by their names. */
+export interface FolderSelect {
+  items?: readonly number[];
+  files?: readonly number[];
+  names?: readonly string[];
+}
+
+/** The tabs of Settings, in their order. */
+export const SETTINGS_TABS = ["general", "library", "clicks", "phone", "appearance", "storage"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
 interface NavigationValue {
   route: Route;
   navigate(route: Route): void;
   /** Where each timeline was scrolled to, kept while the user is elsewhere. */
-  scrollMemory: Map<string, { itemId: number; offset: number }>;
+  scrollMemory: Map<string, { key: number; offset: number }>;
+  /** The tab Settings shows: the one it was left on, while Gallery runs. */
+  settingsTab: SettingsTab;
+  setSettingsTab(tab: SettingsTab): void;
 }
 
 const NavigationContext = createContext<NavigationValue | null>(null);
 
 export function NavigationProvider({ initial, children }: { initial?: Route; children: ReactNode }) {
   const [route, setRoute] = useState<Route>(initial ?? { page: "timeline" });
-  const [scrollMemory] = useState(() => new Map<string, { itemId: number; offset: number }>());
-  const value = useMemo(() => ({ route, navigate: setRoute, scrollMemory }), [route, scrollMemory]);
+  const [scrollMemory] = useState(() => new Map<string, { key: number; offset: number }>());
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const value = useMemo(
+    () => ({ route, navigate: setRoute, scrollMemory, settingsTab, setSettingsTab }),
+    [route, scrollMemory, settingsTab],
+  );
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>;
 }
 

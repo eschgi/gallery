@@ -19,9 +19,9 @@ import type { AlbumSummary, FileEntry, ItemDetails, SearchOverview, SearchResult
 import { FileKindIcon, typeLabel } from "../files/kinds";
 import { Highlight } from "../components/Highlight";
 import { useI18n } from "../i18n/i18n";
-import { folderInWords } from "../receive/HeldCard";
+import { copyMessage } from "../folders/messages";
+import { folderInWords } from "../receive/deliveries";
 import { errorText, useBackend, useLibrary, useNavigation, useSettings, useToast } from "../state/app";
-import { useReceive } from "../state/receive";
 import { AlbumCover } from "../timeline/AlbumPicker";
 import { findRanges, queryWords } from "./albumSearch";
 import {
@@ -129,39 +129,40 @@ function FilePreview({ file, onOpen, onShow }: { file: FileEntry; onOpen(): void
   const backend = useBackend();
   const { t, f } = useI18n();
   const toast = useToast();
-  const { status } = useReceive();
-  const [failed, setFailed] = useState<string | null>(null);
-  const url = backend.fileThumbnailUrl(file.name, file.stamp, "preview");
-  const folder = folderInWords(status?.filesFolder ?? "");
+  const [failed, setFailed] = useState<number | null>(null);
+  const url = backend.fileThumbnailUrl(file.id, file.stamp, "preview");
   return (
     <div className="palette-preview-body">
       <div className="palette-preview-picture palette-preview-page">
-        {url && failed !== file.name ? (
-          <img src={url} alt="" onError={() => setFailed(file.name)} />
+        {url && failed !== file.id ? (
+          <img src={url} alt="" onError={() => setFailed(file.id)} />
         ) : (
           <FileKindIcon name={file.name} kind={file.kind} size={48} />
         )}
       </div>
       <span className="palette-preview-name">{file.name}</span>
       <span className="palette-preview-facts">{t.fileFacts(typeLabel(t, file.name, file.kind), f.bytes(file.sizeBytes))}</span>
-      <span className="palette-preview-facts">
-        {file.device
-          ? t.receivedFrom(f.when(file.addedAt), t.devicesInSentence[file.device], folder)
-          : t.addedWhen(f.when(file.addedAt), folder)}
+      <span className="palette-preview-facts" title={file.folder}>
+        {t.addedWhen(f.when(file.addedAt), folderInWords(file.folder))}
       </span>
       <div className="palette-preview-actions">
         <button type="button" className="btn btn-primary btn-sm" onClick={onOpen}>
           {t.open}
         </button>
         <button type="button" className="btn btn-outline btn-sm" onClick={onShow}>
-          {t.showInFiles}
+          {t.showInFolders}
         </button>
         <button
           type="button"
           className="btn btn-ghost btn-sm"
           onClick={() =>
-            backend.copyFilesTo([file.name]).then(
-              (report) => report && toast.show({ message: t.filesCopied(report.done, report.destination ?? "") }),
+            backend.copyTo({ files: [file.id] }).then(
+              (report) =>
+                report &&
+                toast.show({
+                  message: copyMessage(t, report, { items: 0, files: 1, folders: 0 }),
+                  tone: report.failed > 0 ? "error" : "info",
+                }),
               (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }),
             )
           }
@@ -190,7 +191,7 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 export function SearchPalette({ initial, onClose }: { initial?: SearchState; onClose(): void }) {
   const backend = useBackend();
   const { t, f } = useI18n();
-  const { settings } = useSettings();
+  const { settings, update } = useSettings();
   const { albums } = useLibrary();
   const { navigate, scrollMemory } = useNavigation();
   const toast = useToast();
@@ -221,7 +222,7 @@ export function SearchPalette({ initial, onClose }: { initial?: SearchState; onC
     }
     let current = true;
     const timer = setTimeout(() => {
-      backend.search({ filter, show: showOf(search.kind), limit: ITEMS_LISTED }).then(
+      backend.search({ filter, show: showOf(search.kind), limit: ITEMS_LISTED, fileLimit: ITEMS_LISTED }).then(
         (found) => current && setResults({ key, results: found }),
         () => undefined,
       );
@@ -247,14 +248,14 @@ export function SearchPalette({ initial, onClose }: { initial?: SearchState; onC
     onClose();
   };
   const showInTimeline = (itemId: number) => {
-    scrollMemory.set(`timeline|${settings.sort}|${settings.order}|${settings.show}`, { itemId, offset: 120 });
+    scrollMemory.set(`timeline|${settings.sort}|${settings.order}|${settings.show}`, { key: itemId, offset: 120 });
     remember(search.text);
     navigate({ page: "timeline" });
     onClose();
   };
   const openFile = (file: FileEntry) => {
     remember(search.text);
-    void backend.openFile(file.name).catch((error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }));
+    void backend.openFile(file.id).catch((error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }));
   };
   const addSuggestion = (suggestion: Suggestion) => {
     setSearch((current) => ({
@@ -306,7 +307,8 @@ export function SearchPalette({ initial, onClose }: { initial?: SearchState; onC
           label: t.searchKinds.files,
           detail: t.fileCount(overview.files),
           run: () => {
-            navigate({ page: "files" });
+            update({ show: "everything" });
+            navigate({ page: "timeline" });
             onClose();
           },
         });
@@ -666,7 +668,7 @@ export function SearchPalette({ initial, onClose }: { initial?: SearchState; onC
                             </span>
                             <span className="palette-row-detail">
                               {t.fileFacts(typeLabel(t, entry.file.name, entry.file.kind), f.bytes(entry.file.sizeBytes))} ·{" "}
-                              {t.receivedWhen(f.when(entry.file.addedAt))}
+                              {folderInWords(entry.file.folder)}
                             </span>
                           </span>
                         </>,
@@ -699,7 +701,7 @@ export function SearchPalette({ initial, onClose }: { initial?: SearchState; onC
                   onOpen={() => openFile(current.file)}
                   onShow={() => {
                     remember(search.text);
-                    navigate({ page: "files", select: [current.file.name] });
+                    navigate({ page: "folders", folder: current.file.folderId, select: { files: [current.file.id] } });
                     onClose();
                   }}
                 />
