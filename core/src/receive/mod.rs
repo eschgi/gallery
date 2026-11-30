@@ -375,15 +375,15 @@ impl tus::Hooks for ReceiverHooks {
             });
             lock(&shared.progress).remove(&record.id);
             if !finished.duplicate {
-                match record.place {
-                    ReceivedPlace::Library => {
-                        if let Some(inner) = shared.library.upgrade() {
-                            // Indexed at once, without waiting for the watcher.
-                            inner.indexer.queue_paths(vec![finished.path.clone()]);
-                        }
-                    }
+                if record.place != ReceivedPlace::Library {
                     // As a browser marks a download: Windows asks before it runs, Office opens it protected.
-                    ReceivedPlace::Files | ReceivedPlace::Held => platform::mark_from_elsewhere(&finished.path),
+                    platform::mark_from_elsewhere(&finished.path);
+                }
+                if record.place != ReceivedPlace::Held
+                    && let Some(inner) = shared.library.upgrade()
+                {
+                    // Indexed at once, without waiting for the watcher: both folders are library folders.
+                    inner.indexer.queue_paths(vec![finished.path.clone()]);
                 }
             }
             shared.changed();

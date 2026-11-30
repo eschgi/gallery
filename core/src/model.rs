@@ -70,14 +70,56 @@ pub enum SortOrder {
     Asc,
 }
 
-/// Which items the timeline shows.
+/// What the timeline shows: photos and videos (`All`, as it always did), one of them, one kind of the other files, or
+/// everything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum ShowFilter {
+    /// Photos and videos.
     #[default]
     All,
     Photos,
     Videos,
+    /// PDFs, texts, spreadsheets and presentations.
+    Documents,
+    Audio,
+    Archives,
+    /// Every file of no kind above: programs among them.
+    Other,
+    /// Every item and every file.
+    Everything,
+}
+
+impl ShowFilter {
+    /// Which items it shows: none, every one (`Some(None)`), or one kind.
+    pub fn items(self) -> Option<Option<ItemKind>> {
+        match self {
+            ShowFilter::All | ShowFilter::Everything => Some(None),
+            ShowFilter::Photos => Some(Some(ItemKind::Photo)),
+            ShowFilter::Videos => Some(Some(ItemKind::Video)),
+            _ => None,
+        }
+    }
+
+    /// Whether it shows files of this kind (no photo or video: those are items).
+    pub fn shows_file(self, kind: FileKind) -> bool {
+        match self {
+            ShowFilter::Everything => true,
+            ShowFilter::Documents => matches!(
+                kind,
+                FileKind::Pdf | FileKind::Document | FileKind::Spreadsheet | FileKind::Presentation
+            ),
+            ShowFilter::Audio => kind == FileKind::Audio,
+            ShowFilter::Archives => kind == FileKind::Archive,
+            ShowFilter::Other => matches!(kind, FileKind::Program | FileKind::Other),
+            ShowFilter::All | ShowFilter::Photos | ShowFilter::Videos => false,
+        }
+    }
+
+    /// Whether it shows any file that is no photo or video.
+    pub fn shows_files(self) -> bool {
+        self.items().is_none() || self == ShowFilter::Everything
+    }
 }
 
 /// How the timeline groups its items when sorted by a date: each day under its heading, or each month's days together
@@ -110,6 +152,9 @@ pub struct TimelineQuery {
     /// Only the items a search found, when set (the page of a search's results).
     #[serde(default)]
     pub search: Option<SearchFilter>,
+    /// Only what is in this folder itself, items and files, when set (the page *Folders*).
+    #[serde(default)]
+    pub folder: Option<i64>,
 }
 
 /// One item of the timeline, as a tuple so that 100,000 of them stay small:
@@ -118,21 +163,36 @@ pub struct TimelineQuery {
 /// UI puts it into the thumbnail's address so that a changed file shows its new thumbnail.
 pub type TimelineEntry = (i64, u32, u8, u32, u16, i64);
 
-/// The items of one day, or all items in one group when the sort is by name or size.
+/// One file of the timeline that is no photo or video, as a tuple: `[id, kind, name, size in bytes, the minute of the
+/// day of the sorted date (0–1439), stamp, the folder it is in]`.
+pub type TimelineFile = (i64, FileKind, String, u64, u16, i64, i64);
+
+/// The items and files of one day, or all of them in one group when the sort is by name or size.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TimelineGroup {
-    /// The day, `2026-11-28`: the date taken's wall-clock day, or the day of the date sorted by. `None` when the
-    /// sort is by name or size, which shows one grid.
+    /// The day, `2026-11-28`: the date taken's wall-clock day, or the day of the date sorted by (a file that is no
+    /// photo or video goes by its date modified when the sort is by the date taken). `None` when the sort is by name or
+    /// size, which shows one grid.
     pub day: Option<String>,
     pub items: Vec<TimelineEntry>,
+    /// The files that are no photo or video, in order, when what is shown takes them.
+    #[serde(default)]
+    pub files: Vec<TimelineFile>,
+    /// In a group of name or size that holds both, the whole order: `i` the next item, `f` the next file.
+    #[serde(default)]
+    pub sequence: Option<String>,
 }
 
-/// The whole timeline: every item, grouped, in order.
+/// The whole timeline: every item and file shown, grouped, in order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Timeline {
+    /// The items.
     pub total: u32,
+    /// The files that are no photo or video.
+    #[serde(default)]
+    pub files: u32,
     /// Whether the groups are days (date sorts) or one group (name and size).
     pub grouped: bool,
     pub groups: Vec<TimelineGroup>,
@@ -373,6 +433,8 @@ pub struct IndexStatus {
     pub items_total: u32,
     /// The items whose metadata is read.
     pub items_read: u32,
+    /// The other files known so far: what the folder tells of them is all there is to read.
+    pub files_total: u32,
     pub thumbnails_total: u32,
     pub thumbnails_done: u32,
     /// The folder being read, while scanning or reading.
@@ -397,11 +459,51 @@ pub struct LibraryFolderInfo {
     pub id: i64,
     pub path: String,
     pub item_count: u32,
+    /// The files in it that are no photo or video.
+    pub file_count: u32,
     /// The folders below it, itself included, that the scan found.
     pub folder_count: u32,
     pub state: FolderState,
     /// 0 to 1 while indexing.
     pub progress: Option<f64>,
+}
+
+/// A folder of a library folder, the library folder itself included, for the page *Folders* and *Copy to…* and *Move
+/// to…*.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderNode {
+    pub id: i64,
+    pub library_folder_id: i64,
+    /// The folder it is in; `None` for a library folder.
+    pub parent_id: Option<i64>,
+    pub name: String,
+    pub path: String,
+    /// The items in it, not counting those of the folders below.
+    pub items: u32,
+    /// The other files in it, not counting those of the folders below.
+    pub files: u32,
+}
+
+/// What an operation works on: items, other files and folders, by their ids.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Selection {
+    #[serde(default)]
+    pub items: Vec<i64>,
+    #[serde(default)]
+    pub files: Vec<i64>,
+    #[serde(default)]
+    pub folders: Vec<i64>,
+}
+
+/// One thing to rename: an item, another file or a folder. JSON: `{ "kind": "file", "id": 3 }`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Target {
+    Item { id: i64 },
+    File { id: i64 },
+    Folder { id: i64 },
 }
 
 /// The photo and video files in a folder and all its subfolders, and the folders, for the first start.
@@ -412,12 +514,12 @@ pub struct FolderCount {
     pub folders: u32,
 }
 
-/// What *Copy to…* did.
+/// What *Copy to…* did: items, files and folders, each counted once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopyReport {
     pub copied: u32,
-    /// Files that could not be copied (gone, or unreadable).
+    /// What could not be copied (gone, or unreadable).
     pub failed: u32,
     pub destination: String,
 }
@@ -679,7 +781,7 @@ pub enum ReceivedPlace {
     /// A photo or a video, into the upload folder, a library folder: the timeline shows it.
     #[default]
     Library,
-    /// Any other file, into the files folder, which the page *Files* lists.
+    /// Any other file, into the files folder, a library folder too: the page *Folders* shows it.
     Files,
     /// A program, a script or a shortcut ([`FileKind::Program`]): it waits in Gallery's data folder until the user keeps
     /// it (into the files folder) or deletes it.
@@ -732,42 +834,23 @@ pub struct ReceiveStatus {
     pub received_this_week: u32,
 }
 
-/// A file in the files folder, for the page *Files* and the search.
+/// A file of the library that is no photo or video, as the search finds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileEntry {
+    pub id: i64,
     pub name: String,
     pub size_bytes: u64,
     pub kind: FileKind,
-    /// When it came into the folder: its date created where the system keeps one, else its date modified. RFC 3339 in
-    /// UTC.
+    /// The folder it is in, and its whole path.
+    pub folder_id: i64,
+    pub folder: String,
+    /// When Gallery first found it, RFC 3339 in UTC.
     pub added_at: String,
-    /// That day on this PC's clock, `2026-11-29`: the page groups by it.
-    pub added_day: String,
     /// RFC 3339 in UTC.
     pub modified_at: String,
     /// Changes when the file changes, so that its thumbnail is asked for again.
     pub stamp: i64,
-    /// The phone it came from, while the list of what arrived (a week) tells.
-    pub device: Option<DeviceKind>,
-}
-
-/// The files folder and what it holds, the newest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileList {
-    /// The folder; empty until receiving first started and made it.
-    pub folder: String,
-    pub files: Vec<FileEntry>,
-}
-
-/// What files' operations did: how many went as asked and how many failed, and where to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FilesReport {
-    pub done: u32,
-    pub failed: u32,
-    pub destination: Option<String>,
 }
 
 /// What a search looks for. Every word of the text must be found, ignoring case and accents: in an album's name, an
@@ -778,7 +861,7 @@ pub struct FilesReport {
 pub struct SearchFilter {
     #[serde(default)]
     pub text: String,
-    /// Taken (an item) or added (a file) on these days, both included: `2026-11-01`, `2026-11-30`.
+    /// Taken (an item) or modified (a file) on these days, both included: `2026-11-01`, `2026-11-30`.
     #[serde(default)]
     pub from_day: Option<String>,
     #[serde(default)]
@@ -811,7 +894,9 @@ pub struct SearchResults {
     pub videos: u32,
     /// The latest items found, at most the limit, grouped into days as the timeline does.
     pub items: Vec<TimelineGroup>,
-    /// The files found in the files folder, the newest first.
+    /// How many files that are no photo or video it found, whatever it lists.
+    pub file_count: u32,
+    /// The latest files found, the last modified first, at most the limit.
     pub files: Vec<FileEntry>,
 }
 

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Exif, TestLibrary, id_of, timeline_ids, wait_for, write_jpeg};
+use common::{Exif, TestLibrary, id_of, other_files, timeline_ids, wait_for, write_jpeg};
 use gallery_core::{FileKind, PageAsset, ReceiveSetup, ReceiveState, ReceivedPlace};
 
 struct Answer {
@@ -324,24 +324,22 @@ fn any_other_file_goes_into_the_files_folder_and_a_program_waits_to_be_kept() {
             .any(|extension| extension == "exe")
     );
 
-    // A PDF goes into the files folder, which is no library folder.
+    // A PDF goes into the files folder, a library folder of its own: the timeline shows it with everything.
     let pdf = b"%PDF-1.7 a boarding pass";
     send_whole(&phone, "Boarding pass.pdf", "application/pdf", pdf);
     assert_eq!(std::fs::read(files.join("Boarding pass.pdf")).unwrap(), pdf);
     assert!(!folder.join("Boarding pass.pdf").exists());
-    let listed = test.library.files().unwrap();
-    assert_eq!(std::path::Path::new(&listed.folder), files);
-    assert_eq!(listed.files.len(), 1);
-    assert_eq!(listed.files[0].kind, FileKind::Pdf);
     assert!(
-        !test
-            .library
+        test.library
             .library_folders()
             .unwrap()
             .iter()
             .any(|library_folder| std::path::Path::new(&library_folder.path) == files),
-        "the files folder is no library folder"
+        "the files folder is a library folder"
     );
+    assert!(wait_for(10, || {
+        other_files(&test.library) == [("Boarding pass.pdf".to_string(), FileKind::Pdf)]
+    }));
     assert_eq!(
         test.library.settings().unwrap().receive_files_folder,
         files.to_string_lossy()
@@ -396,7 +394,10 @@ fn any_other_file_goes_into_the_files_folder_and_a_program_waits_to_be_kept() {
         let status = test.library.receive_status();
         !status.received.iter().any(|file| file.name == "Boarding pass.pdf") && status.received_this_week == 1
     }));
-    assert_eq!(test.library.files().unwrap().files.len(), 1);
+    test.library.rescan(None).unwrap();
+    assert!(wait_for(10, || {
+        other_files(&test.library) == [("setup.exe".to_string(), FileKind::Program)]
+    }));
 }
 
 #[test]

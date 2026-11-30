@@ -7,6 +7,9 @@ pub enum Error {
     NotFound(String),
     #[error("invalid: {0}")]
     Invalid(String),
+    /// A name is taken: a file or a folder of that name is there already.
+    #[error("exists: {0}")]
+    Exists(String),
     #[error("database: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("io: {0}")]
@@ -18,11 +21,12 @@ pub enum Error {
 }
 
 impl Error {
-    /// The code the UI words the error by: `notFound`, `invalid`, `database`, `io`, `decode` or `other`.
+    /// The code the UI words the error by: `notFound`, `invalid`, `exists`, `database`, `io`, `decode` or `other`.
     pub fn code(&self) -> ErrorCode {
         match self {
             Error::NotFound(_) => ErrorCode::NotFound,
             Error::Invalid(_) => ErrorCode::Invalid,
+            Error::Exists(_) => ErrorCode::Exists,
             Error::Database(_) => ErrorCode::Database,
             Error::Io(_) => ErrorCode::Io,
             Error::Decode(_) => ErrorCode::Decode,
@@ -36,6 +40,7 @@ impl Error {
 pub enum ErrorCode {
     NotFound,
     Invalid,
+    Exists,
     Database,
     Io,
     Decode,
@@ -47,6 +52,7 @@ impl fmt::Display for ErrorCode {
         let text = match self {
             ErrorCode::NotFound => "notFound",
             ErrorCode::Invalid => "invalid",
+            ErrorCode::Exists => "exists",
             ErrorCode::Database => "database",
             ErrorCode::Io => "io",
             ErrorCode::Decode => "decode",

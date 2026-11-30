@@ -386,17 +386,19 @@ fn has_work(inner: &Inner, library: &Connection) -> Result<bool> {
 }
 
 fn refresh_counts(inner: &Inner, library: &Connection) -> Result<()> {
-    let (total, read, thumbnails_total, thumbnails_done): (u32, u32, u32, u32) = library.query_row(
+    let (total, read, thumbnails_total, thumbnails_done, files_total): (u32, u32, u32, u32, u32) = library.query_row(
         "select count(*), coalesce(sum(pending_read = 0 or offline = 1), 0),
              coalesce(sum(offline = 0 and read_state != 0), 0),
-             coalesce(sum(offline = 0 and read_state != 0 and thumbnail_state != 0), 0)
+             coalesce(sum(offline = 0 and read_state != 0 and thumbnail_state != 0), 0),
+             (select count(*) from file)
          from item",
         [],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
     )?;
     inner.status_changed(|status| {
         status.items_total = total;
         status.items_read = read;
+        status.files_total = files_total;
         status.thumbnails_total = thumbnails_total;
         status.thumbnails_done = thumbnails_done;
     });

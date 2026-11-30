@@ -1,10 +1,11 @@
 //! gallery-core: Gallery's library without a UI.
 //!
-//! The library keeps the folders the user chose, the items found in them and all their subfolders, the albums and the
-//! thumbnails, in two SQLite databases in its data folder (`docs/architecture.md`). It reads files and never writes
-//! them: only [`Library::copy_items`], [`Library::move_items`], [`Library::move_to_recycle_bin`],
-//! [`Library::save_video_frame`] and receiving from a phone touch the disk, when the user asks. Videos the WebView does
-//! not play are converted into copies of its own, in the data folder ([`Library::prepare_video`]).
+//! The library keeps the folders the user chose, the items and the other files found in them and all their subfolders,
+//! the albums and the thumbnails, in two SQLite databases in its data folder (`docs/architecture.md`). It reads files
+//! and never writes them: only [`Library::copy_to`], [`Library::move_to`], [`Library::rename`],
+//! [`Library::create_folder`], [`Library::recycle`], [`Library::save_video_frame`] and receiving from a phone touch the
+//! disk, when the user asks. Videos the WebView does not play are converted into copies of its own, in the data folder
+//! ([`Library::prepare_video`]).
 //!
 //! [`Library`] is the whole API the app uses. It is cheap to clone, and every method may be called from any thread.
 
@@ -16,7 +17,6 @@ mod albums;
 mod bmff;
 mod db;
 mod files;
-mod files_folder;
 mod folders;
 mod frame;
 mod indexer;
@@ -268,11 +268,16 @@ impl Inner {
     }
 
     fn item_paths(&self, ids: &[i64]) -> Result<Vec<(i64, Option<PathBuf>)>> {
+        self.paths("item", ids)
+    }
+
+    /// The paths of items (`item`) or other files (`file`), `None` for one the library does not know.
+    fn paths(&self, table: &str, ids: &[i64]) -> Result<Vec<(i64, Option<PathBuf>)>> {
         let connection = self.library.get()?;
-        let mut statement = connection.prepare_cached(
-            "select i.relative_path, l.path from item i join library_folder l on l.id = i.library_folder_id
-             where i.id = ?1",
-        )?;
+        let mut statement = connection.prepare_cached(&format!(
+            "select x.relative_path, l.path from {table} x join library_folder l on l.id = x.library_folder_id
+             where x.id = ?1"
+        ))?;
         let mut paths = Vec::with_capacity(ids.len());
         for &id in ids {
             let path = statement
@@ -327,6 +332,133 @@ impl Inner {
             return Ok(None);
         }
         Ok(Some((library_folder, relative)))
+    }
+
+    /// A folder's library folder and its path below it.
+    fn folder_place(&self, id: i64) -> Result<(folders::LibraryFolder, String)> {
+        let (library_folder_id, relative): (i64, String) = self
+            .library
+            .get()?
+            .prepare_cached("select library_folder_id, relative_path from folder where id = ?1")?
+            .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()?
+            .ok_or_else(|| Error::NotFound(format!("folder {id}")))?;
+        let library_folder = folders::get(&*self.library.get()?, library_folder_id)?;
+        Ok((library_folder, relative))
+    }
+
+    /// Writes down where moved files that are no photo or video are now (file, before, now): in a library folder a file
+    /// keeps its row and its date added; anywhere else it leaves the library.
+    fn record_file_moves(
+        &self,
+        moved: &[(i64, PathBuf, PathBuf)],
+        place: Option<&(folders::LibraryFolder, String)>,
+    ) -> Result<()> {
+        if moved.is_empty() {
+            return Ok(());
+        }
+        let mut connection = self.library.get()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        match place {
+            None => {
+                let mut remove = transaction.prepare_cached("delete from file where id = ?1")?;
+                for (id, _, _) in moved {
+                    remove.execute([id])?;
+                }
+            }
+            Some((library_folder, relative_dir)) => {
+                let folder_id = scan::folder_row(&transaction, library_folder.id, &library_folder.path, relative_dir)?;
+                let mut stale = transaction.prepare_cached(
+                    "delete from file where library_folder_id = ?1 and relative_path = ?2 and id != ?3",
+                )?;
+                let mut update = transaction.prepare_cached(
+                    "update file set library_folder_id = ?2, folder_id = ?3, relative_path = ?4, file_name = ?5,
+                         name_key = ?6, kind = ?7
+                     where id = ?1",
+                )?;
+                for (id, _, target) in moved {
+                    let name = target
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let relative_path = folders::join(relative_dir, &name);
+                    stale.execute(params![library_folder.id, relative_path, id])?;
+                    update.execute(params![
+                        id,
+                        library_folder.id,
+                        folder_id,
+                        relative_path,
+                        name,
+                        names::name_key(&name),
+                        files::kind_code(files::file_kind(&name))
+                    ])?;
+                }
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Writes down that a folder, with everything in it, is now elsewhere: in a library folder its rows follow it, those
+    /// of the folders below and of their items and files, so that the items keep their albums and the folder its album;
+    /// anywhere else it leaves the library.
+    fn record_folder_move(
+        &self,
+        from: &folders::LibraryFolder,
+        from_relative: &str,
+        to: Option<&(folders::LibraryFolder, String)>,
+    ) -> Result<()> {
+        let Some((to_library, to_relative)) = to else {
+            return self.forget_folder(from.id, from_relative);
+        };
+        let removed = {
+            let mut connection = self.library.get()?;
+            let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            // Rows still at the new place are of files gone without the library seeing it: the names were free.
+            let removed = delete_below(&transaction, to_library.id, to_relative)?;
+            let (low, high) = folders::below(from_relative);
+            let length = i64::try_from(from_relative.chars().count()).unwrap_or(i64::MAX);
+            transaction.execute(
+                "update folder set library_folder_id = ?1, relative_path = ?2 || substr(relative_path, ?3 + 1)
+                 where library_folder_id = ?4 and (relative_path = ?5 or (relative_path >= ?6 and relative_path < ?7))",
+                params![to_library.id, to_relative, length, from.id, from_relative, low, high],
+            )?;
+            for table in ["item", "file"] {
+                transaction.execute(
+                    &format!(
+                        "update {table} set library_folder_id = ?1, relative_path = ?2 || substr(relative_path, ?3 + 1)
+                         where library_folder_id = ?4 and relative_path >= ?5 and relative_path < ?6"
+                    ),
+                    params![to_library.id, to_relative, length, from.id, low, high],
+                )?;
+            }
+            let parent = folders::parent(to_relative).unwrap_or_default();
+            let parent_id = scan::folder_row(&transaction, to_library.id, &to_library.path, parent)?;
+            transaction.execute(
+                "update folder set parent_id = ?1, name = ?2 where library_folder_id = ?3 and relative_path = ?4",
+                params![
+                    parent_id,
+                    folders::name(to_relative, &to_library.path),
+                    to_library.id,
+                    to_relative
+                ],
+            )?;
+            transaction.commit()?;
+            removed
+        };
+        thumbnails::delete_items(&*self.thumbnails.get()?, &removed)
+    }
+
+    /// Takes a folder out of the library, with everything below it and the thumbnails of its items.
+    fn forget_folder(&self, library_folder_id: i64, relative: &str) -> Result<()> {
+        let removed = {
+            let mut connection = self.library.get()?;
+            let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let removed = delete_below(&transaction, library_folder_id, relative)?;
+            transaction.commit()?;
+            removed
+        };
+        thumbnails::delete_items(&*self.thumbnails.get()?, &removed)
     }
 
     /// Writes down where moved items' files are now (item, file before, file now): in a library folder an item keeps
@@ -389,6 +521,41 @@ impl Inner {
     }
 }
 
+/// Deletes the rows of a folder and of everything below it: the folders, the items and the other files. Returns the
+/// items', whose thumbnails go too.
+fn delete_below(transaction: &rusqlite::Transaction<'_>, library_folder_id: i64, relative: &str) -> Result<Vec<i64>> {
+    let (low, high) = folders::below(relative);
+    let items: Vec<i64> = transaction
+        .prepare_cached(
+            "select id from item where library_folder_id = ?1 and relative_path >= ?2 and relative_path < ?3",
+        )?
+        .query_map(params![library_folder_id, low, high], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for table in ["item", "file"] {
+        transaction.execute(
+            &format!("delete from {table} where library_folder_id = ?1 and relative_path >= ?2 and relative_path < ?3"),
+            params![library_folder_id, low, high],
+        )?;
+    }
+    transaction.execute(
+        "delete from folder where library_folder_id = ?1
+             and (relative_path = ?2 or (relative_path >= ?3 and relative_path < ?4))",
+        params![library_folder_id, relative, low, high],
+    )?;
+    Ok(items)
+}
+
+/// What an operation's io error is to the UI: a name taken, or the disk's error.
+fn taken(error: std::io::Error, name: &str) -> Error {
+    if error.kind() == std::io::ErrorKind::AlreadyExists {
+        Error::Exists(name.to_string())
+    } else if error.kind() == std::io::ErrorKind::InvalidInput {
+        Error::Invalid(format!("{name}: {error}"))
+    } else {
+        Error::Io(error)
+    }
+}
+
 impl Library {
     /// Opens the library in `data_dir`, creating `library.sqlite` and `thumbnails.sqlite` the first time and bringing
     /// their schema up to date. Nothing runs in the background until [`Library::start`].
@@ -399,18 +566,20 @@ impl Library {
         let settings = settings::load(&*library.get()?)?;
         let status = {
             let connection = library.get()?;
-            let (items_total, items_read, thumbnails_total, thumbnails_done) = connection.query_row(
+            let (items_total, items_read, thumbnails_total, thumbnails_done, files_total) = connection.query_row(
                 "select count(*), coalesce(sum(pending_read = 0 or offline = 1), 0),
                      coalesce(sum(offline = 0 and read_state != 0), 0),
-                     coalesce(sum(offline = 0 and read_state != 0 and thumbnail_state != 0), 0)
+                     coalesce(sum(offline = 0 and read_state != 0 and thumbnail_state != 0), 0),
+                     (select count(*) from file)
                  from item",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )?;
             IndexStatus {
                 state: IndexState::Idle,
                 items_total,
                 items_read,
+                files_total,
                 thumbnails_total,
                 thumbnails_done,
                 current_folder: None,
@@ -449,6 +618,9 @@ impl Library {
         if self.inner.started.swap(true, Ordering::SeqCst) || self.inner.indexer.stopping() {
             return;
         }
+        if let Err(error) = self.add_files_folder_once() {
+            log::warn!("the files folder could not join the library: {error}");
+        }
         self.inner.indexer.queue_all();
         // The indexer's thread starts watching: a recursive watch walks every folder on Linux.
         let inner = Arc::clone(&self.inner);
@@ -459,6 +631,33 @@ impl Library {
             Ok(handle) => lock(&self.inner.threads).push(handle),
             Err(error) => log::error!("cannot start the indexer: {error}"),
         }
+    }
+
+    /// Once, after the update that made every file part of the library: the files folder, which a page of its own used to
+    /// list, becomes a library folder, as receiving makes it from then on.
+    fn add_files_folder_once(&self) -> Result<()> {
+        let marked = self
+            .inner
+            .library
+            .get()?
+            .execute("delete from setting where key = 'addFilesFolder'", [])?
+            > 0;
+        let folder = self.inner.settings().receive_files_folder;
+        if !marked || folder.is_empty() || !Path::new(&folder).is_dir() {
+            return Ok(());
+        }
+        self.cover(Path::new(&folder))
+    }
+
+    /// Makes a folder a library folder, unless one holds it already.
+    fn cover(&self, folder: &Path) -> Result<()> {
+        let covered = folders::all(&*self.inner.library.get()?)?
+            .iter()
+            .any(|library_folder| folders::contains(&library_folder.path, folder));
+        if !covered {
+            self.add_library_folders(&[folder.to_path_buf()])?;
+        }
+        Ok(())
     }
 
     /// Lets the indexer work at the system's background priority (Windows' background mode), so that the PC hardly
@@ -581,7 +780,8 @@ impl Library {
                 continue;
             };
             count.folders += 1;
-            count.files += u32::try_from(listing.files.len()).unwrap_or(u32::MAX);
+            let items = listing.files.iter().filter(|file| file.item_kind().is_some()).count();
+            count.files += u32::try_from(items).unwrap_or(u32::MAX);
             stack.extend(listing.folders.iter().map(|name| dir.join(name)));
         }
         Ok(count)
@@ -967,8 +1167,9 @@ impl Library {
         self.inner.receiving.status(&self.inner)
     }
 
-    /// Starts or stops receiving from phones. Starting makes the upload folder when it is not there and makes it a
-    /// library folder unless one holds it already. A start that fails says why in the status it returns.
+    /// Starts or stops receiving from phones. Starting makes the upload folder and the files folder when they are not
+    /// there and makes them library folders unless one holds them already. A start that fails says why in the status it
+    /// returns.
     pub fn set_receiving(&self, on: bool) -> Result<ReceiveStatus> {
         if on {
             self.start_receiving()?;
@@ -1018,12 +1219,9 @@ impl Library {
                 ..SettingsPatch::default()
             })?;
         }
-        let covered = folders::all(&*self.inner.library.get()?)?
-            .iter()
-            .any(|library_folder| folders::contains(&library_folder.path, &folder));
-        if !covered {
-            self.add_library_folders(std::slice::from_ref(&folder))?;
-        }
+        // Both are library folders, unless one holds them already: the timeline shows what arrives, Folders all of it.
+        self.cover(&folder)?;
+        self.cover(&files_folder)?;
         // A failure is kept for the status; the call itself went as asked.
         let folders = receive::ReceiveFolders {
             library: folder,
@@ -1115,6 +1313,7 @@ impl Library {
         fs::create_dir_all(&folder)?;
         let target = operations::move_file(&entry.path, &folder)?;
         platform::mark_from_elsewhere(&target);
+        self.inner.indexer.queue_paths(vec![target.clone()]);
         let name = target
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -1153,36 +1352,32 @@ impl Library {
             .ok_or_else(|| Error::NotFound("the files folder".into()))
     }
 
-    /// The files folder and its files, the newest first, for the page *Files*.
-    pub fn files(&self) -> Result<FileList> {
-        let Ok(folder) = self.files_folder() else {
-            return Ok(FileList {
-                folder: String::new(),
-                files: Vec::new(),
-            });
-        };
-        let devices = self
-            .inner
-            .receiving
-            .persisted()
-            .map(|persisted| persisted.received.devices())
-            .unwrap_or_default();
-        Ok(FileList {
-            folder: folder.to_string_lossy().into_owned(),
-            files: files_folder::list(&folder, &devices)?,
-        })
+    /// Every folder of the library folders, each library folder before those below it, with what each holds itself: for
+    /// the page *Folders*, and where *Copy to…* and *Move to…* go.
+    pub fn folders(&self) -> Result<Vec<FolderNode>> {
+        folders::tree(&*self.inner.library.get()?)
     }
 
-    /// The path of a file in the files folder, by its name there: to open it, or show it in Explorer.
-    pub fn file_path(&self, name: &str) -> Result<PathBuf> {
-        files_folder::path_of(&self.files_folder()?, name)
+    /// The path of a file that is no photo or video, by its id: to open it, or show it in Explorer.
+    pub fn file_path(&self, id: i64) -> Result<PathBuf> {
+        self.inner
+            .paths("file", &[id])?
+            .pop()
+            .and_then(|(_, path)| path)
+            .ok_or_else(|| Error::NotFound(format!("file {id}")))
     }
 
-    /// A file's thumbnail as the system makes it (a PDF's first page, a document's, a photo's), made each time it is
-    /// asked for: `None` where the system makes none.
-    pub fn file_thumbnail(&self, name: &str, size: ThumbnailSize) -> Result<Option<Thumbnail>> {
-        let path = self.file_path(name)?;
-        let format = files::format_by_extension(name);
+    /// A folder's path, by its id.
+    pub fn folder_path(&self, id: i64) -> Result<PathBuf> {
+        let (library_folder, relative) = self.inner.folder_place(id)?;
+        Ok(folders::absolute(&library_folder.path, &relative))
+    }
+
+    /// A file's thumbnail as the system makes it (a PDF's first page, a document's), made each time it is asked for:
+    /// `None` where the system makes none.
+    pub fn file_thumbnail(&self, id: i64, size: ThumbnailSize) -> Result<Option<Thumbnail>> {
+        let path = self.file_path(id)?;
+        let format = files::format_by_extension(&path.to_string_lossy());
         let source = thumbnails::Source {
             path: &path,
             format: &format,
@@ -1196,101 +1391,310 @@ impl Library {
         }))
     }
 
-    fn file_paths(&self, names: &[String]) -> Result<(Vec<PathBuf>, u32)> {
-        let folder = self.files_folder()?;
-        let mut paths = Vec::new();
-        let mut failed = 0u32;
-        for name in names {
-            match files_folder::path_of(&folder, name) {
-                Ok(path) => paths.push(path),
-                Err(_) => failed += 1,
+    /// Copies items, files and folders into a folder: a name there already gets ` (2)`, ` (3)`, and nothing is
+    /// overwritten. What lands in a library folder joins the library without waiting for the watcher.
+    pub fn copy_to(&self, selection: &Selection, destination: &Path) -> Result<CopyReport> {
+        if !destination.is_dir() {
+            return Err(Error::NotFound(format!("folder {}", destination.display())));
+        }
+        let destination = folders::normalize(destination)?;
+        let mut sources = Vec::new();
+        let mut unknown = 0u32;
+        let known = self
+            .inner
+            .paths("item", &selection.items)?
+            .into_iter()
+            .chain(self.inner.paths("file", &selection.files)?);
+        for (_, path) in known {
+            match path {
+                Some(path) => sources.push(path),
+                None => unknown += 1,
             }
         }
-        Ok((paths, failed))
+        let (mut report, mut copies) = operations::copy_files(&sources, &destination)?;
+        report.failed += unknown;
+        for &id in &selection.folders {
+            let copied = self
+                .folder_path(id)
+                .and_then(|path| operations::copy_folder(&path, &destination).map_err(Error::from));
+            match copied {
+                Ok(copy) => {
+                    report.copied += 1;
+                    copies.push(copy);
+                }
+                Err(error) => {
+                    log::warn!("could not copy folder {id} to {}: {error}", destination.display());
+                    report.failed += 1;
+                }
+            }
+        }
+        let copies: Vec<PathBuf> = copies.iter().filter_map(|copy| folders::normalize(copy).ok()).collect();
+        if !copies.is_empty() {
+            self.inner.indexer.queue_paths(copies);
+        }
+        Ok(report)
     }
 
-    /// Files of the files folder were moved away or deleted: the page *From phone* leaves them out.
+    /// Moves items, files and folders into a folder under their names, or ` (2)`, ` (3)` where a name is taken: nothing
+    /// is replaced. Into a library folder they keep their rows (an item its albums, a folder its album); anywhere else
+    /// they leave the library. What is in that folder already stays where it is; a library folder itself is not moved.
+    pub fn move_to(&self, selection: &Selection, destination: &Path) -> Result<MoveReport> {
+        let mut report = self.move_items(&selection.items, destination)?;
+        if selection.files.is_empty() && selection.folders.is_empty() {
+            return Ok(report);
+        }
+        let destination = folders::normalize(destination)?;
+        let place = self.inner.place_of(&destination)?;
+        let in_destination = |path: &Path| {
+            path.parent()
+                .is_some_and(|folder| folders::key(folder) == folders::key(&destination))
+        };
+        let mut queued: Vec<PathBuf> = Vec::new();
+        {
+            // Not in the middle of the indexer's scan, reading or thumbnails (`move_items`).
+            let _files = self.inner.indexer.hold_files();
+            let mut moved: Vec<(i64, PathBuf, PathBuf)> = Vec::new();
+            for (id, path) in self.inner.paths("file", &selection.files)? {
+                let Some(path) = path else {
+                    report.failed += 1;
+                    continue;
+                };
+                if in_destination(&path) {
+                    report.already_there += 1;
+                    continue;
+                }
+                match operations::move_file(&path, &destination) {
+                    Ok(target) => moved.push((id, path, target)),
+                    Err(error) => {
+                        log::warn!(
+                            "could not move {} to {}: {error}",
+                            path.display(),
+                            destination.display()
+                        );
+                        report.failed += 1;
+                    }
+                }
+            }
+            if let Err(error) = self.inner.record_file_moves(&moved, place.as_ref()) {
+                log::error!("the library could not follow {} moved files: {error}", moved.len());
+            }
+            report.moved += u32::try_from(moved.len()).unwrap_or(u32::MAX);
+            queued.extend(moved.into_iter().flat_map(|(_, from, to)| [from, to]));
+            for &id in &selection.folders {
+                let Ok((library_folder, relative)) = self.inner.folder_place(id) else {
+                    report.failed += 1;
+                    continue;
+                };
+                let path = folders::absolute(&library_folder.path, &relative);
+                if relative.is_empty() {
+                    report.failed += 1;
+                    continue;
+                }
+                if in_destination(&path) {
+                    report.already_there += 1;
+                    continue;
+                }
+                match operations::move_folder(&path, &destination) {
+                    Ok(target) => {
+                        let target_place = self.inner.place_of(&target)?;
+                        if let Err(error) =
+                            self.inner
+                                .record_folder_move(&library_folder, &relative, target_place.as_ref())
+                        {
+                            log::error!(
+                                "the library could not follow the moved folder {}: {error}",
+                                path.display()
+                            );
+                        }
+                        report.moved += 1;
+                        queued.push(path);
+                        queued.push(target);
+                    }
+                    Err(error) => {
+                        log::warn!(
+                            "could not move {} to {}: {error}",
+                            path.display(),
+                            destination.display()
+                        );
+                        report.failed += 1;
+                    }
+                }
+            }
+        }
+        if !queued.is_empty() {
+            self.inner.indexer.queue_paths(queued);
+            self.inner.changed(true, true, true);
+            self.files_changed();
+        }
+        Ok(report)
+    }
+
+    /// Moves items, files and folders to the Recycle Bin (the trash elsewhere) and takes them out of the library. A
+    /// library folder itself is not moved: Settings removes it from the library. Returns how many were moved.
+    pub fn recycle(&self, selection: &Selection) -> Result<u32> {
+        let mut done = if selection.items.is_empty() {
+            0
+        } else {
+            self.move_to_recycle_bin(&selection.items)?
+        };
+        let known: Vec<(i64, PathBuf)> = self
+            .inner
+            .paths("file", &selection.files)?
+            .into_iter()
+            .filter_map(|(id, path)| path.map(|path| (id, path)))
+            .collect();
+        let mut places: Vec<(folders::LibraryFolder, String)> = Vec::new();
+        for &id in &selection.folders {
+            if let Ok((library_folder, relative)) = self.inner.folder_place(id)
+                && !relative.is_empty()
+            {
+                places.push((library_folder, relative));
+            }
+        }
+        let paths: Vec<PathBuf> = known
+            .iter()
+            .map(|(_, path)| path.clone())
+            .chain(
+                places
+                    .iter()
+                    .map(|(library_folder, relative)| folders::absolute(&library_folder.path, relative)),
+            )
+            .collect();
+        if paths.is_empty() {
+            return Ok(done);
+        }
+        let moved = {
+            let _files = self.inner.indexer.hold_files();
+            operations::move_to_recycle_bin(&paths)
+        };
+        done += u32::try_from(moved.iter().filter(|moved| **moved).count()).unwrap_or(u32::MAX);
+        // Those moved, and those already gone, leave the library.
+        let leaving: Vec<i64> = known
+            .iter()
+            .zip(&moved)
+            .filter(|((_, path), moved)| **moved || !path.exists())
+            .map(|((id, _), _)| *id)
+            .collect();
+        {
+            let connection = self.inner.library.get()?;
+            let mut remove = connection.prepare_cached("delete from file where id = ?1")?;
+            for id in &leaving {
+                remove.execute([id])?;
+            }
+        }
+        for ((library_folder, relative), moved) in places.iter().zip(&moved[known.len()..]) {
+            if *moved || !folders::absolute(&library_folder.path, relative).exists() {
+                self.inner.forget_folder(library_folder.id, relative)?;
+            }
+        }
+        self.inner.changed(true, true, true);
+        self.files_changed();
+        Ok(done)
+    }
+
+    /// Renames an item, a file or a folder (not a library folder) where it is, and returns its name now. A name taken
+    /// fails (`Error::Exists`): nothing is replaced. The library follows: an item keeps its albums, a folder its album;
+    /// a file renamed into a photo or a video, or out of one, is found again as what it is now.
+    pub fn rename(&self, target: Target, name: &str) -> Result<String> {
+        if !operations::valid_name(name) {
+            return Err(Error::Invalid(format!("{name:?} is no name for a file")));
+        }
+        match target {
+            Target::Item { id } | Target::File { id } => {
+                let item = matches!(target, Target::Item { .. });
+                let path = self
+                    .inner
+                    .paths(if item { "item" } else { "file" }, &[id])?
+                    .pop()
+                    .and_then(|(_, path)| path)
+                    .ok_or_else(|| Error::NotFound(format!("{id}")))?;
+                if path.file_name().is_some_and(|current| current == name) {
+                    return Ok(name.to_string());
+                }
+                let renamed = {
+                    let _files = self.inner.indexer.hold_files();
+                    let renamed = operations::rename(&path, name).map_err(|error| taken(error, name))?;
+                    let folder = renamed.parent().unwrap_or(&renamed).to_path_buf();
+                    let place = self.inner.place_of(&folder)?;
+                    let moved = [(id, path.clone(), renamed.clone())];
+                    let still = files::item_kind(files::file_kind(name)).is_some() == item;
+                    let recorded = match (still, item) {
+                        (true, true) => self.inner.record_moves(&moved, place.as_ref()),
+                        (true, false) => self.inner.record_file_moves(&moved, place.as_ref()),
+                        (false, true) => self.inner.remove_items(&[id]),
+                        (false, false) => self.inner.record_file_moves(&moved, None),
+                    };
+                    if let Err(error) = recorded {
+                        log::error!("the library could not follow {} renamed: {error}", path.display());
+                    }
+                    renamed
+                };
+                self.inner.indexer.queue_paths(vec![path, renamed]);
+            }
+            Target::Folder { id } => {
+                let (library_folder, relative) = self.inner.folder_place(id)?;
+                if relative.is_empty() {
+                    return Err(Error::Invalid("a library folder keeps its name".into()));
+                }
+                if !files::folder_is_scanned(name) {
+                    return Err(Error::Invalid(format!("{name:?}: Gallery leaves such folders out")));
+                }
+                let path = folders::absolute(&library_folder.path, &relative);
+                if path.file_name().is_some_and(|current| current == name) {
+                    return Ok(name.to_string());
+                }
+                let renamed = {
+                    let _files = self.inner.indexer.hold_files();
+                    let renamed = operations::rename(&path, name).map_err(|error| taken(error, name))?;
+                    let to = folders::join(folders::parent(&relative).unwrap_or_default(), name);
+                    let place = (library_folder.clone(), to);
+                    if let Err(error) = self.inner.record_folder_move(&library_folder, &relative, Some(&place)) {
+                        log::error!("the library could not follow {} renamed: {error}", path.display());
+                    }
+                    renamed
+                };
+                self.inner.indexer.queue_paths(vec![path, renamed]);
+            }
+        }
+        self.inner.changed(true, true, true);
+        self.files_changed();
+        Ok(name.to_string())
+    }
+
+    /// Makes a folder in a folder of the library. A name taken fails (`Error::Exists`).
+    pub fn create_folder(&self, parent_id: i64, name: &str) -> Result<FolderNode> {
+        if !operations::valid_name(name) || !files::folder_is_scanned(name) {
+            return Err(Error::Invalid(format!("{name:?} is no name for a folder")));
+        }
+        let (library_folder, parent) = self.inner.folder_place(parent_id)?;
+        let path = folders::absolute(&library_folder.path, &parent).join(name);
+        fs::create_dir(&path).map_err(|error| taken(error, name))?;
+        let relative = folders::join(&parent, name);
+        let id = {
+            let mut connection = self.inner.library.get()?;
+            let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let id = scan::folder_row(&transaction, library_folder.id, &library_folder.path, &relative)?;
+            transaction.commit()?;
+            id
+        };
+        self.inner.changed(false, false, true);
+        Ok(FolderNode {
+            id,
+            library_folder_id: library_folder.id,
+            parent_id: Some(parent_id),
+            name: name.to_string(),
+            path: path.to_string_lossy().into_owned(),
+            items: 0,
+            files: 0,
+        })
+    }
+
+    /// Files a phone sent may have been moved away, renamed or deleted: the page *From phone* leaves them out.
     fn files_changed(&self) {
         if let Ok(persisted) = self.inner.receiving.persisted() {
             persisted.received.look_again();
         }
         self.receive_changed();
-    }
-
-    /// Copies files of the files folder into a folder, never over a file there. A photo or a video copied into a
-    /// library folder joins it.
-    pub fn copy_files(&self, names: &[String], destination: &Path) -> Result<FilesReport> {
-        let (paths, unknown) = self.file_paths(names)?;
-        let (report, copies) = operations::copy_files(&paths, destination)?;
-        let copies: Vec<PathBuf> = copies
-            .iter()
-            .filter(|copy| files::kind_of(&copy.to_string_lossy()).is_some())
-            .filter_map(|copy| folders::normalize(copy).ok())
-            .collect();
-        if !copies.is_empty() {
-            self.inner.indexer.queue_paths(copies);
-        }
-        Ok(FilesReport {
-            done: report.copied,
-            failed: report.failed + unknown,
-            destination: Some(report.destination),
-        })
-    }
-
-    /// Moves files of the files folder into a folder under their names, or numbered ones: nothing is replaced.
-    pub fn move_files(&self, names: &[String], destination: &Path) -> Result<FilesReport> {
-        if !destination.is_dir() {
-            return Err(Error::NotFound(format!("folder {}", destination.display())));
-        }
-        let destination = folders::normalize(destination)?;
-        let (paths, mut failed) = self.file_paths(names)?;
-        let mut moved = Vec::new();
-        for path in paths {
-            if path
-                .parent()
-                .is_some_and(|folder| folders::key(folder) == folders::key(&destination))
-            {
-                continue;
-            }
-            match operations::move_file(&path, &destination) {
-                Ok(target) => moved.push(target),
-                Err(error) => {
-                    log::warn!(
-                        "could not move {} to {}: {error}",
-                        path.display(),
-                        destination.display()
-                    );
-                    failed += 1;
-                }
-            }
-        }
-        let media: Vec<PathBuf> = moved
-            .iter()
-            .filter(|path| files::kind_of(&path.to_string_lossy()).is_some())
-            .cloned()
-            .collect();
-        if !media.is_empty() {
-            self.inner.indexer.queue_paths(media);
-        }
-        self.files_changed();
-        Ok(FilesReport {
-            done: u32::try_from(moved.len()).unwrap_or(u32::MAX),
-            failed,
-            destination: Some(destination.to_string_lossy().into_owned()),
-        })
-    }
-
-    /// Moves files of the files folder to the Recycle Bin (the trash elsewhere).
-    pub fn recycle_files(&self, names: &[String]) -> Result<FilesReport> {
-        let (paths, unknown) = self.file_paths(names)?;
-        let moved = operations::move_to_recycle_bin(&paths);
-        let done = moved.iter().filter(|moved| **moved).count();
-        self.files_changed();
-        Ok(FilesReport {
-            done: u32::try_from(done).unwrap_or(u32::MAX),
-            failed: u32::try_from(moved.len() - done).unwrap_or(u32::MAX) + unknown,
-            destination: None,
-        })
     }
 
     /// Searches the albums, the items and the files (`search.rs`). It counts every photo and video found, and lists
@@ -1302,6 +1706,7 @@ impl Library {
             photos: 0,
             videos: 0,
             items: Vec::new(),
+            file_count: 0,
             files: Vec::new(),
         };
         if search::is_empty(filter) {
@@ -1316,6 +1721,7 @@ impl Library {
                 show: ShowFilter::All,
                 album: None,
                 search: Some(filter.clone()),
+                folder: None,
             },
         )?;
         let mut listed = 0u32;
@@ -1329,9 +1735,9 @@ impl Library {
                     results.photos += 1;
                 }
                 let shown = match query.show {
-                    ShowFilter::All => true,
                     ShowFilter::Photos => !video,
                     ShowFilter::Videos => video,
+                    _ => true,
                 };
                 if shown && listed < query.limit {
                     items.push(entry);
@@ -1339,11 +1745,16 @@ impl Library {
                 }
             }
             if !items.is_empty() {
-                results.items.push(TimelineGroup { day: group.day, items });
+                results.items.push(TimelineGroup {
+                    day: group.day,
+                    items,
+                    files: Vec::new(),
+                    sequence: None,
+                });
             }
         }
         results.albums = search::albums(albums::list(&connection, self.inner.settings().folder_albums)?, filter);
-        results.files = search::files(self.files()?.files, filter);
+        (results.file_count, results.files) = search::files(&connection, filter, query.limit)?;
         Ok(results)
     }
 
@@ -1353,15 +1764,15 @@ impl Library {
         let items = search::item_overview(&connection)?;
         let list = albums::list(&connection, self.inner.settings().folder_albums)?;
         let albums = list.own.len() + list.folders.iter().filter(|album| !album.hidden).count();
-        let files = self.files()?.files;
+        let (files, extensions) = search::file_overview(&connection)?;
         Ok(SearchOverview {
             photos: items.photos,
             videos: items.videos,
             albums: u32::try_from(albums).unwrap_or(u32::MAX),
-            files: u32::try_from(files.len()).unwrap_or(u32::MAX),
+            files,
             months: items.months,
             cameras: items.cameras,
-            extensions: search::extensions(items.extensions, &files),
+            extensions: search::extensions(items.extensions, extensions),
         })
     }
 }

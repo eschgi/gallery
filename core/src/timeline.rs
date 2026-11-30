@@ -1,14 +1,21 @@
-//! The timeline: every item shown, or an album's, sorted and grouped into days in one query. Sorted by the date taken,
-//! the days are those of the wall clock where each item was taken; by the date modified or added, the PC's days; by
-//! name or size, one group.
+//! The timeline: every item shown, or an album's, sorted and grouped into days in one query, and with them, when what is
+//! shown takes them, the other files of the library. Sorted by the date taken, the days are those of the wall clock
+//! where each item was taken, and a file that is no photo or video goes by its date modified; by the date modified or
+//! added, the PC's days; by name or size, one group.
 //!
 //! An item is shown once it is read (`read_state != 0`), or when it is kept online only and cannot be read. A search
-//! narrows it to the items it finds (`search.rs`): its filters in the query, its words in each row's names.
+//! narrows it to the items it finds (`search.rs`): its filters in the query, its words in each row's names. An album
+//! and a search show items alone; a folder (the page *Folders*) what is in that folder itself.
+
+use std::cmp::Ordering;
 
 use rusqlite::{Connection, params_from_iter, types::Value};
 
 use crate::error::Result;
-use crate::model::{AlbumRef, ShowFilter, SortField, SortOrder, Timeline, TimelineEntry, TimelineGroup, TimelineQuery};
+use crate::files;
+use crate::model::{
+    AlbumRef, ItemKind, SortField, SortOrder, Timeline, TimelineEntry, TimelineFile, TimelineGroup, TimelineQuery,
+};
 use crate::names::fold;
 use crate::search::{self, Words};
 use crate::time::{self, LocalClock};
@@ -20,14 +27,65 @@ pub(crate) const SHOWN: &str = "(i.read_state != 0 or i.offline = 1)";
 const PHOTO_ASPECT: u32 = 1333;
 const VIDEO_ASPECT: u32 = 1778;
 
+/// What an item or a file is sorted by, beside its id.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Key {
+    Number(i64),
+    Name(Vec<u8>),
+}
+
+/// An item or a file in its place, with the wall clock its day is told by.
+struct Sorted<T> {
+    key: Key,
+    id: i64,
+    wall_clock_ms: i64,
+    value: T,
+}
+
 pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result<Timeline> {
+    let mut clock = LocalClock::new();
+    let files = if query.show.shows_files() && query.album.is_none() && query.search.is_none() {
+        files(connection, query, &mut clock)?
+    } else {
+        Vec::new()
+    };
+    let items = match query.show.items() {
+        // The sort's own key is needed only to place items among files.
+        Some(kind) => items(connection, query, kind, !files.is_empty(), &mut clock)?,
+        None => Vec::new(),
+    };
+    Ok(group(query, items, files))
+}
+
+/// The column a sort orders by.
+fn sort_column(sort: SortField, table: &str) -> String {
+    let column = match sort {
+        SortField::Taken if table == "f" => "modified_at",
+        SortField::Taken => "taken_local_ms",
+        SortField::Modified => "modified_at",
+        SortField::Added => "added_at",
+        SortField::Name => "name_key",
+        SortField::Size => "size_bytes",
+    };
+    format!("{table}.{column}")
+}
+
+fn items(
+    connection: &Connection,
+    query: &TimelineQuery,
+    kind: Option<ItemKind>,
+    keyed: bool,
+    clock: &mut LocalClock,
+) -> Result<Vec<Sorted<TimelineEntry>>> {
     let words = query
         .search
         .as_ref()
         .map(|filter| Words::new(&filter.text))
         .filter(|words| !words.is_empty());
-    let mut sql = String::from(
-        "select i.id, i.aspect_milli, i.kind, i.duration_ms, i.taken_local_ms, i.modified_at, i.added_at, i.stamp",
+    let column = sort_column(query.sort, "i");
+    let mut sql = format!(
+        "select i.id, i.aspect_milli, i.kind, i.duration_ms, i.taken_local_ms, i.modified_at, i.added_at, i.stamp, \
+         {column}"
     );
     if words.is_some() {
         sql.push_str(", i.relative_path, i.camera_make, i.camera_model");
@@ -46,10 +104,14 @@ pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result
         }
         None => {}
     }
-    match query.show {
-        ShowFilter::All => {}
-        ShowFilter::Photos => conditions.push("i.kind = 0".into()),
-        ShowFilter::Videos => conditions.push("i.kind = 1".into()),
+    if let Some(folder) = query.folder {
+        conditions.push("i.folder_id = ?".into());
+        parameters.push(Value::Integer(folder));
+    }
+    match kind {
+        Some(ItemKind::Photo) => conditions.push("i.kind = 0".into()),
+        Some(ItemKind::Video) => conditions.push("i.kind = 1".into()),
+        None => {}
     }
     if let Some(filter) = &query.search {
         if let Some(from) = &filter.from_day {
@@ -77,32 +139,21 @@ pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result
     };
     sql.push_str(" where ");
     sql.push_str(&conditions.join(" and "));
-    let column = match query.sort {
-        SortField::Taken => "i.taken_local_ms",
-        SortField::Modified => "i.modified_at",
-        SortField::Added => "i.added_at",
-        SortField::Name => "i.name_key",
-        SortField::Size => "i.size_bytes",
-    };
     let direction = match query.order {
         SortOrder::Desc => "desc",
         SortOrder::Asc => "asc",
     };
     sql.push_str(&format!(" order by {column} {direction}, i.id {direction}"));
 
-    let grouped = matches!(query.sort, SortField::Taken | SortField::Modified | SortField::Added);
-    let mut clock = LocalClock::new();
-    let mut groups: Vec<TimelineGroup> = Vec::new();
-    let mut current_day: Option<i64> = None;
-    let mut total = 0u32;
+    let mut sorted = Vec::new();
     let mut statement = connection.prepare(&sql)?;
     let mut rows = statement.query(params_from_iter(parameters))?;
     while let Some(row) = rows.next()? {
         let id: i64 = row.get(0)?;
         if let Some(words) = &words {
-            let relative_path: String = row.get(8)?;
-            let make: Option<String> = row.get(9)?;
-            let model: Option<String> = row.get(10)?;
+            let relative_path: String = row.get(9)?;
+            let make: Option<String> = row.get(10)?;
+            let model: Option<String> = row.get(11)?;
             let mut found = fold(&relative_path);
             for camera in [make, model].into_iter().flatten() {
                 found.push('\n');
@@ -125,16 +176,115 @@ pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result
             SortField::Added => clock.wall_clock_ms(row.get(6)?),
             _ => taken_local_ms,
         };
+        let key = match (keyed, query.sort) {
+            (false, _) => Key::Number(0),
+            (true, SortField::Name) => Key::Name(row.get(8)?),
+            (true, _) => Key::Number(row.get(8)?),
+        };
         let aspect = aspect.unwrap_or(if kind == 1 { VIDEO_ASPECT } else { PHOTO_ASPECT });
-        let entry: TimelineEntry = (
+        sorted.push(Sorted {
+            key,
             id,
-            aspect,
-            kind,
-            if kind == 1 { duration_ms.unwrap_or(0) } else { 0 },
-            time::minute_of_day(wall_clock_ms),
-            stamp,
-        );
-        total += 1;
+            wall_clock_ms,
+            value: (
+                id,
+                aspect,
+                kind,
+                if kind == 1 { duration_ms.unwrap_or(0) } else { 0 },
+                time::minute_of_day(wall_clock_ms),
+                stamp,
+            ),
+        });
+    }
+    Ok(sorted)
+}
+
+/// The files that are no photo or video, of the kinds shown, in the sort's order.
+fn files(connection: &Connection, query: &TimelineQuery, clock: &mut LocalClock) -> Result<Vec<Sorted<TimelineFile>>> {
+    let column = sort_column(query.sort, "f");
+    let mut sql = format!(
+        "select f.id, f.kind, f.file_name, f.size_bytes, f.modified_at, f.added_at, f.stamp, f.folder_id, {column}
+         from file f"
+    );
+    let mut parameters: Vec<Value> = Vec::new();
+    if let Some(folder) = query.folder {
+        sql.push_str(" where f.folder_id = ?");
+        parameters.push(Value::Integer(folder));
+    }
+    let mut sorted = Vec::new();
+    let mut statement = connection.prepare(&sql)?;
+    let mut rows = statement.query(params_from_iter(parameters))?;
+    while let Some(row) = rows.next()? {
+        let kind: String = row.get(1)?;
+        let kind = files::kind_from_code(&kind);
+        if !query.show.shows_file(kind) {
+            continue;
+        }
+        let id: i64 = row.get(0)?;
+        let modified_at: i64 = row.get(4)?;
+        let wall_clock_ms = match query.sort {
+            SortField::Added => clock.wall_clock_ms(row.get(5)?),
+            _ => clock.wall_clock_ms(modified_at),
+        };
+        let key = match query.sort {
+            // Among items, whose date taken is a wall clock.
+            SortField::Taken => Key::Number(wall_clock_ms),
+            SortField::Name => Key::Name(row.get(8)?),
+            _ => Key::Number(row.get(8)?),
+        };
+        sorted.push(Sorted {
+            key,
+            id,
+            wall_clock_ms,
+            value: (
+                id,
+                kind,
+                row.get(2)?,
+                row.get(3)?,
+                time::minute_of_day(wall_clock_ms),
+                row.get(6)?,
+                row.get(7)?,
+            ),
+        });
+    }
+    let order = query.order;
+    sorted.sort_by(|a, b| in_order(order, (&a.key, a.id), (&b.key, b.id)));
+    Ok(sorted)
+}
+
+fn in_order(order: SortOrder, a: (&Key, i64), b: (&Key, i64)) -> Ordering {
+    match order {
+        SortOrder::Asc => a.cmp(&b),
+        SortOrder::Desc => b.cmp(&a),
+    }
+}
+
+/// Items and files merged in order and grouped: into days for a date, into one group for name and size, which then
+/// tells their whole order.
+fn group(query: &TimelineQuery, items: Vec<Sorted<TimelineEntry>>, files: Vec<Sorted<TimelineFile>>) -> Timeline {
+    let grouped = matches!(query.sort, SortField::Taken | SortField::Modified | SortField::Added);
+    let total = u32::try_from(items.len()).unwrap_or(u32::MAX);
+    let file_total = u32::try_from(files.len()).unwrap_or(u32::MAX);
+    let mixed = !items.is_empty() && !files.is_empty();
+    let mut groups: Vec<TimelineGroup> = Vec::new();
+    let mut current_day: Option<i64> = None;
+    let mut items = items.into_iter().peekable();
+    let mut files = files.into_iter().peekable();
+    loop {
+        let item_next = match (items.peek(), files.peek()) {
+            (Some(item), Some(file)) => {
+                in_order(query.order, (&item.key, item.id), (&file.key, file.id)) != Ordering::Greater
+            }
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => break,
+        };
+        let wall_clock_ms = if item_next {
+            items.peek().map(|item| item.wall_clock_ms)
+        } else {
+            files.peek().map(|file| file.wall_clock_ms)
+        }
+        .unwrap_or_default();
         if grouped {
             let day = time::day_number(wall_clock_ms);
             if current_day != Some(day) {
@@ -142,17 +292,134 @@ pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result
                 groups.push(TimelineGroup {
                     day: Some(time::day_text(day)),
                     items: Vec::new(),
+                    files: Vec::new(),
+                    sequence: None,
                 });
             }
         } else if groups.is_empty() {
             groups.push(TimelineGroup {
                 day: None,
                 items: Vec::new(),
+                files: Vec::new(),
+                sequence: mixed.then(String::new),
             });
         }
-        if let Some(group) = groups.last_mut() {
-            group.items.push(entry);
+        let Some(group) = groups.last_mut() else {
+            break;
+        };
+        if item_next {
+            if let Some(item) = items.next() {
+                group.items.push(item.value);
+                if let Some(sequence) = group.sequence.as_mut() {
+                    sequence.push('i');
+                }
+            }
+        } else if let Some(file) = files.next() {
+            group.files.push(file.value);
+            if let Some(sequence) = group.sequence.as_mut() {
+                sequence.push('f');
+            }
         }
     }
-    Ok(Timeline { total, grouped, groups })
+    Timeline {
+        total,
+        files: file_total,
+        grouped,
+        groups,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{FileKind, ShowFilter};
+
+    fn sorted<T>(key: i64, id: i64, value: T) -> Sorted<T> {
+        Sorted {
+            key: Key::Number(key),
+            id,
+            wall_clock_ms: key,
+            value,
+        }
+    }
+
+    const DAY: i64 = 86_400_000;
+
+    #[test]
+    fn puts_files_among_items_by_the_sort_and_groups_them_into_days() {
+        let query = TimelineQuery {
+            show: ShowFilter::Everything,
+            ..TimelineQuery::default()
+        };
+        let items = vec![
+            sorted(3 * DAY, 1, (1, 1333, 0, 0, 0, 1)),
+            sorted(DAY + 5, 2, (2, 1333, 0, 0, 0, 1)),
+        ];
+        let files = vec![
+            sorted(2 * DAY, 7, (7, FileKind::Pdf, "a.pdf".to_string(), 1, 0, 1, 1)),
+            sorted(DAY, 8, (8, FileKind::Audio, "b.m4a".to_string(), 1, 0, 1, 1)),
+        ];
+        let timeline = group(&query, items, files);
+        assert_eq!((timeline.total, timeline.files), (2, 2));
+        let days: Vec<(Option<String>, usize, usize)> = timeline
+            .groups
+            .iter()
+            .map(|group| (group.day.clone(), group.items.len(), group.files.len()))
+            .collect();
+        assert_eq!(
+            days,
+            [
+                (Some("1970-01-04".to_string()), 1, 0),
+                (Some("1970-01-03".to_string()), 0, 1),
+                (Some("1970-01-02".to_string()), 1, 1),
+            ]
+        );
+        assert!(timeline.groups.iter().all(|group| group.sequence.is_none()));
+    }
+
+    #[test]
+    fn tells_the_whole_order_of_one_group_by_name() {
+        let query = TimelineQuery {
+            sort: SortField::Name,
+            order: SortOrder::Asc,
+            show: ShowFilter::Everything,
+            ..TimelineQuery::default()
+        };
+        let name = |name: &str, id: i64| Sorted {
+            key: Key::Name(name.as_bytes().to_vec()),
+            id,
+            wall_clock_ms: 0,
+            value: (),
+        };
+        let items: Vec<Sorted<TimelineEntry>> = ["b", "d"]
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                let named = name(text, index as i64);
+                Sorted {
+                    key: named.key,
+                    id: named.id,
+                    wall_clock_ms: 0,
+                    value: (named.id, 1333, 0, 0, 0, 1),
+                }
+            })
+            .collect();
+        let files: Vec<Sorted<TimelineFile>> = ["a", "c", "e"]
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                let named = name(text, index as i64 + 10);
+                Sorted {
+                    key: named.key,
+                    id: named.id,
+                    wall_clock_ms: 0,
+                    value: (named.id, FileKind::Other, text.to_string(), 1, 0, 1, 1),
+                }
+            })
+            .collect();
+        let timeline = group(&query, items, files);
+        assert_eq!(timeline.groups.len(), 1);
+        assert_eq!(timeline.groups[0].day, None);
+        assert_eq!(timeline.groups[0].sequence.as_deref(), Some("fifif"));
+    }
 }

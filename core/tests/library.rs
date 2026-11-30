@@ -1021,7 +1021,10 @@ fn the_search_finds_albums_items_and_files() {
         page: std::sync::Arc::new(|_| None::<PageAsset>),
     });
     test.library.start();
-    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
+    // The files folder is a library folder like any other: its files are found with the items.
+    test.library
+        .add_library_folders(&[photos.clone(), files.clone()])
+        .unwrap();
     test.wait_until_idle();
     let library = &test.library;
     let (alps, sea) = (id_of(library, "IMG_1.jpg"), id_of(library, "DSC_2.JPG"));

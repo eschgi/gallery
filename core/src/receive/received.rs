@@ -2,7 +2,7 @@
 //! there, and an upload finished already is answered as complete, so that a phone whose last answer got lost does not
 //! send it again. A file deleted since keeps its entry for that answer; the page leaves it out.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -140,14 +140,6 @@ impl ReceivedList {
         }
         drop(entries);
         self.look_again();
-    }
-
-    /// The phone each file listed came from, by its path.
-    pub(crate) fn devices(&self) -> HashMap<PathBuf, DeviceKind> {
-        self.lock()
-            .iter()
-            .map(|entry| (entry.path.clone(), entry.device))
-            .collect()
     }
 
     /// The files listed that are no longer there: deleted, or moved away. Looked at again after a few seconds, or

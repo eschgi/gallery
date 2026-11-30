@@ -4,9 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use gallery_core::{
-    AlbumList, AlbumSummary, CacheInfo, CopyReport, ErrorCode, FileList, FilesReport, FolderCount, IndexStatus,
-    ItemDetails, Library, LibraryFolderInfo, MissingCodec, MoveReport, ReceiveState, ReceiveStatus, SavedFrame,
-    SearchOverview, SearchQuery, SearchResults, Settings, SettingsPatch, SystemInfo, Timeline, TimelineQuery,
+    AlbumList, AlbumSummary, CacheInfo, CopyReport, ErrorCode, FolderCount, FolderNode, IndexStatus, ItemDetails,
+    Library, LibraryFolderInfo, MissingCodec, MoveReport, ReceiveState, ReceiveStatus, SavedFrame, SearchOverview,
+    SearchQuery, SearchResults, Selection, Settings, SettingsPatch, SystemInfo, Target, Timeline, TimelineQuery,
     VideoCacheInfo, VideoInfo, VideoPreparation,
 };
 use tauri::ipc::{InvokeBody, Request};
@@ -47,6 +47,14 @@ where
 async fn pick_a_folder(window: &WebviewWindow) -> Option<PathBuf> {
     let picked = rfd::AsyncFileDialog::new().set_parent(window).pick_folder().await;
     picked.map(|folder| folder.path().to_path_buf())
+}
+
+/// The folder an operation goes to: the one the UI chose among the library's, else one the user picks now.
+async fn destination_of(window: &WebviewWindow, destination: Option<String>) -> Option<PathBuf> {
+    match destination {
+        Some(destination) => Some(PathBuf::from(destination)),
+        None => pick_a_folder(window).await,
+    }
 }
 
 #[tauri::command]
@@ -189,39 +197,69 @@ pub async fn hide_folder_album(state: State<'_, AppState>, folder_id: i64, hidde
     .await
 }
 
-/// Asks for a folder and copies the items into it; `None` when the user cancels the picker.
+/// Copies items, files and folders into a folder of the library, or with none given one the user picks now; `None`
+/// when the user cancels the picker.
 #[tauri::command]
 pub async fn copy_to(
     window: WebviewWindow,
     state: State<'_, AppState>,
-    item_ids: Vec<i64>,
+    selection: Selection,
+    destination: Option<String>,
 ) -> CommandResult<Option<CopyReport>> {
-    let Some(destination) = pick_a_folder(&window).await else {
+    let Some(destination) = destination_of(&window, destination).await else {
         return Ok(None);
     };
-    with_library(&state, move |library| library.copy_items(&item_ids, &destination))
+    with_library(&state, move |library| library.copy_to(&selection, &destination))
         .await
         .map(Some)
 }
 
-/// Asks for a folder and moves the items into it; `None` when the user cancels the picker.
+/// Moves items, files and folders into a folder of the library, or with none given one the user picks now; `None`
+/// when the user cancels the picker.
 #[tauri::command]
 pub async fn move_to(
     window: WebviewWindow,
     state: State<'_, AppState>,
-    item_ids: Vec<i64>,
+    selection: Selection,
+    destination: Option<String>,
 ) -> CommandResult<Option<MoveReport>> {
-    let Some(destination) = pick_a_folder(&window).await else {
+    let Some(destination) = destination_of(&window, destination).await else {
         return Ok(None);
     };
-    with_library(&state, move |library| library.move_items(&item_ids, &destination))
+    with_library(&state, move |library| library.move_to(&selection, &destination))
         .await
         .map(Some)
 }
 
+/// Moves items, files and folders to the Recycle Bin; returns how many went.
 #[tauri::command]
-pub async fn move_to_recycle_bin(state: State<'_, AppState>, item_ids: Vec<i64>) -> CommandResult<u32> {
-    with_library(&state, move |library| library.move_to_recycle_bin(&item_ids)).await
+pub async fn move_to_recycle_bin(state: State<'_, AppState>, selection: Selection) -> CommandResult<u32> {
+    with_library(&state, move |library| library.recycle(&selection)).await
+}
+
+/// Renames an item, a file or a folder where it is; returns its name now.
+#[tauri::command]
+pub async fn rename(state: State<'_, AppState>, target: Target, name: String) -> CommandResult<String> {
+    with_library(&state, move |library| library.rename(target, &name)).await
+}
+
+/// Makes a folder in a folder of the library.
+#[tauri::command]
+pub async fn create_folder(state: State<'_, AppState>, parent_id: i64, name: String) -> CommandResult<FolderNode> {
+    with_library(&state, move |library| library.create_folder(parent_id, &name)).await
+}
+
+/// Every folder of the library folders, for the page Folders and where Copy to… and Move to… go.
+#[tauri::command]
+pub async fn folders(state: State<'_, AppState>) -> CommandResult<Vec<FolderNode>> {
+    with_library(&state, |library| library.folders()).await
+}
+
+/// Shows a folder in Explorer, chosen in the folder it is in.
+#[tauri::command]
+pub async fn reveal_folder(state: State<'_, AppState>, folder_id: i64) -> CommandResult<()> {
+    let path = with_library(&state, move |library| library.folder_path(folder_id)).await?;
+    blocking(move || Ok(tauri_plugin_opener::reveal_item_in_dir(path)?)).await
 }
 
 #[tauri::command]
@@ -437,57 +475,18 @@ pub async fn discard_received(state: State<'_, AppState>, id: String) -> Command
     with_library(&state, move |library| library.discard_received(&id)).await
 }
 
+/// Opens a file that is no photo or video in its own program.
 #[tauri::command]
-pub async fn files(state: State<'_, AppState>) -> CommandResult<FileList> {
-    with_library(&state, |library| library.files()).await
-}
-
-/// Opens a file of the files folder in its own program.
-#[tauri::command]
-pub async fn open_file(state: State<'_, AppState>, name: String) -> CommandResult<()> {
-    let path = with_library(&state, move |library| library.file_path(&name)).await?;
+pub async fn open_file(state: State<'_, AppState>, file_id: i64) -> CommandResult<()> {
+    let path = with_library(&state, move |library| library.file_path(file_id)).await?;
     blocking(move || Ok(tauri_plugin_opener::open_path(path, None::<&str>)?)).await
 }
 
+/// Shows a file that is no photo or video in Explorer, chosen in its folder.
 #[tauri::command]
-pub async fn reveal_file(state: State<'_, AppState>, name: String) -> CommandResult<()> {
-    let path = with_library(&state, move |library| library.file_path(&name)).await?;
+pub async fn reveal_file(state: State<'_, AppState>, file_id: i64) -> CommandResult<()> {
+    let path = with_library(&state, move |library| library.file_path(file_id)).await?;
     blocking(move || Ok(tauri_plugin_opener::reveal_item_in_dir(path)?)).await
-}
-
-/// Asks for a folder and copies files of the files folder into it; `None` when the user cancels the picker.
-#[tauri::command]
-pub async fn copy_files_to(
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-    names: Vec<String>,
-) -> CommandResult<Option<FilesReport>> {
-    let Some(destination) = pick_a_folder(&window).await else {
-        return Ok(None);
-    };
-    with_library(&state, move |library| library.copy_files(&names, &destination))
-        .await
-        .map(Some)
-}
-
-/// Asks for a folder and moves files of the files folder into it; `None` when the user cancels the picker.
-#[tauri::command]
-pub async fn move_files_to(
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-    names: Vec<String>,
-) -> CommandResult<Option<FilesReport>> {
-    let Some(destination) = pick_a_folder(&window).await else {
-        return Ok(None);
-    };
-    with_library(&state, move |library| library.move_files(&names, &destination))
-        .await
-        .map(Some)
-}
-
-#[tauri::command]
-pub async fn recycle_files(state: State<'_, AppState>, names: Vec<String>) -> CommandResult<FilesReport> {
-    with_library(&state, move |library| library.recycle_files(&names)).await
 }
 
 #[tauri::command]

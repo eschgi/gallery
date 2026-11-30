@@ -10,7 +10,10 @@ use rusqlite::Connection;
 
 use crate::error::{Error, Result};
 
-const LIBRARY_MIGRATIONS: &[&str] = &[include_str!("library/001_initial.sql")];
+const LIBRARY_MIGRATIONS: &[&str] = &[
+    include_str!("library/001_initial.sql"),
+    include_str!("library/002_files.sql"),
+];
 const THUMBNAIL_MIGRATIONS: &[&str] = &[include_str!("thumbnails/001_initial.sql")];
 
 /// How many idle connections a pool keeps.
@@ -161,7 +164,11 @@ mod tests {
             let version: i64 = connection
                 .pragma_query_value(None, "user_version", |row| row.get(0))
                 .unwrap();
-            assert_eq!(version, 1);
+            let migrations = match kind {
+                Kind::Library => LIBRARY_MIGRATIONS.len(),
+                Kind::Thumbnails => THUMBNAIL_MIGRATIONS.len(),
+            };
+            assert_eq!(version, i64::try_from(migrations).unwrap());
             let mode: String = connection
                 .pragma_query_value(None, "journal_mode", |row| row.get(0))
                 .unwrap();

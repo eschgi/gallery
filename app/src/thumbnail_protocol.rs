@@ -1,8 +1,8 @@
 //! The `thumb` protocol: `http://thumb.localhost/<item id>?size=grid|preview&v=<stamp>` on Windows,
 //! `thumb://localhost/<item id>?…` elsewhere (`thumbnailUrl` in `ui/src/api/tauriBackend.ts`). It answers with the
 //! thumbnail out of `thumbnails.sqlite`, made then and there when it is missing, and lets the WebView cache it for good:
-//! the stamp in the address changes when the file does. `/file/<name>` is a file of the files folder, by its name
-//! (percent-encoded), as the system makes its thumbnail: a PDF's first page, a document's.
+//! the stamp in the address changes when the file does. `/file/<id>` is a file of the library that is no photo or video,
+//! as the system makes its thumbnail: a PDF's first page, a document's.
 //!
 //! The requests are served by a few threads of their own, the newest request first: what the timeline asks for last is
 //! what is on screen now, while what scrolled past an instant ago waits.
@@ -40,8 +40,8 @@ struct Job {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Target {
     Item(i64),
-    /// A file of the files folder, by its name there.
-    File(String),
+    /// A file that is no photo or video.
+    File(i64),
 }
 
 impl ThumbnailServer {
@@ -109,7 +109,7 @@ fn serve(shared: &Shared, library: &Library) {
 fn answer(library: &Library, target: &Target, size: ThumbnailSize) -> Response<Cow<'static, [u8]>> {
     let made = match target {
         Target::Item(id) => library.thumbnail(*id, size),
-        Target::File(name) => library.file_thumbnail(name, size),
+        Target::File(id) => library.file_thumbnail(*id, size),
     };
     match made {
         Ok(Some(thumbnail)) => Response::builder()
@@ -128,12 +128,12 @@ fn answer(library: &Library, target: &Target, size: ThumbnailSize) -> Response<C
     }
 }
 
-/// What and which size a request asks for: `/<id>` or `/file/<name>`, and `size=grid` (the default) or
+/// What and which size a request asks for: `/<id>` or `/file/<id>`, and `size=grid` (the default) or
 /// `size=preview`.
 fn parse(uri: &Uri) -> Option<(Target, ThumbnailSize)> {
     let path = uri.path().trim_start_matches('/');
     let target = match path.strip_prefix("file/") {
-        Some(name) => Target::File(percent_decoded(name).filter(|name| !name.is_empty())?),
+        Some(id) => Target::File(id.trim_end_matches('/').parse::<i64>().ok()?),
         None => Target::Item(path.trim_end_matches('/').parse::<i64>().ok()?),
     };
     let mut size = ThumbnailSize::Grid;
@@ -146,24 +146,6 @@ fn parse(uri: &Uri) -> Option<(Target, ThumbnailSize)> {
         }
     }
     Some((target, size))
-}
-
-/// `%20` and the like back into the bytes they stand for, read as UTF-8.
-fn percent_decoded(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let hex = std::str::from_utf8(bytes.get(index + 1..index + 3)?).ok()?;
-            decoded.push(u8::from_str_radix(hex, 16).ok()?);
-            index += 3;
-        } else {
-            decoded.push(bytes[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8(decoded).ok()
 }
 
 fn empty(status: StatusCode) -> Response<Cow<'static, [u8]>> {
@@ -197,17 +179,17 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_file_by_its_name() {
+    fn reads_a_file_by_its_id() {
         assert_eq!(
-            parsed("http://thumb.localhost/file/Boarding%20pass.pdf?size=grid&v=17"),
-            Some((Target::File("Boarding pass.pdf".into()), ThumbnailSize::Grid))
+            parsed("http://thumb.localhost/file/17?size=grid&v=3"),
+            Some((Target::File(17), ThumbnailSize::Grid))
         );
         assert_eq!(
-            parsed("thumb://localhost/file/Gr%C3%BC%C3%9Fe%20(2).docx"),
-            Some((Target::File("Grüße (2).docx".into()), ThumbnailSize::Grid))
+            parsed("thumb://localhost/file/5"),
+            Some((Target::File(5), ThumbnailSize::Grid))
         );
         assert_eq!(parsed("http://thumb.localhost/file/"), None);
-        assert_eq!(parsed("http://thumb.localhost/file/%zz.pdf"), None);
+        assert_eq!(parsed("http://thumb.localhost/file/Boarding%20pass.pdf"), None);
     }
 
     #[test]

@@ -282,26 +282,79 @@ pub(crate) fn folder_is_scanned(name: &str) -> bool {
         || name.eq_ignore_ascii_case("#snapshot"))
 }
 
-/// A photo or video file found in a folder.
+/// A file found in a folder: a photo or a video, which is an item, or any other file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ListedFile {
     pub name: String,
-    pub kind: ItemKind,
+    pub kind: FileKind,
     pub size: u64,
     pub modified_ms: i64,
     /// Kept online only (OneDrive): reading it would download it.
     pub offline: bool,
 }
 
-/// What a folder holds, as far as Gallery cares: its photo and video files and the folders the scan goes into.
+impl ListedFile {
+    /// The item it is, a photo or a video; `None` for any other file.
+    pub(crate) fn item_kind(&self) -> Option<ItemKind> {
+        item_kind(self.kind)
+    }
+}
+
+/// The item a file of this kind is; `None` for every kind but a photo and a video.
+pub(crate) fn item_kind(kind: FileKind) -> Option<ItemKind> {
+    match kind {
+        FileKind::Photo => Some(ItemKind::Photo),
+        FileKind::Video => Some(ItemKind::Video),
+        _ => None,
+    }
+}
+
+/// A file's kind as the database keeps it: its name in JSON.
+pub(crate) fn kind_code(kind: FileKind) -> &'static str {
+    match kind {
+        FileKind::Photo => "photo",
+        FileKind::Video => "video",
+        FileKind::Pdf => "pdf",
+        FileKind::Document => "document",
+        FileKind::Spreadsheet => "spreadsheet",
+        FileKind::Presentation => "presentation",
+        FileKind::Audio => "audio",
+        FileKind::Archive => "archive",
+        FileKind::Program => "program",
+        FileKind::Other => "other",
+    }
+}
+
+/// A file's kind from the database's code.
+pub(crate) fn kind_from_code(code: &str) -> FileKind {
+    match code {
+        "photo" => FileKind::Photo,
+        "video" => FileKind::Video,
+        "pdf" => FileKind::Pdf,
+        "document" => FileKind::Document,
+        "spreadsheet" => FileKind::Spreadsheet,
+        "presentation" => FileKind::Presentation,
+        "audio" => FileKind::Audio,
+        "archive" => FileKind::Archive,
+        "program" => FileKind::Program,
+        _ => FileKind::Other,
+    }
+}
+
+/// What a folder holds, as far as Gallery cares: its files and the folders the scan goes into.
 #[derive(Debug, Default)]
 pub(crate) struct Listing {
     pub files: Vec<ListedFile>,
     pub folders: Vec<String>,
 }
 
-/// Lists a folder. Links and junctions are not followed, names starting with a dot (`._IMG_1234.JPG` from a Mac) and
-/// empty files are left out, and so are names that are not valid Unicode.
+/// Files a folder holds for the system's sake: Explorer's thumbnails and a folder's look.
+fn is_system_file(name: &str) -> bool {
+    name.eq_ignore_ascii_case("Thumbs.db") || name.eq_ignore_ascii_case("desktop.ini")
+}
+
+/// Lists a folder. Links and junctions are not followed; names starting with a dot (`._IMG_1234.JPG` from a Mac),
+/// empty files, files the system hides (`desktop.ini`, `Thumbs.db`) and names that are not valid Unicode are left out.
 pub(crate) fn list(dir: &Path) -> io::Result<Listing> {
     let mut listing = Listing::default();
     for entry in fs::read_dir(dir)? {
@@ -323,16 +376,14 @@ pub(crate) fn list(dir: &Path) -> io::Result<Listing> {
             }
             continue;
         }
-        if !file_type.is_file() || name.starts_with('.') {
+        if !file_type.is_file() || name.starts_with('.') || is_system_file(&name) {
             continue;
         }
-        let Some(kind) = kind_of(&name) else {
-            continue;
-        };
+        let kind = file_kind(&name);
         let Ok(metadata) = entry.metadata() else {
             continue;
         };
-        if metadata.len() == 0 {
+        if metadata.len() == 0 || (item_kind(kind).is_none() && is_hidden(&metadata)) {
             continue;
         }
         listing.files.push(ListedFile {
@@ -359,6 +410,20 @@ fn is_offline(metadata: &Metadata) -> bool {
 
 #[cfg(not(windows))]
 fn is_offline(_metadata: &Metadata) -> bool {
+    false
+}
+
+/// Whether Windows hides the file: one the system keeps for itself, or one a program hid.
+#[cfg(windows)]
+fn is_hidden(metadata: &Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+    const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+    metadata.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0
+}
+
+#[cfg(not(windows))]
+fn is_hidden(_metadata: &Metadata) -> bool {
     false
 }
 
@@ -462,20 +527,43 @@ mod tests {
     }
 
     #[test]
-    fn lists_photos_videos_and_folders() {
+    fn lists_every_file_and_the_folders() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("a.jpg"), b"x").unwrap();
         fs::write(dir.path().join("b.mp4"), b"x").unwrap();
         fs::write(dir.path().join("c.txt"), b"x").unwrap();
         fs::write(dir.path().join("._a.jpg"), b"x").unwrap();
         fs::write(dir.path().join("empty.jpg"), b"").unwrap();
+        fs::write(dir.path().join("Thumbs.db"), b"x").unwrap();
+        fs::write(dir.path().join("desktop.ini"), b"x").unwrap();
         fs::create_dir(dir.path().join("sub")).unwrap();
         fs::create_dir(dir.path().join(".hidden")).unwrap();
         let mut listing = list(dir.path()).unwrap();
         listing.files.sort_by(|a, b| a.name.cmp(&b.name));
         let names: Vec<&str> = listing.files.iter().map(|file| file.name.as_str()).collect();
-        assert_eq!(names, ["a.jpg", "b.mp4"]);
-        assert_eq!(listing.files[1].kind, ItemKind::Video);
+        assert_eq!(names, ["a.jpg", "b.mp4", "c.txt"]);
+        assert_eq!(listing.files[1].item_kind(), Some(ItemKind::Video));
+        assert_eq!(listing.files[2].kind, FileKind::Document);
+        assert_eq!(listing.files[2].item_kind(), None);
         assert_eq!(listing.folders, ["sub"]);
+    }
+
+    #[test]
+    fn keeps_every_kind_by_its_code() {
+        for kind in [
+            FileKind::Photo,
+            FileKind::Video,
+            FileKind::Pdf,
+            FileKind::Document,
+            FileKind::Spreadsheet,
+            FileKind::Presentation,
+            FileKind::Audio,
+            FileKind::Archive,
+            FileKind::Program,
+            FileKind::Other,
+        ] {
+            assert_eq!(kind_from_code(kind_code(kind)), kind);
+            assert_eq!(serde_json::to_value(kind).unwrap(), kind_code(kind));
+        }
     }
 }
