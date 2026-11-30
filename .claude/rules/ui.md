@@ -50,6 +50,10 @@ paths:
   `Selection`. The viewer and the slideshow go through items alone (`order`), a range and Ctrl+A through everything
   shown (`selectable`). The operations and their dialogs are `src/folders/Operations.tsx` (`useOperations`), wherever
   they are offered.
+- A tile goes as in Explorer: a click selects it alone, Ctrl or its circle one more or one less, Shift a range; a
+  double-click or Enter opens it (`opener` in `src/timeline/Cells.tsx`); a press where there is nothing clears. Nothing
+  that can be selected opens on one click. A double-click counts only where both of its clicks were (`countsHere`,
+  `src/components/doubleClick.ts`): a second click on what the first one opened does nothing.
 - A day's files follow its items as tiles of one size (`cellFor`), their padding reaching into the margin so that
   previews line up with the photos, each kind under a subtitle where the day holds more than one: the layout
   (`layoutTimeline`) places them, the grid (`TimelineGrid.tsx`, `Cells.tsx`) only draws what it is given.

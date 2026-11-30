@@ -215,8 +215,11 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   the scrubber are right from the start.
 - Only the rows near the viewport are in the page (virtualized); their items are fetched a month at a time and cached.
 - **Selecting.** A day's circle (a month's, grouped by month) selects or deselects the whole day or month, its files
-  too, a half-selected one shows a dash; an item's circle (on hover, and on every item while something is selected)
-  selects it; a file's tile selects it at a click; Shift-click selects a range, Ctrl+A everything shown, Esc clears.
+  too, a half-selected one shows a dash. A tile goes as in Explorer: a click selects it alone (an item, a file, a
+  subfolder), Ctrl-click or its circle (on hover, and on every tile while something is selected) one more or one less,
+  Shift-click a range; a double-click or Enter opens it; Ctrl+A selects everything shown, and Esc or a press where there
+  is nothing clears. A double-click counts only where both of its clicks were (`ui/src/components/doubleClick.ts`), so
+  that one whose first click opened something does nothing to what then lies under the pointer, nor zooms the viewer.
   While something is selected, the top bar carries the selection's actions. One selection holds items by their ids and
   files by their ids made negative (`fileKey`), and on the page *Folders* the subfolders apart; the viewer and the
   slideshow go through the items alone.

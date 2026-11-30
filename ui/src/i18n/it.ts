@@ -436,7 +436,6 @@ export function makeIt(f: Formatter): Dictionary {
     emptyFolder: "Niente in questa cartella",
     noFoldersTitle: "Ancora nessuna cartella",
     noFoldersText: "Aggiungi una cartella, e Gallery la mostra qui con tutto ciò che contiene.",
-    openFolder: (name) => `Apri ${name}`,
     selectFolder: (name) => `Seleziona ${name}`,
     deselectFolder: (name) => `Deseleziona ${name}`,
     expandFolder: (name) => `Mostra le cartelle in “${name}”`,

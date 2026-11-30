@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createMockBackend, type MockBackend } from "./api/mock";
 import { App } from "./App";
 
+/** The tiles of the page shown: its grid, not the tree beside it. */
+function grid() {
+  return within(document.getElementById("timeline")!);
+}
+
 let backend: MockBackend | null = null;
 
 function start(options: Parameters<typeof createMockBackend>[0] = {}) {
@@ -45,6 +50,35 @@ describe("the timeline", () => {
 
     await user.click(screen.getByRole("button", { name: "Clear the selection" }));
     expect(screen.queryByText("9 selected")).not.toBeInTheDocument();
+  });
+
+  it("selects with a click as in Explorer, and opens with a double-click or Enter", async () => {
+    const user = userEvent.setup();
+    start();
+    const tiles = await screen.findAllByRole("button", { name: /^(Photo|Video) of / });
+    // A click selects the tile alone, Ctrl one more.
+    await user.click(tiles[0]!);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await user.click(tiles[1]!);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(tiles[0]).toHaveAttribute("aria-pressed", "false");
+    expect(tiles[1]).toHaveAttribute("aria-pressed", "true");
+    await user.keyboard("{Control>}");
+    await user.click(tiles[2]!);
+    await user.keyboard("{/Control}");
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    // A press where there is nothing clears it.
+    await user.pointer({ keys: "[MouseLeft]", target: document.getElementById("timeline")! });
+    expect(screen.queryByText("2 selected")).not.toBeInTheDocument();
+
+    // Enter opens the tile that has the focus, and so does a double-click.
+    tiles[3]!.focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("button", { name: "Open in the default app" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Open in the default app" })).not.toBeInTheDocument());
+    await user.dblClick(tiles[4]!);
+    expect(await screen.findByRole("button", { name: "Open in the default app" })).toBeInTheDocument();
   });
 
   it("selects an item by its circle and a range with Shift", async () => {
@@ -411,7 +445,7 @@ describe("files and folders", () => {
     const tree = await screen.findByRole("navigation", { name: "Folders" });
     await user.click(within(tree).getByRole("button", { name: /^Pictures/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open Camera Roll" })).toBeInTheDocument();
+    expect(grid().getByRole("button", { name: /^Camera Roll/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "New folder" }));
     const dialog = screen.getByRole("dialog", { name: "New folder in Pictures" });
@@ -419,7 +453,12 @@ describe("files and folders", () => {
     await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Trips");
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(await screen.findByText("Made the folder Trips")).toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: "Open Trips" }));
+    // A click selects a subfolder, a double-click opens it.
+    const trips = await grid().findByRole("button", { name: /^Trips/ });
+    await user.click(trips);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(trips).toHaveAttribute("aria-pressed", "true");
+    await user.dblClick(trips);
     expect(await screen.findByRole("heading", { level: 1, name: "Trips" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Nothing in this folder" })).toBeInTheDocument();
     // Its way back up.

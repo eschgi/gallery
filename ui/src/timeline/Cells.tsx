@@ -1,32 +1,63 @@
 // Tiles of one size in the timeline's grid: a file that is no photo or video (its first page where Windows draws one,
 // else its kind's icon, its name and its facts), an item where items and files share one grid (sorted by name or
-// size), and a subfolder at the head of the page Folders.
+// size), and a subfolder at the head of the page Folders. Every tile, and a photo's in the rows of a day too, goes as in
+// Explorer: a click selects it, a double-click or Enter opens it.
 
 import { Check, Folder, Play } from "lucide-react";
-import { memo, useState, type MouseEvent } from "react";
+import { memo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { FolderNode, TimelineEntry, TimelineFile } from "../api/types";
+import { countsHere } from "../components/doubleClick";
 import { FileKindIcon, typeLabel } from "../files/kinds";
 import { useI18n } from "../i18n/i18n";
 import { useBackend } from "../state/app";
 import { fileKey, kindOf } from "./model";
 
-/** Keeps a Shift-click from selecting the page's text. */
-function noTextSelection(event: MouseEvent) {
+/** How a click selects: the tile alone; with Ctrl one more or one less; with Shift everything up to it. */
+export type SelectMode = "only" | "toggle" | "range";
+
+/** A click as in Explorer: it alone, Ctrl toggles, Shift a range. */
+export function selectModeOf(event: MouseEvent): SelectMode {
   if (event.shiftKey) {
+    return "range";
+  }
+  return event.ctrlKey || event.metaKey ? "toggle" : "only";
+}
+
+/** Keeps a Shift-click and a double-click from selecting the page's text. */
+export function noTextSelection(event: MouseEvent) {
+  if (event.shiftKey || event.detail > 1) {
     event.preventDefault();
   }
 }
 
+/** A tile's handlers to open it: a double-click where both of its clicks were, and Enter. */
+export function opener(open: () => void) {
+  return {
+    onDoubleClick: (event: MouseEvent) => {
+      if (countsHere(event)) {
+        open();
+      }
+    },
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        open();
+      }
+    },
+  };
+}
+
 /** What a tile of the grid does: the grid's handlers, which a tile calls with its own key. */
 export interface CellHandlers {
-  /** Selects an item by its id or a file by its key (fileKey), or a range up to it. */
-  onSelect(key: number, mode: "toggle" | "range"): void;
+  /** Selects an item by its id or a file by its key (fileKey): it alone, one more or one less, or a range up to it. */
+  onSelect(key: number, mode: SelectMode): void;
   onOpen(itemId: number): void;
   onOpenFile(fileId: number): void;
   /** The page Folders at the folder a file is in, the file selected. */
   onShowFile(fileId: number, folderId: number): void;
   onOpenFolder(folderId: number): void;
-  onSelectFolder(folderId: number): void;
+  /** Selects a subfolder alone, or one more or one less. */
+  onSelectFolder(folderId: number, mode: "only" | "toggle"): void;
 }
 
 interface Box {
@@ -56,7 +87,7 @@ function Pick({ selected, label, onPick }: { selected: boolean; label: string; o
   );
 }
 
-/** A click selects a file, Shift a range; a double-click, or Enter, opens it in its own program. */
+/** A click selects a file, Ctrl one more, Shift a range; a double-click, or Enter, opens it in its own program. */
 export const FileTile = memo(function FileTile({
   file,
   timed,
@@ -82,7 +113,12 @@ export const FileTile = memo(function FileTile({
   const url = backend.fileThumbnailUrl(id, stamp, "grid");
   const [failed, setFailed] = useState(false);
   const type = typeLabel(t, name, kind);
-  const select = (event: MouseEvent) => handlers.onSelect(fileKey(id), event.shiftKey ? "range" : "toggle");
+  const select = (event: MouseEvent) => {
+    if (countsHere(event)) {
+      handlers.onSelect(fileKey(id), selectModeOf(event));
+    }
+  };
+  const check = (event: MouseEvent) => handlers.onSelect(fileKey(id), event.shiftKey ? "range" : "toggle");
   return (
     <div
       className="cell"
@@ -98,13 +134,7 @@ export const FileTile = memo(function FileTile({
         aria-pressed={selected}
         onClick={select}
         onMouseDown={noTextSelection}
-        onDoubleClick={() => handlers.onOpenFile(id)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            handlers.onOpenFile(id);
-          }
-        }}
+        {...opener(() => handlers.onOpenFile(id))}
       >
         <span className="cell-preview" style={{ height: previewHeight }}>
           {url && !failed ? (
@@ -130,12 +160,12 @@ export const FileTile = memo(function FileTile({
           <span>{where}</span>
         </button>
       )}
-      <Pick selected={selected} label={selected ? t.deselectFile(name) : t.selectFile(name)} onPick={select} />
+      <Pick selected={selected} label={selected ? t.deselectFile(name) : t.selectFile(name)} onPick={check} />
     </div>
   );
 });
 
-/** An item among files in one grid, named as a file is: a click opens it, as in the timeline. */
+/** An item among files in one grid, named as a file is: a click selects it, a double-click opens it in the viewer. */
 export const ItemCell = memo(function ItemCell({
   entry,
   name,
@@ -166,16 +196,14 @@ export const ItemCell = memo(function ItemCell({
         type="button"
         className="cell-open"
         title={name}
+        aria-pressed={selected}
         onClick={(event) => {
-          if (event.shiftKey) {
-            handlers.onSelect(id, "range");
-          } else if (selecting || event.ctrlKey || event.metaKey) {
-            handlers.onSelect(id, "toggle");
-          } else {
-            handlers.onOpen(id);
+          if (countsHere(event)) {
+            handlers.onSelect(id, selectModeOf(event));
           }
         }}
         onMouseDown={noTextSelection}
+        {...opener(() => handlers.onOpen(id))}
       >
         <span className="cell-preview" data-picture="" style={{ height: previewHeight }}>
           {!failed && (
@@ -206,7 +234,7 @@ export const ItemCell = memo(function ItemCell({
   );
 });
 
-/** A subfolder on the page Folders: a click opens it; its circle selects it, and while something is selected a click. */
+/** A subfolder on the page Folders: a click selects it, its circle one more; a double-click, or Enter, opens it. */
 export const FolderTile = memo(function FolderTile({
   folder,
   top,
@@ -229,11 +257,15 @@ export const FolderTile = memo(function FolderTile({
       <button
         type="button"
         className="cell-open"
-        aria-label={t.openFolder(folder.name)}
-        title={t.openFolder(folder.name)}
-        onClick={(event) =>
-          selecting || event.ctrlKey || event.metaKey ? handlers.onSelectFolder(folder.id) : handlers.onOpenFolder(folder.id)
-        }
+        title={folder.name}
+        aria-pressed={selected}
+        onClick={(event) => {
+          if (countsHere(event)) {
+            handlers.onSelectFolder(folder.id, event.ctrlKey || event.metaKey || event.shiftKey ? "toggle" : "only");
+          }
+        }}
+        onMouseDown={noTextSelection}
+        {...opener(() => handlers.onOpenFolder(folder.id))}
       >
         <span className="cell-preview" data-folder="" style={{ height: previewHeight }}>
           <Folder size={46} strokeWidth={1.3} aria-hidden />
@@ -246,7 +278,7 @@ export const FolderTile = memo(function FolderTile({
       <Pick
         selected={selected}
         label={selected ? t.deselectFolder(folder.name) : t.selectFolder(folder.name)}
-        onPick={() => handlers.onSelectFolder(folder.id)}
+        onPick={() => handlers.onSelectFolder(folder.id, "toggle")}
       />
     </div>
   );

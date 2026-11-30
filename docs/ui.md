@@ -117,10 +117,11 @@ the repository; what was decided is written down here.
   *New folder in it*, *Rename…*, *Move to…* and *Move to the Recycle Bin*, a library folder's *New folder in it* and
   *Remove from the library…*, which asks first. Beside the tree the folder chosen: where it is (*Photos › 2026 › 2026-11
   Alps weekend*, each step a way back up) with what it holds (*2 folders, 9 items and 2 files*), *New folder*, *Show in
-  Explorer*, the sort and the size; its subfolders as tiles (*Camera Roll · 963 items*, a click opens one, their circle
-  selects them), then its photos, videos and other files as the timeline shows a day, all of them. The selection holds
-  subfolders too, with the same bar. *Show in Folders*, from the timeline, the viewer, the search or From phone, opens
-  the folder with what it showed selected and in view. A folder with nothing in it says *Nothing in this folder*.
+  Explorer*, the sort and the size; its subfolders as tiles (*Camera Roll · 963 items*, a click selects one, a
+  double-click opens it), then its photos, videos and other files as the timeline shows a day, all of them. The
+  selection holds subfolders too, with the same bar. *Show in Folders*, from the timeline, the viewer, the search or From
+  phone, opens the folder with what it showed selected and in view. A folder with nothing in it says *Nothing in this
+  folder*.
 - **From phone**: the title with the state (*Receiving*, *Off*, *Could not start*, the first in green) and, at the
   right, *Receive* and its switch; one column. Off, a card says what it does: *Send from your phone to this PC*, photos,
   videos and any other file over one's own Wi-Fi, *Turn on receiving*, and that only phones on this network can send and
@@ -170,11 +171,11 @@ the repository; what was decided is written down here.
 | Input | Does |
 | --- | --- |
 | Click a day's circle (a month's, grouped by month) | selects the whole day or month, or deselects it when all of it is selected; a dash shows one partly selected |
-| Click an item's circle | selects or deselects the item; the circle shows on hover, and on every item while something is selected |
-| Click an item | opens it in the viewer; while something is selected, selects or deselects it instead |
-| Click a file's tile | selects or deselects it; a double-click, or Enter, opens it in its own program |
-| Click a subfolder's tile (Folders) | opens it; while something is selected, selects or deselects it instead |
+| Click an item, a file's tile or a subfolder's | selects it alone, as in Explorer; nothing opens |
+| Ctrl-click, or a tile's circle | selects or deselects it, keeping the rest; the circle shows on hover, and on every tile while something is selected |
 | Shift-click | selects every item between the last one clicked and this one |
+| Double-click, or Enter | opens it: an item in the viewer, a file in its own program, a subfolder on the page Folders |
+| Click where there is nothing | clears the selection |
 | Ctrl+A, Esc | selects everything shown, files and subfolders too; clears the selection (in the viewer: back to the timeline) |
 | Ctrl+B | collapses the sidebar to a rail of icons, and opens it again (*Strg B* in German) |
 | Ctrl+K | goes to *Search albums* (the German UI writes *Strg K*, as German keyboards do); in its list ↑ ↓ choose, Enter opens, Esc closes |

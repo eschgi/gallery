@@ -4,7 +4,17 @@
 // resized, the thumbnails change size or the grouping changes: what is at the top stays at the top.
 
 import { Check, Minus, Play } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import type { FolderNode, GroupBy, TimelineEntry } from "../api/types";
 import { useI18n } from "../i18n/i18n";
 import {
@@ -19,7 +29,8 @@ import {
 } from "../layout/justified";
 import { useBackend, useNavigation } from "../state/app";
 import { groupState, selectedCount, type Selection } from "../state/selection";
-import { FileTile, FolderTile, ItemCell, type CellHandlers } from "./Cells";
+import { countsHere } from "../components/doubleClick";
+import { FileTile, FolderTile, ItemCell, noTextSelection, opener, selectModeOf, type CellHandlers } from "./Cells";
 import { entryAt, fileKey, kindOf, type TimelineModel } from "./model";
 import { Scrubber } from "./Scrubber";
 
@@ -33,6 +44,8 @@ const FALLBACK_HEIGHT = 840;
 export interface GridHandlers extends CellHandlers {
   /** A day's or a month's circle, with its items' ids and its files' keys. */
   onToggleGroup(ids: readonly number[]): void;
+  /** A click where there is nothing. */
+  onClearSelection(): void;
 }
 
 interface TileProps {
@@ -43,24 +56,20 @@ interface TileProps {
   width: number;
   height: number;
   selected: boolean;
-  selecting: boolean;
   handlers: GridHandlers;
 }
 
-const Tile = memo(function Tile({ entry, day, top, left, width, height, selected, selecting, handlers }: TileProps) {
+/** A photo or a video in a day's row: a click selects it, a double-click or Enter opens it in the viewer. */
+const Tile = memo(function Tile({ entry, day, top, left, width, height, selected, handlers }: TileProps) {
   const backend = useBackend();
   const { t, f } = useI18n();
   const [failed, setFailed] = useState(false);
   const [id, , kindCode, durationMs, minuteOfDay, stamp] = entry;
   const kind = kindOf(entry);
   const time = f.minuteOfDay(minuteOfDay);
-  const open = (event: MouseEvent) => {
-    if (event.shiftKey) {
-      handlers.onSelect(id, "range");
-    } else if (selecting || event.ctrlKey || event.metaKey) {
-      handlers.onSelect(id, "toggle");
-    } else {
-      handlers.onOpen(id);
+  const select = (event: MouseEvent) => {
+    if (countsHere(event)) {
+      handlers.onSelect(id, selectModeOf(event));
     }
   };
   const check = (event: MouseEvent) => {
@@ -77,12 +86,10 @@ const Tile = memo(function Tile({ entry, day, top, left, width, height, selected
         type="button"
         className="tile-open"
         aria-label={t.itemLabel(kind, day ? f.day(day) : null, time)}
-        onClick={open}
-        onMouseDown={(event) => {
-          if (event.shiftKey) {
-            event.preventDefault();
-          }
-        }}
+        aria-pressed={selected}
+        onClick={select}
+        onMouseDown={noTextSelection}
+        {...opener(() => handlers.onOpen(id))}
       >
         {!failed && (
           <img
@@ -106,11 +113,7 @@ const Tile = memo(function Tile({ entry, day, top, left, width, height, selected
         aria-pressed={selected}
         aria-label={selected ? t.deselectItem(kind, time) : t.selectItem(kind, time)}
         onClick={check}
-        onMouseDown={(event) => {
-          if (event.shiftKey) {
-            event.preventDefault();
-          }
-        }}
+        onMouseDown={noTextSelection}
       >
         <Check size={14} strokeWidth={3} aria-hidden />
       </button>
@@ -441,11 +444,20 @@ export function TimelineGrid({
 
   const blocks = visibleBlocks(layout, scrollTop - OVERSCAN, scrollTop + (viewport.height || FALLBACK_HEIGHT) + OVERSCAN);
   const selecting = selection.size > 0 || folderSelection.size > 0;
+  // A press where there is nothing clears the selection, as in Explorer; not one on the scroll bar.
+  const clearOnNothing = (event: PointerEvent<HTMLDivElement>) => {
+    const element = event.currentTarget;
+    const scrollBar = element.offsetWidth - element.clientWidth;
+    const onScrollBar = scrollBar > 0 && event.clientX > element.getBoundingClientRect().right - scrollBar;
+    if (event.target === element && event.button === 0 && !onScrollBar) {
+      handlers.onClearSelection();
+    }
+  };
 
   return (
     <div className="timeline-body" data-grouped={grouped || undefined} data-selecting={selecting || undefined}>
-      <div className="timeline-scroll" id="timeline" ref={scroller} onScroll={onScroll}>
-        <div className="timeline-canvas" ref={canvas} style={{ height: layout.height }}>
+      <div className="timeline-scroll" id="timeline" ref={scroller} onScroll={onScroll} onPointerDown={clearOnNothing}>
+        <div className="timeline-canvas" ref={canvas} style={{ height: layout.height }} onPointerDown={clearOnNothing}>
           {blocks.map((block) => {
             if (block.kind === "month") {
               const month = monthIds.get(block.groupFrom);
@@ -568,7 +580,6 @@ export function TimelineGrid({
                   width={tile.width}
                   height={block.height}
                   selected={selection.has(entry[0])}
-                  selecting={selecting}
                   handlers={handlers}
                 />
               );

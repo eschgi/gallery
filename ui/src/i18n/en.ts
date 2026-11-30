@@ -452,7 +452,6 @@ export function makeEn(f: Formatter) {
     emptyFolder: "Nothing in this folder",
     noFoldersTitle: "No folders yet",
     noFoldersText: "Add a folder, and Gallery shows it here with everything in it.",
-    openFolder: (name: string) => `Open ${name}`,
     selectFolder: (name: string) => `Select ${name}`,
     deselectFolder: (name: string) => `Deselect ${name}`,
     expandFolder: (name: string) => `Show the folders in ${name}`,

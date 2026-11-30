@@ -267,6 +267,12 @@ export function TimelineView({
     openFolderRef.current = onOpenFolder;
   });
 
+  const clear = useCallback(() => {
+    setSelection(NOTHING_SELECTED);
+    setFolderSelection(NOTHING_SELECTED);
+    lastClicked.current = null;
+  }, []);
+
   const handlers = useMemo<GridHandlers>(
     () => ({
       onToggleGroup: (ids) => {
@@ -283,11 +289,16 @@ export function TimelineView({
           return;
         }
         const from = lastClicked.current;
-        setSelection((selected) =>
-          mode === "range" && from !== null
-            ? selectRange(selected, current.selectable, current.selectablePosition, from, key)
-            : toggleItem(selected, key),
-        );
+        if (mode === "only") {
+          setSelection(new Set([key]));
+          setFolderSelection(NOTHING_SELECTED);
+        } else {
+          setSelection((selected) =>
+            mode === "range" && from !== null
+              ? selectRange(selected, current.selectable, current.selectablePosition, from, key)
+              : toggleItem(selected, key),
+          );
+        }
         lastClicked.current = key;
       },
       onOpenFile: (fileId) => {
@@ -295,16 +306,19 @@ export function TimelineView({
       },
       onShowFile: (fileId, folderId) => navigate({ page: "folders", folder: folderId, select: { files: [fileId] } }),
       onOpenFolder: (folderId) => openFolderRef.current?.(folderId),
-      onSelectFolder: (folderId) => setFolderSelection((current) => toggleItem(current, folderId)),
+      onSelectFolder: (folderId, mode) => {
+        if (mode === "only") {
+          setSelection(NOTHING_SELECTED);
+          setFolderSelection(new Set([folderId]));
+          lastClicked.current = null;
+        } else {
+          setFolderSelection((current) => toggleItem(current, folderId));
+        }
+      },
+      onClearSelection: clear,
     }),
-    [backend, fail, navigate],
+    [backend, clear, fail, navigate],
   );
-
-  const clear = useCallback(() => {
-    setSelection(NOTHING_SELECTED);
-    setFolderSelection(NOTHING_SELECTED);
-    lastClicked.current = null;
-  }, []);
 
   const selectedKeys = useMemo(() => (model ? inOrder(model, selection) : []), [model, selection]);
   const selectedItems = useMemo(() => selectedKeys.filter((key) => !isFileKey(key)), [selectedKeys]);

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useEffectEvent, useState, type ReactNode } from
 import type { Backend } from "./api/backend";
 import type { Settings, StartupState, SystemInfo } from "./api/types";
 import { ConfirmDialog } from "./components/Dialog";
+import { trackFirstPresses } from "./components/doubleClick";
 import { Sidebar } from "./components/Sidebar";
 import { ToastHost } from "./components/ToastHost";
 import { resolveLanguage } from "./i18n/format";
@@ -226,6 +227,7 @@ type Boot = { system: SystemInfo; settings: Settings; attempt: number } | { erro
 export function App({ backend }: { backend: Backend }) {
   const [boot, setBoot] = useState<Boot | null>(null);
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => trackFirstPresses(), []);
   useEffect(() => {
     let current = true;
     Promise.all([backend.systemInfo(), backend.settings()]).then(

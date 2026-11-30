@@ -419,7 +419,6 @@ export function makeDe(f: Formatter): Dictionary {
     emptyFolder: "Nichts in diesem Ordner",
     noFoldersTitle: "Noch keine Ordner",
     noFoldersText: "Fügen Sie einen Ordner hinzu, und Gallery zeigt ihn hier mit allem, was darin ist.",
-    openFolder: (name) => `${name} öffnen`,
     selectFolder: (name) => `${name} auswählen`,
     deselectFolder: (name) => `${name} abwählen`,
     expandFolder: (name) => `Die Ordner in „${name}“ zeigen`,

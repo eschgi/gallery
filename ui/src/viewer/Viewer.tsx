@@ -32,6 +32,7 @@ import {
   type RefObject,
 } from "react";
 import type { ItemDetails, TimelineEntry } from "../api/types";
+import { countsHere } from "../components/doubleClick";
 import { Popover } from "../components/Popover";
 import type { Question } from "../folders/Operations";
 import { useI18n } from "../i18n/i18n";
@@ -553,8 +554,9 @@ export function Viewer({
           <div
             className="viewer-stage"
             data-zoomed={zoom > 1 || undefined}
-            onDoubleClick={() => {
-              if (kind === "photo") {
+            onDoubleClick={(event) => {
+              // Only its own: not the second click of one that opened the viewer.
+              if (kind === "photo" && countsHere(event)) {
                 if (zoom > 1) {
                   setZoom(1);
                   setPan({ x: 0, y: 0 });
