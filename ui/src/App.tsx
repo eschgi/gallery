@@ -3,7 +3,7 @@
 
 // The frame's styles before the screens' own.
 import "./styles/app.css";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import type { Backend } from "./api/backend";
 import type { Settings, StartupState, SystemInfo } from "./api/types";
 import { ConfirmDialog } from "./components/Dialog";
@@ -13,8 +13,10 @@ import { resolveLanguage } from "./i18n/format";
 import { createI18n, I18nProvider, useI18n } from "./i18n/i18n";
 import { AlbumPage } from "./pages/AlbumPage";
 import { AlbumsPage } from "./pages/AlbumsPage";
+import { FilesPage } from "./pages/FilesPage";
 import { FirstStart } from "./pages/FirstStart";
 import { ReceivePage } from "./pages/ReceivePage";
+import { SearchPage } from "./pages/SearchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TimelinePage } from "./pages/TimelinePage";
 import {
@@ -33,6 +35,8 @@ import {
   useToast,
   type Route,
 } from "./state/app";
+import type { SearchState } from "./search/query";
+import { PaletteContext, SearchPalette } from "./search/SearchPalette";
 import { FullscreenProvider } from "./state/fullscreen";
 import { ReceiveProvider } from "./state/receive";
 import { useApplyTheme } from "./theme/theme";
@@ -72,8 +76,12 @@ function Page({ route, query, onQuery }: { route: Route; query: string; onQuery(
       return <AlbumsPage tab={route.tab} query={query} onQuery={onQuery} />;
     case "album":
       return <AlbumPage album={route.album} />;
+    case "files":
+      return <FilesPage key={(route.select ?? []).join("\n")} select={route.select} />;
     case "receive":
       return <ReceivePage />;
+    case "search":
+      return <SearchPage key={JSON.stringify(route.search)} search={route.search} open={route.open ?? null} />;
     case "settings":
       return <SettingsPage />;
   }
@@ -82,13 +90,29 @@ function Page({ route, query, onQuery }: { route: Route; query: string; onQuery(
 function Library() {
   const { route } = useNavigation();
   const [query, setQuery] = useState("");
+  // The search window: closed, or open with the search it starts from.
+  const [palette, setPalette] = useState<{ initial: SearchState | undefined } | null>(null);
+  const open = useCallback((initial?: SearchState) => setPalette({ initial }), []);
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && (event.key === "k" || event.key === "K")) {
+        event.preventDefault();
+        open();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [open]);
   return (
-    <div className="app">
-      <Sidebar query={query} onQuery={setQuery} />
-      <main className="main">
-        <Page route={route} query={query} onQuery={setQuery} />
-      </main>
-    </div>
+    <PaletteContext.Provider value={open}>
+      <div className="app">
+        <Sidebar onSearch={() => open()} />
+        <main className="main">
+          <Page route={route} query={query} onQuery={setQuery} />
+        </main>
+        {palette && <SearchPalette initial={palette.initial} onClose={() => setPalette(null)} />}
+      </div>
+    </PaletteContext.Provider>
   );
 }
 

@@ -77,6 +77,9 @@ export const tauriBackend: Backend = {
   setFullscreen: (fullscreen) => getCurrentWindow().setFullscreen(fullscreen),
 
   thumbnailUrl: (id, stamp, size) => `${convertFileSrc(String(id), "thumb")}?size=${size}&v=${stamp}`,
+  // The name after `file/`, encoded on its own: convertFileSrc would encode the slash too.
+  fileThumbnailUrl: (name, stamp, size) =>
+    `${convertFileSrc("file", "thumb")}/${encodeURIComponent(name)}?size=${size}&v=${stamp}`,
   originalUrl: (path) => convertFileSrc(path),
 
   receiveStatus: () => invoke("receive_status"),
@@ -84,6 +87,21 @@ export const tauriBackend: Backend = {
   setReceivePassword: (password) => invoke("set_receive_password", { password }),
   pickReceiveFolder: () => invoke("pick_receive_folder"),
   openReceiveFolder: () => invoke("open_receive_folder"),
+  pickReceiveFilesFolder: () => invoke("pick_receive_files_folder"),
+  openFilesFolder: () => invoke("open_files_folder"),
+  openReceived: (id) => invoke("open_received", { id }),
+  keepReceived: (id) => invoke("keep_received", { id }),
+  discardReceived: (id) => invoke("discard_received", { id }),
+
+  files: () => invoke("files"),
+  openFile: (name) => invoke("open_file", { name }),
+  revealFile: (name) => invoke("reveal_file", { name }),
+  copyFilesTo: (names) => invoke("copy_files_to", { names }),
+  moveFilesTo: (names) => invoke("move_files_to", { names }),
+  recycleFiles: (names) => invoke("recycle_files", { names }),
+
+  search: (query) => invoke("search", { query }),
+  searchOverview: () => invoke("search_overview"),
   hideWindow: () => invoke("hide_window"),
   quit: () => invoke("quit"),
   startupState: () => invoke("startup_state"),

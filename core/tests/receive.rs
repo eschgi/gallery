@@ -1,6 +1,7 @@
 //! Receiving from a phone, through the real server on the loopback address: the phone's page and its session, a photo
-//! sent in pieces with tus as Uppy sends it, its place in the upload folder and in the library, an upload resumed after
-//! receiving stopped and started again, the same file twice, what the guard refuses, and the password.
+//! sent in pieces with tus as Uppy sends it, its place in the upload folder and in the library, any other file in the
+//! files folder and a program held until it is kept, an upload resumed after receiving stopped and started again, the
+//! same file twice, a file deleted since, what the guard refuses, and the password.
 
 mod common;
 
@@ -11,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Exif, TestLibrary, id_of, timeline_ids, wait_for, write_jpeg};
-use gallery_core::{PageAsset, ReceiveSetup, ReceiveState};
+use gallery_core::{FileKind, PageAsset, ReceiveSetup, ReceiveState, ReceivedPlace};
 
 struct Answer {
     status: u16,
@@ -174,11 +175,17 @@ fn photo(dir: &std::path::Path) -> Vec<u8> {
     std::fs::read(path).unwrap()
 }
 
+/// The folder every file that is no photo or video goes into.
+fn files_folder(test: &TestLibrary) -> PathBuf {
+    test.dir.path().join("Downloads").join("From phone")
+}
+
 fn receiving(test: &TestLibrary) -> (u16, PathBuf) {
     let folder = test.dir.path().join("Pictures").join("From phone");
     test.library.configure_receiving(ReceiveSetup {
         port: 0,
         default_folder: folder.clone(),
+        default_files_folder: files_folder(test),
         page: Arc::new(|path| {
             (path == "index.html").then(|| PageAsset {
                 bytes: b"<!doctype html><title>Gallery</title>".to_vec(),
@@ -257,7 +264,6 @@ fn a_phone_sends_a_photo_in_pieces_and_it_joins_the_library() {
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
 
     // What the guard and the protocol refuse.
-    assert_eq!(phone.create("notes.txt", "text/plain", 5).status, 415);
     let stranger = request(
         port,
         "POST",
@@ -289,6 +295,108 @@ fn a_phone_sends_a_photo_in_pieces_and_it_joins_the_library() {
         TcpStream::connect(("127.0.0.1", port)).is_err(),
         "nothing listens once receiving is off"
     );
+}
+
+/// Sends a whole file at once, as the phone's page sends a small one.
+fn send_whole(phone: &Phone, name: &str, media_type: &str, bytes: &[u8]) {
+    let created = phone.create(name, media_type, bytes.len());
+    assert_eq!(created.status, 201, "{}", created.text());
+    let location = created.header("location").unwrap().to_string();
+    let sent = phone.send(&location, 0, bytes);
+    assert_eq!(sent.status, 204, "{}", sent.text());
+}
+
+#[test]
+fn any_other_file_goes_into_the_files_folder_and_a_program_waits_to_be_kept() {
+    let test = TestLibrary::new();
+    let (port, folder) = receiving(&test);
+    let files = files_folder(&test);
+    let phone = Phone::opens_the_page(port);
+    let info = request(port, "GET", "/api/info", &[("Cookie", phone.cookie.clone())], b"");
+    let info: serde_json::Value = serde_json::from_slice(&info.body).unwrap();
+    assert_eq!(info["folder"], "Pictures › From phone");
+    assert_eq!(info["filesFolder"], "Downloads › From phone");
+    assert!(
+        info["held"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|extension| extension == "exe")
+    );
+
+    // A PDF goes into the files folder, which is no library folder.
+    let pdf = b"%PDF-1.7 a boarding pass";
+    send_whole(&phone, "Boarding pass.pdf", "application/pdf", pdf);
+    assert_eq!(std::fs::read(files.join("Boarding pass.pdf")).unwrap(), pdf);
+    assert!(!folder.join("Boarding pass.pdf").exists());
+    let listed = test.library.files().unwrap();
+    assert_eq!(std::path::Path::new(&listed.folder), files);
+    assert_eq!(listed.files.len(), 1);
+    assert_eq!(listed.files[0].kind, FileKind::Pdf);
+    assert!(
+        !test
+            .library
+            .library_folders()
+            .unwrap()
+            .iter()
+            .any(|library_folder| std::path::Path::new(&library_folder.path) == files),
+        "the files folder is no library folder"
+    );
+    assert_eq!(
+        test.library.settings().unwrap().receive_files_folder,
+        files.to_string_lossy()
+    );
+    let status = test.library.receive_status();
+    assert_eq!(std::path::Path::new(&status.files_folder), files);
+    assert_eq!(
+        (status.received[0].place, status.received[0].kind),
+        (ReceivedPlace::Files, FileKind::Pdf)
+    );
+    assert_eq!(status.received[0].sender, status.received[0].sender.trim());
+    assert_eq!(
+        test.library.received_path(&status.received[0].id).unwrap(),
+        files.join("Boarding pass.pdf")
+    );
+
+    // A program waits in the data folder until it is kept.
+    let program = b"MZ, a program";
+    send_whole(&phone, "setup.exe", "application/x-msdownload", program);
+    assert!(!files.join("setup.exe").exists());
+    let status = test.library.receive_status();
+    let held = status.received.iter().find(|file| file.name == "setup.exe").unwrap();
+    assert_eq!((held.place, held.kind), (ReceivedPlace::Held, FileKind::Program));
+    assert!(
+        test.library.received_path(&held.id).is_err(),
+        "a held file opens once kept"
+    );
+    assert_eq!(test.library.keep_received(&held.id).unwrap(), "setup.exe");
+    assert_eq!(std::fs::read(files.join("setup.exe")).unwrap(), program);
+    let status = test.library.receive_status();
+    let kept = status.received.iter().find(|file| file.name == "setup.exe").unwrap();
+    assert_eq!(kept.place, ReceivedPlace::Files);
+    assert!(test.library.keep_received(&kept.id).is_err(), "kept once");
+
+    // Another one, deleted, goes to the Recycle Bin and leaves the list.
+    send_whole(&phone, "run.bat", "application/x-bat", b"@echo off");
+    let status = test.library.receive_status();
+    let held = status
+        .received
+        .iter()
+        .find(|file| file.name == "run.bat")
+        .unwrap()
+        .clone();
+    test.library.discard_received(&held.id).unwrap();
+    let status = test.library.receive_status();
+    assert!(!status.received.iter().any(|file| file.name == "run.bat"));
+
+    // A file deleted on the PC leaves the list and the count of the week.
+    assert_eq!(status.received_this_week, 2);
+    std::fs::remove_file(files.join("Boarding pass.pdf")).unwrap();
+    assert!(wait_for(10, || {
+        let status = test.library.receive_status();
+        !status.received.iter().any(|file| file.name == "Boarding pass.pdf") && status.received_this_week == 1
+    }));
+    assert_eq!(test.library.files().unwrap().files.len(), 1);
 }
 
 #[test]

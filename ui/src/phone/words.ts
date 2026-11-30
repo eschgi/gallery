@@ -12,11 +12,13 @@ export interface PhoneFormat {
 function en(f: PhoneFormat) {
   const n = f.number;
   return {
-    title: (computer: string) => `Send photos and videos to ${computer}`,
-    intro: (folder: string) =>
-      `They arrive in ${folder} and show up in Gallery’s timeline. Nothing on this phone changes.`,
-    choose: "Choose photos and videos",
-    asTheyAre: "Sent as they are, in full size.",
+    title: (computer: string) => `Send to ${computer}`,
+    intro: "Any file on this phone, as it is and in full size. Nothing on this phone changes.",
+    photosGoTo: "Photos and videos",
+    photosWhere: (folder: string) => `${folder}, in Gallery’s timeline`,
+    filesGoTo: "Everything else",
+    choose: "Choose files",
+    asTheyAre: "Photos, videos, documents: anything.",
     keepOpen: "Keep this page open while sending.",
     passwordFor: (computer: string) => `Password for ${computer}`,
     askedOnce: "Asked once: this phone keeps it until Gallery’s password changes.",
@@ -33,15 +35,18 @@ function en(f: PhoneFormat) {
     waiting: "Waiting",
     sent: "Sent",
     failures: {
-      notPhotoOrVideo: "Not a photo or video",
       noSpace: "The PC’s drive is full",
       tooLargeForDrive: "Too large for the PC’s drive",
       tooMany: "Too many at once",
       other: "Not sent",
     },
     tryAgain: "Try again",
-    allSent: (count: number) => (f.one(count) ? "1 photo or video sent" : `${n(count)} photos and videos sent`),
-    allSentDetail: (computer: string) => `They are on ${computer} now, in Gallery’s timeline.`,
+    allSent: (count: number) => (f.one(count) ? "1 file sent" : `${n(count)} files sent`),
+    allSentDetail: (computer: string, folder: string) =>
+      `They are on ${computer} now: the photos and videos in Gallery’s timeline, the rest in ${folder}.`,
+    heldMeta: (size: string, computer: string) => `${size} · a program: ${computer} asks first`,
+    heldNote: (name: string, computer: string) =>
+      `${name} is a program, so it waits on ${computer} until someone there keeps it.`,
     someFailed: (count: number) => (f.one(count) ? "1 could not be sent" : `${n(count)} could not be sent`),
     sendMore: "Send more",
     waitingForPc: (computer: string) =>
@@ -63,11 +68,13 @@ export type PhoneWords = ReturnType<typeof en>;
 function de(f: PhoneFormat): PhoneWords {
   const n = f.number;
   return {
-    title: (computer) => `Fotos und Videos an ${computer} senden`,
-    intro: (folder) =>
-      `Sie kommen in ${folder} an und erscheinen in der Zeitachse von Gallery. Auf diesem Handy ändert sich nichts.`,
-    choose: "Fotos und Videos auswählen",
-    asTheyAre: "Unverändert gesendet, in voller Größe.",
+    title: (computer) => `An ${computer} senden`,
+    intro: "Jede Datei auf diesem Handy, unverändert und in voller Größe. Auf diesem Handy ändert sich nichts.",
+    photosGoTo: "Fotos und Videos",
+    photosWhere: (folder) => `${folder}, in der Zeitachse von Gallery`,
+    filesGoTo: "Alles andere",
+    choose: "Dateien auswählen",
+    asTheyAre: "Fotos, Videos, Dokumente: alles.",
     keepOpen: "Lassen Sie diese Seite offen, solange gesendet wird.",
     passwordFor: (computer) => `Passwort für ${computer}`,
     askedOnce: "Nur einmal: Dieses Handy behält es, bis sich das Passwort von Gallery ändert.",
@@ -84,15 +91,18 @@ function de(f: PhoneFormat): PhoneWords {
     waiting: "Wartet",
     sent: "Gesendet",
     failures: {
-      notPhotoOrVideo: "Kein Foto oder Video",
       noSpace: "Das Laufwerk des PCs ist voll",
       tooLargeForDrive: "Zu groß für das Laufwerk des PCs",
       tooMany: "Zu viele auf einmal",
       other: "Nicht gesendet",
     },
     tryAgain: "Erneut versuchen",
-    allSent: (count) => (f.one(count) ? "1 Foto oder Video gesendet" : `${n(count)} Fotos und Videos gesendet`),
-    allSentDetail: (computer) => `Sie sind jetzt auf ${computer}, in der Zeitachse von Gallery.`,
+    allSent: (count) => (f.one(count) ? "1 Datei gesendet" : `${n(count)} Dateien gesendet`),
+    allSentDetail: (computer, folder) =>
+      `Sie sind jetzt auf ${computer}: die Fotos und Videos in der Zeitachse von Gallery, der Rest in ${folder}.`,
+    heldMeta: (size, computer) => `${size} · ein Programm: ${computer} fragt zuerst`,
+    heldNote: (name, computer) =>
+      `${name} ist ein Programm und wartet deshalb auf ${computer}, bis es dort jemand behält.`,
     someFailed: (count) => (f.one(count) ? "1 konnte nicht gesendet werden" : `${n(count)} konnten nicht gesendet werden`),
     sendMore: "Weitere senden",
     waitingForPc: (computer) =>
@@ -112,11 +122,13 @@ function de(f: PhoneFormat): PhoneWords {
 function it(f: PhoneFormat): PhoneWords {
   const n = f.number;
   return {
-    title: (computer) => `Invia foto e video a ${computer}`,
-    intro: (folder) =>
-      `Arrivano in ${folder} e compaiono nella cronologia di Gallery. Su questo telefono non cambia nulla.`,
-    choose: "Scegli foto e video",
-    asTheyAre: "Inviati così come sono, a piena dimensione.",
+    title: (computer) => `Invia a ${computer}`,
+    intro: "Qualsiasi file di questo telefono, così com’è e a piena dimensione. Su questo telefono non cambia nulla.",
+    photosGoTo: "Foto e video",
+    photosWhere: (folder) => `${folder}, nella cronologia di Gallery`,
+    filesGoTo: "Tutto il resto",
+    choose: "Scegli i file",
+    asTheyAre: "Foto, video, documenti: qualsiasi cosa.",
     keepOpen: "Tieni aperta questa pagina mentre invii.",
     passwordFor: (computer) => `Password per ${computer}`,
     askedOnce: "Solo una volta: questo telefono la ricorda finché la password di Gallery non cambia.",
@@ -133,15 +145,18 @@ function it(f: PhoneFormat): PhoneWords {
     waiting: "In attesa",
     sent: "Inviato",
     failures: {
-      notPhotoOrVideo: "Non è una foto né un video",
       noSpace: "Il disco del PC è pieno",
       tooLargeForDrive: "Troppo grande per il disco del PC",
       tooMany: "Troppi in una volta",
       other: "Non inviato",
     },
     tryAgain: "Riprova",
-    allSent: (count) => (f.one(count) ? "1 foto o video inviato" : `${n(count)} foto e video inviati`),
-    allSentDetail: (computer) => `Ora sono su ${computer}, nella cronologia di Gallery.`,
+    allSent: (count) => (f.one(count) ? "1 file inviato" : `${n(count)} file inviati`),
+    allSentDetail: (computer, folder) =>
+      `Ora sono su ${computer}: le foto e i video nella cronologia di Gallery, il resto in ${folder}.`,
+    heldMeta: (size, computer) => `${size} · un programma: ${computer} chiede prima`,
+    heldNote: (name, computer) =>
+      `${name} è un programma, quindi aspetta su ${computer} finché qualcuno lì non lo tiene.`,
     someFailed: (count) => (f.one(count) ? "1 non è stato inviato" : `${n(count)} non sono stati inviati`),
     sendMore: "Invia altri",
     waitingForPc: (computer) =>

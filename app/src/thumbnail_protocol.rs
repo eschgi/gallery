@@ -1,7 +1,8 @@
 //! The `thumb` protocol: `http://thumb.localhost/<item id>?size=grid|preview&v=<stamp>` on Windows,
 //! `thumb://localhost/<item id>?…` elsewhere (`thumbnailUrl` in `ui/src/api/tauriBackend.ts`). It answers with the
 //! thumbnail out of `thumbnails.sqlite`, made then and there when it is missing, and lets the WebView cache it for good:
-//! the stamp in the address changes when the file does.
+//! the stamp in the address changes when the file does. `/file/<name>` is a file of the files folder, by its name
+//! (percent-encoded), as the system makes its thumbnail: a PDF's first page, a document's.
 //!
 //! The requests are served by a few threads of their own, the newest request first: what the timeline asks for last is
 //! what is on screen now, while what scrolled past an instant ago waits.
@@ -30,9 +31,17 @@ struct Shared {
 }
 
 struct Job {
-    id: i64,
+    target: Target,
     size: ThumbnailSize,
     responder: UriSchemeResponder,
+}
+
+/// What a request wants the thumbnail of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Target {
+    Item(i64),
+    /// A file of the files folder, by its name there.
+    File(String),
 }
 
 impl ThumbnailServer {
@@ -72,7 +81,11 @@ pub fn handle<R: Runtime>(context: UriSchemeContext<'_, R>, request: Request<Vec
         return;
     };
     match parse(request.uri()) {
-        Some((id, size)) => server.enqueue(Job { id, size, responder }),
+        Some((target, size)) => server.enqueue(Job {
+            target,
+            size,
+            responder,
+        }),
         None => responder.respond(empty(StatusCode::BAD_REQUEST)),
     }
 }
@@ -88,13 +101,17 @@ fn serve(shared: &Shared, library: &Library) {
                 waiting = shared.arrived.wait(waiting).unwrap_or_else(PoisonError::into_inner);
             }
         };
-        let response = answer(library, job.id, job.size);
+        let response = answer(library, &job.target, job.size);
         job.responder.respond(response);
     }
 }
 
-fn answer(library: &Library, id: i64, size: ThumbnailSize) -> Response<Cow<'static, [u8]>> {
-    match library.thumbnail(id, size) {
+fn answer(library: &Library, target: &Target, size: ThumbnailSize) -> Response<Cow<'static, [u8]>> {
+    let made = match target {
+        Target::Item(id) => library.thumbnail(*id, size),
+        Target::File(name) => library.file_thumbnail(name, size),
+    };
+    match made {
         Ok(Some(thumbnail)) => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, thumbnail.mime_type)
@@ -105,15 +122,20 @@ fn answer(library: &Library, id: i64, size: ThumbnailSize) -> Response<Cow<'stat
         Ok(None) => empty(StatusCode::NOT_FOUND),
         Err(error) if error.code() == ErrorCode::NotFound => empty(StatusCode::NOT_FOUND),
         Err(error) => {
-            log::warn!("the thumbnail of item {id} could not be made: {error}");
+            log::warn!("the thumbnail of {target:?} could not be made: {error}");
             empty(StatusCode::INTERNAL_SERVER_ERROR)
         }
     }
 }
 
-/// The item and the size a request asks for: `/<id>` and `size=grid` (the default) or `size=preview`.
-fn parse(uri: &Uri) -> Option<(i64, ThumbnailSize)> {
-    let id = uri.path().trim_matches('/').parse::<i64>().ok()?;
+/// What and which size a request asks for: `/<id>` or `/file/<name>`, and `size=grid` (the default) or
+/// `size=preview`.
+fn parse(uri: &Uri) -> Option<(Target, ThumbnailSize)> {
+    let path = uri.path().trim_start_matches('/');
+    let target = match path.strip_prefix("file/") {
+        Some(name) => Target::File(percent_decoded(name).filter(|name| !name.is_empty())?),
+        None => Target::Item(path.trim_end_matches('/').parse::<i64>().ok()?),
+    };
     let mut size = ThumbnailSize::Grid;
     for pair in uri.query().unwrap_or_default().split('&') {
         match pair.split_once('=') {
@@ -123,7 +145,25 @@ fn parse(uri: &Uri) -> Option<(i64, ThumbnailSize)> {
             _ => {}
         }
     }
-    Some((id, size))
+    Some((target, size))
+}
+
+/// `%20` and the like back into the bytes they stand for, read as UTF-8.
+fn percent_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(index + 1..index + 3)?).ok()?;
+            decoded.push(u8::from_str_radix(hex, 16).ok()?);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).ok()
 }
 
 fn empty(status: StatusCode) -> Response<Cow<'static, [u8]>> {
@@ -136,7 +176,7 @@ fn empty(status: StatusCode) -> Response<Cow<'static, [u8]>> {
 mod tests {
     use super::*;
 
-    fn parsed(uri: &str) -> Option<(i64, ThumbnailSize)> {
+    fn parsed(uri: &str) -> Option<(Target, ThumbnailSize)> {
         parse(&uri.parse::<Uri>().expect("a valid URI"))
     }
 
@@ -144,13 +184,30 @@ mod tests {
     fn reads_the_item_and_the_size_on_every_platform() {
         assert_eq!(
             parsed("http://thumb.localhost/42?size=grid&v=1700000000"),
-            Some((42, ThumbnailSize::Grid))
+            Some((Target::Item(42), ThumbnailSize::Grid))
         );
         assert_eq!(
             parsed("thumb://localhost/42?size=preview&v=1"),
-            Some((42, ThumbnailSize::Preview))
+            Some((Target::Item(42), ThumbnailSize::Preview))
         );
-        assert_eq!(parsed("http://thumb.localhost/7"), Some((7, ThumbnailSize::Grid)));
+        assert_eq!(
+            parsed("http://thumb.localhost/7"),
+            Some((Target::Item(7), ThumbnailSize::Grid))
+        );
+    }
+
+    #[test]
+    fn reads_a_file_by_its_name() {
+        assert_eq!(
+            parsed("http://thumb.localhost/file/Boarding%20pass.pdf?size=grid&v=17"),
+            Some((Target::File("Boarding pass.pdf".into()), ThumbnailSize::Grid))
+        );
+        assert_eq!(
+            parsed("thumb://localhost/file/Gr%C3%BC%C3%9Fe%20(2).docx"),
+            Some((Target::File("Grüße (2).docx".into()), ThumbnailSize::Grid))
+        );
+        assert_eq!(parsed("http://thumb.localhost/file/"), None);
+        assert_eq!(parsed("http://thumb.localhost/file/%zz.pdf"), None);
     }
 
     #[test]

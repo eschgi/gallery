@@ -4,7 +4,7 @@ use std::fs::{self, Metadata};
 use std::io;
 use std::path::Path;
 
-use crate::model::ItemKind;
+use crate::model::{FileKind, ItemKind};
 use crate::time;
 
 const PHOTO_EXTENSIONS: &[&str] = &[
@@ -30,6 +30,84 @@ pub(crate) fn kind_of(name: &str) -> Option<ItemKind> {
         Some(ItemKind::Video)
     } else {
         None
+    }
+}
+
+/// Files that run, or make Windows run something, when opened: programs and installers, scripts, shortcuts, and the
+/// files that change the system's settings. What a phone sends of these waits in Gallery's data folder until the user
+/// keeps it (`docs/architecture.md`, *Receiving from a phone*).
+pub(crate) const HELD_EXTENSIONS: &[&str] = &[
+    "exe",
+    "com",
+    "scr",
+    "pif",
+    "cpl",
+    "msi",
+    "msp",
+    "msix",
+    "msixbundle",
+    "appx",
+    "appxbundle",
+    "appinstaller",
+    "bat",
+    "cmd",
+    "ps1",
+    "psm1",
+    "psd1",
+    "vbs",
+    "vbe",
+    "js",
+    "jse",
+    "wsf",
+    "wsh",
+    "hta",
+    "jar",
+    "py",
+    "pyw",
+    "lnk",
+    "url",
+    "scf",
+    "reg",
+    "inf",
+    "msc",
+    "chm",
+    "application",
+    "appref-ms",
+    "gadget",
+    "diagcab",
+    "settingcontent-ms",
+    "library-ms",
+    "search-ms",
+    "searchconnector-ms",
+];
+
+/// Whether Gallery holds a file of this name a phone sent until the user keeps it.
+pub(crate) fn is_held(name: &str) -> bool {
+    HELD_EXTENSIONS.contains(&extension(name).as_str())
+}
+
+/// What any file is, by its extension.
+pub(crate) fn file_kind(name: &str) -> FileKind {
+    match kind_of(name) {
+        Some(ItemKind::Photo) => return FileKind::Photo,
+        Some(ItemKind::Video) => return FileKind::Video,
+        None => {}
+    }
+    if is_held(name) {
+        return FileKind::Program;
+    }
+    match extension(name).as_str() {
+        "pdf" => FileKind::Pdf,
+        "doc" | "docx" | "docm" | "dot" | "dotx" | "odt" | "ott" | "rtf" | "txt" | "md" | "pages" | "wpd" | "wps"
+        | "epub" | "tex" | "log" => FileKind::Document,
+        "xls" | "xlsx" | "xlsm" | "xlsb" | "xlt" | "xltx" | "ods" | "ots" | "csv" | "tsv" | "numbers" => {
+            FileKind::Spreadsheet
+        }
+        "ppt" | "pptx" | "pptm" | "pps" | "ppsx" | "pot" | "potx" | "odp" | "otp" | "key" => FileKind::Presentation,
+        "mp3" | "m4a" | "aac" | "wav" | "flac" | "ogg" | "oga" | "opus" | "wma" | "aif" | "aiff" | "amr" | "mid"
+        | "midi" | "caf" => FileKind::Audio,
+        "zip" | "rar" | "7z" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "cab" | "iso" => FileKind::Archive,
+        _ => FileKind::Other,
     }
 }
 
@@ -296,6 +374,48 @@ mod tests {
         assert_eq!(kind_of("notes.txt"), None);
         assert_eq!(kind_of("jpg"), None);
         assert_eq!(kind_of(".jpg"), None);
+    }
+
+    #[test]
+    fn tells_any_file_by_its_extension() {
+        assert_eq!(file_kind("IMG_0001.HEIC"), FileKind::Photo);
+        assert_eq!(file_kind("clip.mp4"), FileKind::Video);
+        assert_eq!(file_kind("Boarding pass.PDF"), FileKind::Pdf);
+        assert_eq!(file_kind("Recipes.docx"), FileKind::Document);
+        assert_eq!(file_kind("Budget 2026.xlsx"), FileKind::Spreadsheet);
+        assert_eq!(file_kind("Talk.pptx"), FileKind::Presentation);
+        assert_eq!(file_kind("Voice memo 14.m4a"), FileKind::Audio);
+        assert_eq!(file_kind("Holiday plans.zip"), FileKind::Archive);
+        assert_eq!(file_kind("setup.exe"), FileKind::Program);
+        assert_eq!(file_kind("Contacts.vcf"), FileKind::Other);
+        assert_eq!(file_kind("README"), FileKind::Other);
+    }
+
+    #[test]
+    fn holds_what_runs_when_opened() {
+        for name in [
+            "setup.exe",
+            "SETUP.EXE",
+            "install.msi",
+            "run.bat",
+            "script.ps1",
+            "link.lnk",
+            "page.url",
+            "a.js",
+        ] {
+            assert!(is_held(name), "{name}");
+        }
+        for name in [
+            "photo.jpg",
+            "notes.txt",
+            "invoice.pdf",
+            "archive.zip",
+            "exe",
+            ".exe",
+            "contacts.vcf",
+        ] {
+            assert!(!is_held(name), "{name}");
+        }
     }
 
     #[test]

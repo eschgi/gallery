@@ -76,10 +76,12 @@ USB stick.
 
 ## Where the data lives
 
-`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite`, `logs\gallery.log`, `webview\`, WebView2's
-cache and storage, and `receiving\`, what receiving from a phone keeps: the phones' sessions and the password's hash,
-the week's list of what arrived, and the uploads on their way. The files a phone sends are in the upload folder,
-`Pictures\From phone` unless another one was chosen, and stay there whatever the uninstall does. A development build keeps its data in `%LOCALAPPDATA%\Gallery Development\`, so that it never opens
+`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite`, `logs\gallery.log`, `webview\`, WebView2's cache
+and storage, and `receiving\`, what receiving from a phone keeps: the phones' sessions and the password's hash, the
+week's list of what arrived, the uploads on their way, and in `held\` the programs, scripts and shortcuts a phone sent
+that wait to be kept (one still waiting goes with the data folder). The files a phone sends are in the upload folder,
+`Pictures\From phone`, and the files folder, `Downloads\From phone`, unless others were chosen, and stay there whatever
+the uninstall does. A development build keeps its data in `%LOCALAPPDATA%\Gallery Development\`, so that it never opens
 the library of an installed Gallery, and runs beside it; the variable `GALLERY_DATA_DIR` names another folder, as CI's
 start of the program does.
 

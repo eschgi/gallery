@@ -3,6 +3,20 @@
 
 export type ItemKind = "photo" | "video";
 
+/** What any file is, by its extension: for its icon, the search's kinds and what receiving does with it. */
+export type FileKind =
+  | "photo"
+  | "video"
+  | "pdf"
+  | "document"
+  | "spreadsheet"
+  | "presentation"
+  | "audio"
+  | "archive"
+  /** A program, an installer, a script or a shortcut: what Gallery holds until the user keeps it. */
+  | "program"
+  | "other";
+
 /** Where an item's date taken came from, the most trusted first. */
 export type TakenSource =
   | "exifOriginal"
@@ -26,6 +40,8 @@ export interface TimelineQuery {
   show: ShowFilter;
   /** Only this album's items, when set. */
   album: AlbumRef | null;
+  /** Only the items a search found, when set (the page of a search's results). */
+  search?: SearchFilter | null;
 }
 
 /**
@@ -142,8 +158,10 @@ export interface Settings {
   /** How long a slideshow shows a photo, in seconds: 3, 5, 10 or 20. */
   slideshowSeconds: number;
   slideshowShuffle: boolean;
-  /** The folder files from a phone go into; empty until receiving first starts and makes the default one. */
+  /** The folder photos and videos from a phone go into; empty until receiving first starts and makes the default one. */
   receiveFolder: string;
+  /** The folder every other file from a phone goes into (`Downloads\From phone`); empty until receiving first starts. */
+  receiveFilesFolder: string;
   receiveAtStart: boolean;
   /** Closing the window leaves Gallery in the notification area, receiving and watching. */
   stayInTray: boolean;
@@ -153,6 +171,8 @@ export interface Settings {
   videoVolume: number;
   /** The viewer plays videos without sound. */
   videoMuted: boolean;
+  /** What was searched for lately, the latest first (at most 5). */
+  recentSearches: string[];
 }
 
 export type SettingsPatch = Partial<Settings>;
@@ -335,6 +355,7 @@ export interface ReceiveAddress {
 export interface SendingFile {
   id: string;
   name: string;
+  kind: FileKind;
   sizeBytes: number;
   receivedBytes: number;
 }
@@ -348,17 +369,31 @@ export interface SendingPhone {
   bytesDone: number;
   bytesTotal: number;
   secondsLeft: number | null;
+  /** The files it chose at once: those of them that arrived carry it too. */
+  batch: string | null;
   files: SendingFile[];
 }
 
+/**
+ * Where a file from a phone went: a photo or a video into the upload folder (the timeline), any other file into the
+ * files folder (the page Files), a program, a script or a shortcut held in Gallery's data folder until it is kept.
+ */
+export type ReceivedPlace = "library" | "files" | "held";
+
+/** A file that arrived and is still there: one deleted since leaves the list. */
 export interface ReceivedFile {
   id: string;
-  /** Its name in the upload folder. */
+  /** Its name in its folder. */
   name: string;
   sizeBytes: number;
-  kind: ItemKind;
+  kind: FileKind;
+  place: ReceivedPlace;
   receivedAt: string;
   device: DeviceKind;
+  /** The phone that sent it, as SendingPhone.id tells it. */
+  sender: string;
+  /** The files the phone chose at once: the page shows them as one delivery. */
+  batch: string | null;
   /** The folder held this very file already: it was not kept twice. */
   duplicate: boolean;
   /** Its item, once the library has read it. */
@@ -370,15 +405,112 @@ export interface ReceiveStatus {
   state: ReceiveState;
   failure: ReceiveFailure | null;
   port: number;
-  /** The upload folder. */
+  /** The upload folder, for photos and videos. */
   folder: string;
+  /** The folder for every other file. */
+  filesFolder: string;
   addresses: ReceiveAddress[];
   /** Whether a phone gives a password before it sends. */
   password: boolean;
   computerName: string;
   sending: SendingPhone[];
-  /** The latest files that arrived, the newest first. */
+  /** The latest files that arrived and are still there, the newest first, and every file held. */
   received: ReceivedFile[];
-  /** The files that arrived in the last week and were kept: those already there are not counted. */
+  /** The files that arrived in the last week, were kept and are still there: those already there are not counted. */
   receivedThisWeek: number;
+}
+
+/** A file in the files folder, for the page Files and the search. */
+export interface FileEntry {
+  name: string;
+  sizeBytes: number;
+  kind: FileKind;
+  /** When it came into the folder, RFC 3339 in UTC. */
+  addedAt: string;
+  /** That day on this PC's clock, `2026-11-29`: the page groups by it. */
+  addedDay: string;
+  modifiedAt: string;
+  /** Changes when the file changes, so that its thumbnail is asked for again. */
+  stamp: number;
+  /** The phone it came from, while the list of what arrived (a week) tells. */
+  device: DeviceKind | null;
+}
+
+/** The files folder and what it holds, the newest first. */
+export interface FileList {
+  /** Empty until receiving first started and made it. */
+  folder: string;
+  files: FileEntry[];
+}
+
+/** What files' operations did. */
+export interface FilesReport {
+  done: number;
+  failed: number;
+  destination: string | null;
+}
+
+/**
+ * What a search looks for: every word of the text, ignoring case and accents, in an album's name, an item's file name,
+ * folders, camera or albums, a file's name; the filters narrow it further.
+ */
+export interface SearchFilter {
+  text: string;
+  /** Taken (an item) or added (a file) on these days, both included: `2026-11-01`. */
+  fromDay?: string | null;
+  toDay?: string | null;
+  /** As CameraCount.camera names it; only items have one. */
+  camera?: string | null;
+  /** Lowercase without its dot: `pdf`. */
+  extension?: string | null;
+}
+
+export interface SearchQuery {
+  filter: SearchFilter;
+  /** Which items it lists; it counts them all. */
+  show: ShowFilter;
+  /** At most this many items, the latest taken first. */
+  limit: number;
+}
+
+export interface SearchResults {
+  albums: AlbumSummary[];
+  photos: number;
+  videos: number;
+  /** The latest items found, grouped into days. */
+  items: TimelineGroup[];
+  files: FileEntry[];
+}
+
+export interface MonthCount {
+  /** `2026-11`. */
+  month: string;
+  count: number;
+}
+
+/** A camera: its model as the metadata names it, else its make. */
+export interface CameraCount {
+  camera: string;
+  make: string | null;
+  count: number;
+}
+
+export interface ExtensionCount {
+  extension: string;
+  items: number;
+  files: number;
+}
+
+/** What there is to search, for the search window's suggestions. */
+export interface SearchOverview {
+  photos: number;
+  videos: number;
+  albums: number;
+  files: number;
+  /** The newest first. */
+  months: MonthCount[];
+  /** The most used first. */
+  cameras: CameraCount[];
+  /** The most used first. */
+  extensions: ExtensionCount[];
 }

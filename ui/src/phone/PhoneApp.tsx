@@ -2,7 +2,18 @@
 // phone. It sends photos and videos to Gallery on the PC, nothing else: no app, no account, the password only when
 // Gallery asks for one.
 
-import { CircleAlert, Image as ImageIcon, Images, RefreshCw, Upload, Video, WifiOff } from "lucide-react";
+import {
+  AppWindow,
+  CircleAlert,
+  File as FileIcon,
+  Folder,
+  Image as ImageIcon,
+  Images,
+  RefreshCw,
+  Upload,
+  Video,
+  WifiOff,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createSender, type PhoneInfo, type Row, type Sender, type SenderEvents, type Snapshot } from "./sender";
 import { phoneLanguage, phoneWords, type PhoneWords } from "./words";
@@ -103,12 +114,24 @@ function Preview({ row }: { row: Row }) {
   }
   return (
     <span className="phone-thumb phone-thumb-empty" aria-hidden>
-      {row.type.startsWith("video/") ? <Video size={18} strokeWidth={2} /> : <ImageIcon size={18} strokeWidth={2} />}
+      {row.type.startsWith("video/") ? (
+        <Video size={18} strokeWidth={2} />
+      ) : row.type.startsWith("image/") ? (
+        <ImageIcon size={18} strokeWidth={2} />
+      ) : (
+        <FileIcon size={18} strokeWidth={2} />
+      )}
     </span>
   );
 }
 
-function Rows({ rows, words }: { rows: readonly Row[]; words: PhoneWords }) {
+/** Whether the PC holds a file of this name until someone there keeps it. */
+function isHeld(name: string, held: readonly string[]): boolean {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && held.includes(name.slice(dot + 1).toLowerCase());
+}
+
+function Rows({ rows, words, info }: { rows: readonly Row[]; words: PhoneWords; info: PhoneInfo }) {
   return (
     <ul className="phone-rows">
       {rows.map((row) => {
@@ -126,7 +149,9 @@ function Rows({ rows, words }: { rows: readonly Row[]; words: PhoneWords }) {
             <Preview row={row} />
             <div className="phone-row-text">
               <span className="phone-row-name">{row.name}</span>
-              <span className="phone-row-meta">{words.size(row.size)}</span>
+              <span className="phone-row-meta">
+                {isHeld(row.name, info.held ?? []) ? words.heldMeta(words.size(row.size), info.computer) : words.size(row.size)}
+              </span>
               {row.state === "sending" && (
                 <span className="phone-progress phone-progress-thin" aria-hidden>
                   <span style={{ width: `${share * 100}%` }} />
@@ -283,7 +308,7 @@ export function PhoneApp({
         <main className="phone-main">
           <h1>{words.restoredTitle}</h1>
           <p className="phone-text">{words.restoredGhosts(snapshot.ghosts)}</p>
-          <Rows rows={ghosts} words={words} />
+          <Rows rows={ghosts} words={words} info={info} />
           <div className="phone-actions">
             <FilePicker
               label={words.chooseAgain}
@@ -310,7 +335,23 @@ export function PhoneApp({
             <Upload size={30} strokeWidth={2} />
           </span>
           <h1>{words.title(info.computer)}</h1>
-          <p className="phone-text">{words.intro(info.folder)}</p>
+          <p className="phone-text">{words.intro}</p>
+          <dl className="phone-places">
+            <div>
+              <dt>
+                <ImageIcon size={16} strokeWidth={2} aria-hidden />
+                {words.photosGoTo}
+              </dt>
+              <dd>{words.photosWhere(info.folder)}</dd>
+            </div>
+            <div>
+              <dt>
+                <Folder size={16} strokeWidth={2} aria-hidden />
+                {words.filesGoTo}
+              </dt>
+              <dd>{info.filesFolder}</dd>
+            </div>
+          </dl>
           {needsPassword && (
             <form className="phone-password" onSubmit={onSubmit}>
               <label htmlFor="phone-password">{words.passwordFor(info.computer)}</label>
@@ -355,14 +396,22 @@ export function PhoneApp({
         {header}
         <main className="phone-main">
           <h1>{words.allSent(snapshot.done)}</h1>
-          <p className="phone-text">{words.allSentDetail(info.computer)}</p>
+          <p className="phone-text">{words.allSentDetail(info.computer, info.filesFolder)}</p>
+          {snapshot.rows
+            .filter((row) => row.state === "sent" && isHeld(row.name, info.held ?? []))
+            .map((row) => (
+              <p key={row.id} className="phone-held">
+                <AppWindow size={16} strokeWidth={2} aria-hidden />
+                <span>{words.heldNote(row.name, info.computer)}</span>
+              </p>
+            ))}
           {snapshot.failed > 0 && (
             <p className="phone-alert" role="alert">
               <CircleAlert size={16} strokeWidth={2} aria-hidden />
               {words.someFailed(snapshot.failed)}
             </p>
           )}
-          <Rows rows={snapshot.rows} words={words} />
+          <Rows rows={snapshot.rows} words={words} info={info} />
           <div className="phone-actions">
             {snapshot.failed > 0 && (
               <button type="button" className="btn btn-outline phone-big" onClick={() => sender.retryFailed()}>
@@ -405,7 +454,7 @@ export function PhoneApp({
             {words.waitingForPc(info.computer)}
           </p>
         )}
-        <Rows rows={snapshot.rows} words={words} />
+        <Rows rows={snapshot.rows} words={words} info={info} />
         <div className="phone-actions">
           <FilePicker label={words.chooseMore} className="btn btn-outline phone-big" onFiles={(files) => sender.add(files)} />
           {snapshot.failed > 0 && (

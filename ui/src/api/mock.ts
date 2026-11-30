@@ -4,10 +4,11 @@
 //
 // In the browser, the address can set it up: ?lang=de|it (Windows' language), ?firstRun=1, ?tick=0 (indexing and the
 // phone stand still), ?theme=onyx, ?accent=teal, ?show=videos|photos, and for receiving from a phone ?receive=on,
-// ?network=hotspot and ?password=1 (mockReceive.ts).
+// ?network=hotspot and ?password=1 (mockReceive.ts). The files folder is mockFiles.ts.
 
 import type { Backend, ThumbnailSize } from "./backend";
 import { generateLibrary, type MockFolder, type MockItem, type MockLanguage, type MockLibrary } from "./mockLibrary";
+import { createMockFiles, fileKindOf } from "./mockFiles";
 import { createMockReceiving } from "./mockReceive";
 import type {
   AlbumLink,
@@ -16,6 +17,8 @@ import type {
   CacheInfo,
   CommandError,
   ErrorCode,
+  FileEntry,
+  FilesReport,
   FolderCount,
   IndexStatus,
   ItemDetails,
@@ -24,6 +27,9 @@ import type {
   MissingCodec,
   ReceiveStatus,
   SavedFrame,
+  SearchFilter,
+  SearchOverview,
+  SearchResults,
   Settings,
   SettingsPatch,
   StartupState,
@@ -69,6 +75,33 @@ export interface MockBackend extends Backend {
   readonly quitCalled: boolean;
   /** The pages opened for what Windows lacks to decode a video. */
   readonly codecPages: readonly MissingCodec[];
+  /** The files opened in their programs and shown in Explorer: names of the files folder, or received ids. */
+  readonly filesOpened: readonly string[];
+  readonly filesRevealed: readonly string[];
+}
+
+/** Text with its case and accents folded, as the core's search compares it. */
+function fold(text: string): string {
+  return text.toLowerCase().replaceAll("ß", "ss").normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+function words(text: string): string[] {
+  return text.split(/\s+/).map(fold).filter((word) => word !== "");
+}
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+/** The camera as the search names it: its model, else its make. */
+function cameraOf(item: MockItem): string | null {
+  return item.camera?.model ?? item.camera?.make ?? null;
+}
+
+/** Whether a filter looks for anything. */
+function isEmptyFilter(filter: SearchFilter): boolean {
+  return words(filter.text).length === 0 && !filter.fromDay && !filter.toDay && !filter.camera && !filter.extension;
 }
 
 export function mockOptionsFromSearch(search: string): MockOptions {
@@ -300,11 +333,13 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     slideshowSeconds: 5,
     slideshowShuffle: false,
     receiveFolder: "",
+    receiveFilesFolder: "",
     receiveAtStart: false,
     stayInTray: true,
     closeHintShown: false,
     videoVolume: 100,
     videoMuted: false,
+    recentSearches: [],
     ...options.settings,
   };
 
@@ -350,6 +385,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   let windowHidden = false;
   let quitCalled = false;
   let startup: StartupState = { available: true, enabled: false, ...options.startup };
+  const files = createMockFiles(language);
   const receiving = createMockReceiving(
     {
       on: options.receive?.on ?? false,
@@ -357,8 +393,15 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       password: options.receive?.password ?? false,
       language,
     },
-    [...library.items].sort((a, b) => b.takenLocal.localeCompare(a.takenLocal)).slice(0, 40),
+    [...library.items].sort((a, b) => b.takenLocal.localeCompare(a.takenLocal)).slice(0, 160),
+    files,
+    (id) => {
+      const item = items.get(id);
+      return item !== undefined && isShown(item);
+    },
   );
+  const filesOpened: string[] = [];
+  const filesRevealed: string[] = [];
   const emitReceive = (current: ReceiveStatus = receiving.status()) => {
     for (const listener of receiveListeners) {
       listener(structuredClone(current));
@@ -597,6 +640,138 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
 
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
+  /** Whether an item is one a search finds, as the core's timeline query tells. */
+  function matches(filter: SearchFilter): (item: MockItem) => boolean {
+    const wanted = words(filter.text);
+    const albumNames = new Map<number, string>();
+    if (wanted.length > 0) {
+      for (const album of ownAlbums.values()) {
+        for (const id of album.itemIds) {
+          albumNames.set(id, `${albumNames.get(id) ?? ""}\n${fold(album.name)}`);
+        }
+      }
+    }
+    return (item) => {
+      const day = item.takenLocal.slice(0, 10);
+      if ((filter.fromDay && day < filter.fromDay) || (filter.toDay && day > filter.toDay)) {
+        return false;
+      }
+      if (filter.camera && cameraOf(item) !== filter.camera) {
+        return false;
+      }
+      if (filter.extension && extensionOf(item.fileName) !== filter.extension.toLowerCase()) {
+        return false;
+      }
+      if (wanted.length === 0) {
+        return true;
+      }
+      const folder = folders.get(item.folderId)!;
+      const libraryPath = libraryPathOf.get(folder.libraryFolderId) ?? "";
+      const below = folder.path.slice(libraryPath.length).replaceAll("\\", "/");
+      const found = fold(
+        `${below}/${item.fileName}\n${item.camera?.make ?? ""}\n${item.camera?.model ?? ""}${albumNames.get(item.id) ?? ""}`,
+      );
+      return wanted.every((word) => found.includes(word));
+    };
+  }
+
+  function searchFiles(filter: SearchFilter): FileEntry[] {
+    if (filter.camera) {
+      return [];
+    }
+    const wanted = words(filter.text);
+    return files
+      .list()
+      .filter((file) => wanted.every((word) => fold(file.name).includes(word)))
+      .filter((file) => !filter.extension || extensionOf(file.name) === filter.extension.toLowerCase())
+      .filter((file) => (!filter.fromDay || file.addedDay >= filter.fromDay) && (!filter.toDay || file.addedDay <= filter.toDay));
+  }
+
+  function search(filter: SearchFilter, show: "all" | "photos" | "videos", limit: number): SearchResults {
+    if (isEmptyFilter(filter)) {
+      return { albums: [], photos: 0, videos: 0, items: [], files: [] };
+    }
+    const found = timeline({ sort: "taken", order: "desc", show: "all", album: null, search: filter });
+    let photos = 0;
+    let videos = 0;
+    let listed = 0;
+    const groups: TimelineGroup[] = [];
+    for (const group of found.groups) {
+      const kept = group.items.filter((each) => {
+        if (each[2] === 1) {
+          videos += 1;
+        } else {
+          photos += 1;
+        }
+        const shown = show === "all" || (show === "videos") === (each[2] === 1);
+        if (shown && listed < limit) {
+          listed += 1;
+          return true;
+        }
+        return false;
+      });
+      if (kept.length > 0) {
+        groups.push({ day: group.day, items: kept });
+      }
+    }
+    const wanted = words(filter.text);
+    const onlyText = !filter.fromDay && !filter.toDay && !filter.camera && !filter.extension;
+    const albums =
+      wanted.length > 0 && onlyText
+        ? [...[...ownAlbums.values()].map(ownSummary), ...folderSummaries().filter((album) => !album.hidden)].filter((album) =>
+            wanted.every((word) => fold(album.name).includes(word)),
+          )
+        : [];
+    return { albums, photos, videos, items: groups, files: searchFiles(filter) };
+  }
+
+  function searchOverview(): SearchOverview {
+    const shown = shownItems();
+    const months = new Map<string, number>();
+    const cameras = new Map<string, { make: string | null; count: number }>();
+    const extensions = new Map<string, { items: number; files: number }>();
+    for (const item of shown) {
+      const month = item.takenLocal.slice(0, 7);
+      months.set(month, (months.get(month) ?? 0) + 1);
+      const camera = cameraOf(item);
+      if (camera) {
+        const known = cameras.get(camera) ?? { make: item.camera?.make ?? null, count: 0 };
+        known.count += 1;
+        cameras.set(camera, known);
+      }
+      const extension = extensionOf(item.fileName);
+      const counted = extensions.get(extension) ?? { items: 0, files: 0 };
+      counted.items += 1;
+      extensions.set(extension, counted);
+    }
+    const listed = files.list();
+    for (const file of listed) {
+      const extension = extensionOf(file.name);
+      const counted = extensions.get(extension) ?? { items: 0, files: 0 };
+      counted.files += 1;
+      extensions.set(extension, counted);
+    }
+    return {
+      photos: shown.filter((item) => item.kind === "photo").length,
+      videos: shown.filter((item) => item.kind === "video").length,
+      albums: ownAlbums.size + folderSummaries().filter((album) => !album.hidden).length,
+      files: listed.length,
+      months: [...months.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([month, count]) => ({ month, count })),
+      cameras: [...cameras.entries()]
+        .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+        .map(([camera, { make, count }]) => ({ camera, make, count })),
+      extensions: [...extensions.entries()]
+        .filter(([extension]) => extension !== "")
+        .sort((a, b) => b[1].items + b[1].files - (a[1].items + a[1].files) || a[0].localeCompare(b[0]))
+        .map(([extension, counts]) => ({ extension, ...counts })),
+    };
+  }
+
+  /** Files of the files folder, by their names; a name not there fails. */
+  function fileNamed(name: string): FileEntry {
+    return files.get(name) ?? fail("notFound", `no file ${name}`);
+  }
+
   function timeline(query: TimelineQuery): Timeline {
     let list = shownItems();
     const album = query.album;
@@ -609,6 +784,9 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     if (query.show !== "all") {
       const kind = query.show === "videos" ? "video" : "photo";
       list = list.filter((item) => item.kind === kind);
+    }
+    if (query.search) {
+      list = list.filter(matches(query.search));
     }
     const direction = query.order === "asc" ? 1 : -1;
     const key = (item: MockItem): string | number => {
@@ -765,6 +943,12 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     },
     get codecPages() {
       return codecPages;
+    },
+    get filesOpened() {
+      return filesOpened;
+    },
+    get filesRevealed() {
+      return filesRevealed;
     },
     requestClose() {
       windowHidden = false;
@@ -963,6 +1147,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         setTimeout(() => {
           emitChange({ items: true, albums: true, folders: true });
           emitStatus();
+          // Those a phone sent leave the page From phone too.
+          emitReceive();
         }, 0);
         return moved;
       }),
@@ -1070,6 +1256,19 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       const item = items.get(id);
       return item ? urlOf(item, false) : "";
     },
+    // Windows draws a PDF's or a document's first page; the mock draws one of its own, and nothing for the rest.
+    fileThumbnailUrl: (name: string, _stamp: number, _size: ThumbnailSize) => {
+      const kind = fileKindOf(name);
+      if (kind !== "pdf" && kind !== "document" && kind !== "spreadsheet") {
+        return "";
+      }
+      const lines = Array.from({ length: 9 }, (_, index) => {
+        const width = 150 - ((index * 37) % 60);
+        return `<rect x="24" y="${48 + index * 22}" width="${width}" height="8" rx="4" fill="#c9ccd3"/>`;
+      }).join("");
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="210" height="297"><rect width="210" height="297" fill="#fbfbfc"/><rect x="24" y="22" width="96" height="12" rx="6" fill="#8a8f99"/>${lines}</svg>`;
+      return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    },
     originalUrl: (path: string) => {
       const item = paths.get(path);
       return item ? urlOf(item, true) : "";
@@ -1108,6 +1307,73 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         return current;
       }),
     openReceiveFolder: () => answer(() => undefined),
+    pickReceiveFilesFolder: () =>
+      answer(() => {
+        const current = receiving.pickFilesFolder();
+        settings = { ...settings, receiveFilesFolder: current.filesFolder };
+        return current;
+      }),
+    openFilesFolder: () => answer(() => undefined),
+    openReceived: (id) =>
+      answer(() => {
+        const file = receiving.find(id) ?? fail("notFound", `received file ${id}`);
+        if (file.place === "held") {
+          fail("invalid", `${file.name} waits to be kept`);
+        }
+        filesOpened.push(id);
+      }),
+    keepReceived: (id) =>
+      answer(() => {
+        let name: string;
+        try {
+          name = receiving.keep(id);
+        } catch {
+          fail("notFound", `held file ${id}`);
+        }
+        setTimeout(() => emitReceive(), 0);
+        return name;
+      }),
+    discardReceived: (id) =>
+      answer(() => {
+        try {
+          receiving.discard(id);
+        } catch {
+          fail("notFound", `held file ${id}`);
+        }
+        setTimeout(() => emitReceive(), 0);
+      }),
+
+    files: () => answer(() => ({ folder: files.folder, files: files.list() })),
+    openFile: (name) =>
+      answer(() => {
+        fileNamed(name);
+        filesOpened.push(name);
+      }),
+    revealFile: (name) =>
+      answer(() => {
+        fileNamed(name);
+        filesRevealed.push(name);
+      }),
+    copyFilesTo: (names) =>
+      answer<FilesReport>(() => {
+        const known = names.filter((name) => files.has(name));
+        return { done: known.length, failed: names.length - known.length, destination: "D:\\Documents" };
+      }),
+    moveFilesTo: (names) =>
+      answer<FilesReport>(() => {
+        const known = names.filter((name) => files.remove(name));
+        setTimeout(() => emitReceive(), 0);
+        return { done: known.length, failed: names.length - known.length, destination: "D:\\Documents" };
+      }),
+    recycleFiles: (names) =>
+      answer<FilesReport>(() => {
+        const known = names.filter((name) => files.remove(name));
+        setTimeout(() => emitReceive(), 0);
+        return { done: known.length, failed: names.length - known.length, destination: null };
+      }),
+
+    search: (query) => answer(() => search(query.filter, query.show, query.limit)),
+    searchOverview: () => answer(() => searchOverview()),
     hideWindow: () =>
       answer(() => {
         windowHidden = true;

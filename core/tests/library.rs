@@ -13,8 +13,9 @@ use common::{Exif, TestLibrary, Video, file_names, id_of, timeline_ids, wait_for
 use image::GenericImageView;
 
 use gallery_core::{
-    AlbumRef, Error, ErrorCode, FolderState, IndexState, Library, LibraryEvent, PauseReason, PreparationState,
-    SettingsPatch, ShowFilter, SortField, SortOrder, TakenSource, ThumbnailSize, TimelineQuery,
+    AlbumRef, Error, ErrorCode, FileKind, FolderState, IndexState, Library, LibraryEvent, PageAsset, PauseReason,
+    PreparationState, ReceiveSetup, SearchFilter, SearchQuery, SettingsPatch, ShowFilter, SortField, SortOrder,
+    TakenSource, ThumbnailSize, TimelineQuery,
 };
 
 fn photo_taken(path: &Path, date: &str, width: u32, height: u32) {
@@ -977,6 +978,165 @@ fn the_recycle_bin_takes_files_and_the_library_lets_them_go() {
     fs::remove_file(photos.join("b.jpg")).unwrap();
     assert_eq!(library.move_to_recycle_bin(&[b]).unwrap(), 0);
     assert!(timeline_ids(library).is_empty());
+}
+
+#[test]
+fn the_search_finds_albums_items_and_files() {
+    let test = TestLibrary::new();
+    no_watching(&test);
+    let photos = test.folder("Photos");
+    let taken = |path: &Path, date: &str, make: &str, model: &str| {
+        write_jpeg(
+            path,
+            64,
+            48,
+            Some(&Exif {
+                date_time_original: Some(date),
+                make: Some(make),
+                model: Some(model),
+                ..Exif::default()
+            }),
+        );
+    };
+    taken(
+        &photos.join("Alps weekend").join("IMG_1.jpg"),
+        "2026:11:28 16:50:00",
+        "Apple",
+        "iPhone 15 Pro",
+    );
+    taken(
+        &photos.join("Sea").join("DSC_2.JPG"),
+        "2024:08:18 10:00:00",
+        "SONY",
+        "ILCE-7M3",
+    );
+    let files = test.dir.path().join("Downloads").join("From phone");
+    fs::create_dir_all(&files).unwrap();
+    fs::write(files.join("Alps hut tour.gpx"), b"<gpx/>").unwrap();
+    fs::write(files.join("Boarding pass.pdf"), b"%PDF-1.7").unwrap();
+    test.library.configure_receiving(ReceiveSetup {
+        port: 0,
+        default_folder: test.dir.path().join("Pictures").join("From phone"),
+        default_files_folder: files.clone(),
+        page: std::sync::Arc::new(|_| None::<PageAsset>),
+    });
+    test.library.start();
+    test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
+    test.wait_until_idle();
+    let library = &test.library;
+    let (alps, sea) = (id_of(library, "IMG_1.jpg"), id_of(library, "DSC_2.JPG"));
+    library.create_album("Holidays", &[sea]).unwrap();
+
+    let search = |filter: SearchFilter| {
+        library
+            .search(&SearchQuery {
+                filter,
+                show: ShowFilter::All,
+                limit: 10,
+            })
+            .unwrap()
+    };
+    let text = |text: &str| SearchFilter {
+        text: text.into(),
+        ..SearchFilter::default()
+    };
+    let item_ids = |results: &gallery_core::SearchResults| -> Vec<i64> {
+        results
+            .items
+            .iter()
+            .flat_map(|group| &group.items)
+            .map(|entry| entry.0)
+            .collect()
+    };
+
+    // A folder's name finds its album, its items and the files named alike.
+    let found = search(text("ALPS"));
+    assert_eq!(
+        found.albums.iter().map(|album| album.name.as_str()).collect::<Vec<_>>(),
+        ["Alps weekend"]
+    );
+    assert_eq!((found.photos, found.videos, item_ids(&found)), (1, 0, vec![alps]));
+    assert_eq!(found.files.len(), 1);
+    assert_eq!(found.files[0].kind, FileKind::Other);
+    assert_eq!(found.items[0].day.as_deref(), Some("2026-11-28"));
+
+    // An album's name finds its items; a camera's its photos.
+    assert_eq!(item_ids(&search(text("holidays"))), [sea]);
+    assert_eq!(item_ids(&search(text("sony"))), [sea]);
+    let iphone = SearchFilter {
+        camera: Some("iPhone 15 Pro".into()),
+        ..SearchFilter::default()
+    };
+    let found = search(iphone);
+    assert_eq!(item_ids(&found), [alps]);
+    assert!(found.albums.is_empty() && found.files.is_empty());
+
+    // Days, extensions, and words together.
+    let august = SearchFilter {
+        from_day: Some("2024-08-01".into()),
+        to_day: Some("2024-08-31".into()),
+        ..SearchFilter::default()
+    };
+    assert_eq!(item_ids(&search(august)), [sea]);
+    let jpegs = SearchFilter {
+        extension: Some("jpg".into()),
+        ..SearchFilter::default()
+    };
+    assert_eq!(item_ids(&search(jpegs)), [alps, sea]);
+    let pdfs = SearchFilter {
+        extension: Some("pdf".into()),
+        ..SearchFilter::default()
+    };
+    let found = search(pdfs);
+    assert_eq!((found.photos, found.files.len()), (0, 1));
+    assert!(item_ids(&search(text("alps sea"))).is_empty());
+    assert!(
+        item_ids(&search(text("  "))).is_empty(),
+        "a search for nothing finds nothing"
+    );
+
+    // Only videos listed, but every photo counted.
+    let videos_only = library
+        .search(&SearchQuery {
+            filter: text("img"),
+            show: ShowFilter::Videos,
+            limit: 10,
+        })
+        .unwrap();
+    assert_eq!((videos_only.photos, item_ids(&videos_only).len()), (1, 0));
+
+    // The page of a search's results is a timeline.
+    let results = library
+        .timeline(&TimelineQuery {
+            search: Some(text("sea")),
+            ..TimelineQuery::default()
+        })
+        .unwrap();
+    assert_eq!(results.total, 1);
+
+    let overview = library.search_overview().unwrap();
+    assert_eq!((overview.photos, overview.videos, overview.files), (2, 0, 2));
+    assert_eq!(overview.albums, 3, "Holidays, Alps weekend and Sea");
+    assert_eq!(
+        overview
+            .months
+            .iter()
+            .map(|month| month.month.as_str())
+            .collect::<Vec<_>>(),
+        ["2026-11", "2024-08"]
+    );
+    assert!(
+        overview
+            .cameras
+            .iter()
+            .any(|camera| camera.camera == "iPhone 15 Pro" && camera.make.as_deref() == Some("Apple"))
+    );
+    let jpg = overview
+        .extensions
+        .iter()
+        .find(|count| count.extension == "jpg")
+        .unwrap();
+    assert_eq!((jpg.items, jpg.files), (2, 0));
 }
 
 #[test]

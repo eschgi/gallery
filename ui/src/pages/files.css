@@ -1,0 +1,211 @@
+/* The page Files (docs/ui.md): the files folder as tiles grouped by day, each its first page or its kind's icon. */
+
+.files-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.files-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 220px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-3);
+}
+
+.files-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.files-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.files-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.page-header[data-compact] .files-search {
+  width: 160px;
+}
+
+.files-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 28px 40px;
+}
+
+.files-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.files-note .btn-link {
+  font-size: 12.5px;
+}
+
+.files-day-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 8px -6px;
+}
+
+.files-day-head h2 {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.files-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-tile {
+  position: relative;
+}
+
+.file-tile-open {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 8px 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: default;
+}
+
+.file-tile-open:hover {
+  background: var(--surface);
+}
+
+.file-tile[data-selected] .file-tile-open {
+  background: var(--accent-soft);
+}
+
+.file-tile-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.file-tile-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.file-tile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.file-tile-name {
+  display: flex;
+  min-width: 0;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.file-tile-stem {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-tile-extension {
+  flex: none;
+  color: var(--text-2);
+}
+
+.file-tile-meta {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-tile-check {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--border-strong);
+  color: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.file-tile:hover .file-tile-check,
+.file-tile[data-selecting] .file-tile-check {
+  opacity: 1;
+}
+
+.file-tile[data-selected] .file-tile-check {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+  color: var(--on-accent);
+  opacity: 1;
+}
+
+.files-footer {
+  margin-top: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.files-page .empty p {
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}

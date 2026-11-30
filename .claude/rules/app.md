@@ -8,10 +8,11 @@ paths:
 - `app/` is the Tauri shell around gallery-core: it opens the library (`setup` in `src/lib.rs`), answers the UI's
   commands (`src/commands.rs`, each on the blocking pool through `with_library`), forwards the core's events
   (`index-status`, `library-changed`, `receive-status`; `close-requested` the first time the window closes into the
-  notification area) and serves thumbnails over `thumb` (`src/thumbnail_protocol.rs`). It sets up receiving
-  (`src/receiving.rs`: the port, 27330 or 27331 in a development build, the default upload folder, the phone's page from
-  the program's own files) and keeps the icon in the notification area (`src/tray.rs`). What Gallery
-  does belongs in the core; a command only passes it on.
+  notification area) and serves thumbnails over `thumb` (`src/thumbnail_protocol.rs`: `/<item id>`, and `/file/<name>`
+  for a file of the files folder, its name percent-encoded). It sets up receiving (`src/receiving.rs`: the port, 27330
+  or 27331 in a development build, the default upload folder and files folder, `Pictures\From phone` and `Downloads\From
+  phone` in the UI's language, the phone's page from the program's own files) and keeps the icon in the notification
+  area (`src/tray.rs`). What Gallery does belongs in the core; a command only passes it on.
 - A new command: its method in `ui/src/api/backend.ts` and `tauriBackend.ts`, its answer in `ui/src/api/mock.ts`, the
   command in `src/commands.rs` and in `generate_handler!`. The UI passes camelCase arguments (`itemIds`), the command
   takes them snake_case (`item_ids`); a failure leaves as `CommandError { code, message }`.

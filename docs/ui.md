@@ -13,11 +13,24 @@ stay out of the repository; what was decided is written down here.
   half-empty row for each day. The top bar has the title and the count, *Slideshow*, *Show* (All | Photos | Videos), the
   sort (with *Group by*) and the thumbnail size; a year scrubber runs down the right edge. A video shows its length on
   its thumbnail.
-- **Sidebar**: *Search albums* (Ctrl K), Timeline, Albums, From phone (with a green dot while Gallery receives), the
-  recent albums, the library's state (*Indexing · 12,480 of 18,207 items*, the folder being read and a pause button, or
-  *Up to date*), Settings.
-- **Searching albums**: typing in *Search albums* lists the albums whose name, folder or dates match, those matched by
-  name first, the match marked, with *Show all* to the Albums page; on the Albums page it filters the page itself.
+- **Sidebar**: *Search* (Ctrl K), Timeline, Albums, Files (with how many), From phone (with a badge for each program
+  waiting to be kept, and a green dot while Gallery receives), the recent albums, the library's state (*Indexing ·
+  12,480 of 18,207 items*, the folder being read and a pause button, or *Up to date*), Settings.
+- **The search window**, centered over any page, opened by Ctrl K or *Search*: *Search albums, photos, videos and files*,
+  the chips *All · Albums · Photos · Videos · Files* with how many each finds, then the results on the left and, on the
+  right, the one chosen: an album's cover, an item's picture, date and facts with *Play* (or *Open*) and *Show in the
+  timeline*, a file's first page with *Open*, *Show in Files* and *Copy to…*. Opened empty, it offers *Recent*, *Go to*
+  (*This month*, *A year ago*, *Videos*, *Files*, each with its count) and *Search by* with examples from the library (a
+  name or a folder, a day, a month or a year, a camera, a kind), and says how much it searches, on this PC alone.
+  Typing finds albums (*Albums · 2*, the match marked), photos and videos by day (the latest 24) and files (*Boarding
+  pass.pdf · PDF · 230 KB · received today, 16:42*); what the words could mean beyond a name comes first under
+  *Filters* (*November 2026 · 72 items*, *PDF · Only PDF files*, *iPhone 15 Pro · 842 items*, *Videos*), and Tab adds it
+  as a filter before the text, which Backspace takes off again. ↑ ↓ choose, Enter opens (a file in its own program, an
+  item in the page of results with the viewer on it), Esc closes; *Show all results* (Ctrl Enter) opens the page.
+- **Search results**: the search as the title (a click changes it in the window), *240 results*, the chips, the albums
+  found as cards, the first files found with *Open* and *Show in Files* (*Show all 7*), then *Photos and videos · 236 ·
+  newest first* as a timeline of its own, with circles, selection, slideshow and viewer. A search that finds nothing
+  says so and suggests fewer words.
 - **A selection** turns the top bar into the selection's: ✕, *9 selected · from Saturday, 28 November*, then *Add to
   album*, *Slideshow*, *Copy to…*, *Move to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a
   popover: *Find or name an album*, then *New album* (named after the day when one day is selected, after the month when
@@ -79,34 +92,54 @@ stay out of the repository; what was decided is written down here.
   with its files and folders counted through all its subfolders; *Make an album of each folder* and *Watch these
   folders*, both on; *Start*. Browsing starts at once while indexing runs. Beside them, a mosaic of horizons drawn in
   the theme's colours: the app has no photos of the user's yet, and ships none.
+- **Files**: the files folder (`Downloads\From phone`), where what a phone sends that is no photo or video goes. The top
+  bar has *Files · 11 files · Downloads › From phone*, *Search the files* and *Open the folder*. A line says that photos
+  and videos from the phone are in the timeline and the album of the upload folder, with *Show them*; a program waiting
+  shows above (*setup.exe waits for you*, *Keep…*, *Delete*). The files come as tiles grouped by the day each came,
+  each day a heading with its circle (*Sunday 29 November · 5 files*): a tile shows the file's first page where Windows
+  can make one (a PDF, a document), else its kind's icon, then its name with the extension kept in sight and *PDF ·
+  1.8 MB* (*Word document*, *ZIP archive*, *Contact card*, *GPS track*: Windows' names where they are better known). A
+  click selects a tile, Shift a range, a day's circle the day; a double-click (or Enter) opens it in its own program.
+  The selection's bar has *Open*, *Copy to…*, *Move to…*, *Show in Explorer* (one file) and *Move to the Recycle Bin*,
+  which asks first. A search that matches nothing says *No file is called "zebra"* with *Clear the search*.
 - **From phone**: the title with the state (*Receiving*, *Off*, *Could not start*, the first in green) and, at the right,
-  *Receive* and its switch. Left, *Connect your phone* in three steps: *Put the PC and the phone on one network* (the
-  phone's hotspot or the same Wi-Fi), with the network the PC is on, its kind, *Windows treats it as public* where it
-  does, the PC's address and *Other network* when there are several, and for a Wi-Fi that a guest network keeps devices
-  apart; *Scan this code with the phone's camera*, the QR code on white beside *No camera? In the phone's browser:* and
-  the address (dimmed with *Turn it on* while receiving is off), and *The phone asks for the password once* when there
-  is one; *Choose photos and videos on the phone*. Below them, what a phone can and cannot do, and Windows' firewall
-  question. Right, *Received*: the upload folder (*Open the folder*, *Change…*, how many arrived this week), each phone
-  sending (*iPhone · sending 9 of 14 · 182 of 310 MB · about 1 minute left*, its files with their share), then what
-  arrived, the newest first, with its thumbnail once the library has read it, *Received* or *Already on this PC*, and
-  *Show in the timeline*. A start that failed says why above the steps (the port taken, the folder not writable).
+  *Receive* and its switch; one column. Off, a card says what it does: *Send from your phone to this PC*, photos, videos
+  and any other file over one's own Wi-Fi, *Turn on receiving*, and that only phones on this network can send and see
+  nothing on the PC. On, the code: *Scan this code with the phone's camera* beside the QR code on white, the network
+  the PC is on (its name, its kind, *Windows treats it as public* where it does, the address), that the phone needs to
+  be on it too, *The phone asks for the password once* when there is one, and *Phone can't connect?*, which opens *If
+  the phone can't connect*: one network for both (a guest Wi-Fi keeps devices apart), Windows' question (*Allow*, for
+  public networks too), the address to type instead, and, with several networks, *The code is for* to choose another.
+  While a phone sends, the code folds into one line (*Receiving on · Home · Wi-Fi · 192.168.1.23:27330*, *Show the
+  code*, *Phone can't connect?*) and a card shows the sending: *iPhone is sending 6 files · about 1 minute left · 2 of
+  6 · 7.5 of 59.5 MB*, a bar, the photos and videos as thumbnails (those on their way with their share), the files as
+  rows (*Arrived* with *Open*, their share, *2 files more to come*), and where they go. Then *Arrivals · this week*: one
+  card for each delivery, the files a phone chose at once (*iPhone · today, 16:42 · 12 photos, 2 videos and 3 files*,
+  *Show in the timeline*, *Show in Files*), its thumbnails (*+6*), its files (a click opens one), and a program it held
+  (*setup.exe waits for you · A program, 4.5 MB. Keep it only if you know who sent it and why.*, *Keep…*, which asks
+  *Keep setup.exe?* and says it goes to *Downloads › From phone* and that Windows asks before it runs, and *Delete*).
+  A file deleted on the PC leaves the list. A start that failed says why at the top (the port taken, a folder not
+  writable).
 - **The phone's page**, which the QR code opens in the phone's browser, in the phone's language and its light or dark,
-  with the blue accent: Gallery and the PC's name at the top; *Send photos and videos to ANNA-PC*, where they arrive
-  (*Pictures › From phone*), the password when Gallery asks for one (*Asked once: this phone keeps it until Gallery's
-  password changes*), *Choose photos and videos* and *Sent as they are, in full size*; at the bottom *Keep this page open
-  while sending*. Sending, *9 of 14 sent*, the bytes and the time left, a bar, each file with its preview and its state
-  (*Waiting*, its share, *Sent*, or why not: *Not a photo or video*, *The PC's drive is full*), and *Choose more*; when
-  the PC stops answering, *Waiting for ANNA-PC: is Receive still on there, and this phone on the same network?* At the
-  end *14 photos and videos sent* and *Send more*. After the page closed, the files to choose again (*Choose them again*,
-  *Leave them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
+  with the blue accent: Gallery and the PC's name at the top; *Send to ANNA-PC*, *Any file on this phone, as it is and
+  in full size*, where things go (*Photos and videos: Pictures › From phone, in Gallery's timeline*, *Everything else:
+  Downloads › From phone*), the password when Gallery asks for one (*Asked once: this phone keeps it until Gallery's
+  password changes*), *Choose files* and *Photos, videos, documents: anything*; at the bottom *Keep this page open while
+  sending*. Sending, *5 of 8 sent*, the bytes and the time left, a bar, each file with its preview or its kind and its
+  state (*Waiting*, its share, *Sent*, or why not: *The PC's drive is full*), a program marked *a program: ANNA-PC asks
+  first*, and *Choose more*; when the PC stops answering, *Waiting for ANNA-PC: is Receive still on there, and this
+  phone on the same network?* At the end *8 files sent*, where they are, *setup.exe is a program, so it waits on ANNA-PC
+  until someone there keeps it*, and *Send more*. After the page closed, the files to choose again (*Choose them
+  again*, *Leave them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
 - **Settings**: *Library* (each folder with its items, its folders and its state, *Read again*, *Remove*, *Add a
-  folder*; *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the upload folder, *Open the
-  folder*, *Change…*; *Receive from the phone at start*, off; *Ask for a password*, off, which on shows a field with
-  *Show* and *Save*), *Window* (*Start with Windows*, off, where Gallery can: not portable, not a development build;
-  *Stay in the notification area*, on), *Thumbnails* (their size and place, *Open the folder*, *Make them again*),
-  *Converted videos* (their space, how many, *Delete them*; up to 10 GB, the ones played longest ago making way),
-  *Appearance* (theme and accent), *Language* (*Same as Windows*, English, Deutsch, Italiano), *About* (the version and
-  the platform, *Open source licenses*). The cards stand in two columns where the window is wide enough.
+  folder*; *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the two folders what a phone
+  sends goes into, *Photos and videos* and *Everything else*, each with *Open the folder* and *Change…*; *Receive from
+  the phone at start*, off; *Ask for a password*, off, which on shows a field with *Show* and *Save*), *Window* (*Start
+  with Windows*, off, where Gallery can: not portable, not a development build; *Stay in the notification area*, on),
+  *Thumbnails* (their size and place, *Open the folder*, *Make them again*), *Converted videos* (their space, how many,
+  *Delete them*; up to 10 GB, the ones played longest ago making way), *Appearance* (theme and accent), *Language*
+  (*Same as Windows*, English, Deutsch, Italiano), *About* (the version and the platform, *Open source licenses*). The
+  cards stand in two columns where the window is wide enough.
 - **The notification area**: Gallery's icon, which a click opens, with *Open Gallery*, *Receive from phone* (ticked
   while receiving) and *Quit Gallery*, in the UI's language. Closing the window the first time while Gallery stays there
   asks nothing but says so: *Gallery stays in the notification area*, with *OK* and *Quit Gallery*, and, where Gallery
@@ -195,7 +228,12 @@ in every language, though Italian writes its weekdays and months small inside a 
 | album, *New album*, *Add to album* | Album, *Neues Album*, *Zum Album hinzufügen* | album, *Nuovo album*, *Aggiungi all’album* | a list of items; the files stay where they are |
 | *My albums* | *Meine Alben* | *I miei album* | the albums made in Gallery |
 | *From folders*, *Folder* | *Aus Ordnern*, *Ordner* | *Dalle cartelle*, *Cartella* | the albums found by themselves: each a folder with photos or videos, named after it |
-| *Search albums* | *Alben suchen* | *Cerca album* | the search in the sidebar |
+| *Search*, *Show all results* | *Suchen*, *Alle Ergebnisse zeigen* | *Cerca*, *Mostra tutti i risultati* | the search window (Ctrl K) and its page of results |
+| *Filters* | *Filter* | *Filtri* | what the words could mean beyond a name: a day, a month, a year, a camera, an extension |
+| file, *Files* | Datei, *Dateien* | file, *File* | any file; the page of the files folder |
+| files folder | Ordner für Dateien | cartella dei file | where what a phone sends that is no photo or video arrives (`From phone` in Downloads) |
+| *waits for you*, *Keep…*, *Delete* | *wartet auf Sie*, *Behalten…*, *Löschen* | *ti aspetta*, *Tieni…*, *Elimina* | a program a phone sent, held until it is kept (into the files folder) or deleted (into the Recycle Bin) |
+| *Arrivals*, delivery | *Angekommen*, Lieferung | *Arrivi*, consegna | what arrived this week; the files a phone chose at once |
 | *Copy to…* | *Kopieren nach…* | *Copia in…* | copies the selection into a folder |
 | *Move to…* | *Verschieben nach…* | *Sposta in…* | moves the selection's files into a folder, as Explorer's *Move to* |
 | *Move to the Recycle Bin* | *In den Papierkorb verschieben* | *Sposta nel Cestino* | delete: the file can be put back from the Recycle Bin |
@@ -203,8 +241,8 @@ in every language, though Italian writes its weekdays and months small inside a 
 | *Open in the default app* | *In der Standard-App öffnen* | *Apri nell’app predefinita* | opens the file in the program Windows opens it with |
 | *Indexing*, *Up to date* | *Indizierung*, *Aktuell* | *Indicizzazione*, *Aggiornata* | the library's state |
 | *Same as Windows* | *Wie Windows* | *Come Windows* | follows Windows' choice (theme, language) |
-| *From phone*, *Receive* | *Vom Handy*, *Empfangen* | *Dal telefono*, *Ricevi* | receiving photos and videos a phone sends; the page and its switch |
-| upload folder, *Received* | Ordner für Empfangenes, *Empfangen* | cartella dei file ricevuti, *Ricevuti* | where they arrive, a library folder of its own (`From phone`, `Vom Handy`, `Dal telefono` in Pictures) |
+| *From phone*, *Receive* | *Vom Handy*, *Empfangen* | *Dal telefono*, *Ricevi* | receiving any file a phone sends; the page and its switch |
+| upload folder | Ordner für Empfangenes | cartella dei file ricevuti | where photos and videos arrive, a library folder of its own (`From phone`, `Vom Handy`, `Dal telefono` in Pictures) |
 | hotspot, Wi-Fi | Hotspot, WLAN | hotspot, Wi-Fi | the networks phone and PC share |
 | notification area | Infobereich | area di notifica | where Gallery's icon stays while its window is closed, as Windows calls it |
 | *Start with Windows* | *Mit Windows starten* | *Avvia con Windows* | Gallery starts at sign-in, in the notification area, without its window |

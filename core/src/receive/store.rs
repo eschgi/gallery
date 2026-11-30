@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::Notify;
 
-use crate::model::DeviceKind;
+use crate::model::{DeviceKind, ReceivedPlace};
 
 /// An upload's record, kept as `<id>.json` beside the others.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +41,9 @@ pub(crate) struct UploadRecord {
     pub active_ms: i64,
     /// Where its bytes are.
     pub data: PathBuf,
+    /// Where it goes once complete, by its name.
+    #[serde(default)]
+    pub place: ReceivedPlace,
     /// `Upload-Metadata` as the phone sent it, echoed by HEAD.
     pub metadata: BTreeMap<String, String>,
 }
@@ -406,6 +409,7 @@ mod tests {
             active_ms: 1,
             data: dir.join("data").join(format!("{id}.upload")),
             metadata: BTreeMap::new(),
+            place: ReceivedPlace::Library,
         }
     }
 

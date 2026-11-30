@@ -198,6 +198,7 @@ mod tests {
             active_ms: 0,
             data,
             metadata: BTreeMap::new(),
+            place: crate::model::ReceivedPlace::Library,
         }
     }
 

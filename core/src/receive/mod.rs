@@ -1,10 +1,12 @@
-//! Receiving photos and videos from a phone on the same network (`docs/architecture.md`, *Receiving from a phone*).
+//! Receiving any file from a phone on the same network (`docs/architecture.md`, *Receiving from a phone*).
 //!
 //! While receiving is on, a small HTTP server (`server`) answers on all the PC's addresses: the phone's page, which the
 //! phone's browser opens from a QR code, and the tus protocol (`tus`) Uppy sends the files with, in pieces a phone
-//! resumes after a lost connection. Behind the protocol, Gallery decides who may send (`sessions`), whether a file is
-//! taken and where it goes once complete (`finish`); the uploads on their way wait in their store (`store`), and what
-//! arrived is listed for a week (`received`). Everything but the files themselves lives in `<data>\receiving`.
+//! resumes after a lost connection. Behind the protocol, Gallery decides who may send (`sessions`) and where a file
+//! goes once complete (`finish`): a photo or a video into the upload folder, a library folder; a program, a script or a
+//! shortcut into `<data>\receiving\held` until the user keeps it; any other file into the files folder. The uploads on
+//! their way wait in their store (`store`), and what arrived is listed for a week (`received`). Everything but the
+//! files themselves lives in `<data>\receiving`.
 
 pub(crate) mod finish;
 pub(crate) mod names;
@@ -26,7 +28,7 @@ use rusqlite::{OptionalExtension, params};
 use tokio::sync::{Notify, watch};
 
 use crate::model::{
-    ItemKind, NetworkKind, ReceiveAddress, ReceiveFailure, ReceiveState, ReceiveStatus, ReceivedFile, SendingFile,
+    NetworkKind, ReceiveAddress, ReceiveFailure, ReceiveState, ReceiveStatus, ReceivedFile, ReceivedPlace, SendingFile,
     SendingPhone,
 };
 use crate::{Inner, files, folders, platform, time};
@@ -66,7 +68,52 @@ pub struct ReceiveSetup {
     pub port: u16,
     /// The upload folder until the user chooses one: `Pictures\From phone` in the UI's language.
     pub default_folder: PathBuf,
+    /// The folder for every other file until the user chooses one: `Downloads\From phone` in the UI's language.
+    pub default_files_folder: PathBuf,
     pub page: PageAssets,
+}
+
+/// The folders receiving puts files into: the upload folder, a library folder, and the files folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReceiveFolders {
+    pub library: PathBuf,
+    pub files: PathBuf,
+}
+
+/// Where the files of a place go, and where their bytes wait until they are all there.
+#[derive(Debug, Clone)]
+pub(crate) struct Destination {
+    pub(crate) folder: PathBuf,
+    partial_dir: PathBuf,
+}
+
+/// The three places a file goes to.
+#[derive(Debug, Clone)]
+pub(crate) struct Places {
+    pub(crate) library: Destination,
+    pub(crate) files: Destination,
+    pub(crate) held: Destination,
+}
+
+impl Places {
+    fn of(&self, place: ReceivedPlace) -> &Destination {
+        match place {
+            ReceivedPlace::Library => &self.library,
+            ReceivedPlace::Files => &self.files,
+            ReceivedPlace::Held => &self.held,
+        }
+    }
+}
+
+/// Where a file of this name goes.
+pub(crate) fn place_for(name: &str) -> ReceivedPlace {
+    if files::kind_of(name).is_some() {
+        ReceivedPlace::Library
+    } else if files::is_held(name) {
+        ReceivedPlace::Held
+    } else {
+        ReceivedPlace::Files
+    }
 }
 
 /// What lasts while receiving is off: the phones' sessions, the password and what arrived.
@@ -84,8 +131,7 @@ struct Progress {
 /// What the server and the hooks share while receiving is on.
 pub(crate) struct Shared {
     library: Weak<Inner>,
-    folder: PathBuf,
-    partial_dir: PathBuf,
+    pub(crate) places: Places,
     pub(crate) port: u16,
     pub(crate) computer_name: String,
     pub(crate) page: PageAssets,
@@ -185,6 +231,7 @@ impl Shared {
                 .map(|record| SendingFile {
                     id: record.id.clone(),
                     name: record.name.clone(),
+                    kind: files::file_kind(&record.name),
                     size_bytes: record.length,
                     received_bytes: progress.get(&record.id).map_or(0, |(_, received)| *received),
                 })
@@ -231,6 +278,7 @@ impl Shared {
                 bytes_done,
                 bytes_total,
                 seconds_left,
+                batch: batch.map(|batch| batch.id.clone()),
                 files,
             });
         }
@@ -253,13 +301,7 @@ impl tus::Hooks for ReceiverHooks {
         };
         let media_type = text(["filetype", "type"]);
         let name = names::sanitize(text(["filename", "name"]), media_type);
-        if files::kind_of(&name).is_none() {
-            return Err(Rejection::new(
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "not_a_photo_or_video",
-                format!("{name} is neither a photo nor a video."),
-            ));
-        }
+        let place = place_for(&name);
         let unfinished = shared
             .store
             .all()
@@ -273,10 +315,11 @@ impl tus::Hooks for ReceiverHooks {
                 "Too many files are on their way; let some arrive first.",
             ));
         }
+        let destination = shared.places.of(place).clone();
         let (store, partial, folder, length) = (
             Arc::clone(&shared.store),
-            shared.partial_dir.clone(),
-            shared.folder.clone(),
+            destination.partial_dir.clone(),
+            destination.folder.clone(),
             upload.length,
         );
         tokio::task::spawn_blocking(move || room_for(&store, &partial, &folder, length))
@@ -296,7 +339,8 @@ impl tus::Hooks for ReceiverHooks {
             _ => None,
         };
         Ok(UploadRecord {
-            data: shared.partial_dir.join(format!("{}.upload", upload.id)),
+            data: destination.partial_dir.join(format!("{}.upload", upload.id)),
+            place,
             id: upload.id,
             length,
             name,
@@ -315,7 +359,7 @@ impl tus::Hooks for ReceiverHooks {
         let shared = Arc::clone(&self.0);
         let record = record.clone();
         let finished = tokio::task::spawn_blocking(move || {
-            let finished = finish::finish(&shared.folder, &record)?;
+            let finished = finish::finish(&shared.places.of(record.place).folder, &record)?;
             shared.persisted.received.add(Received {
                 id: record.id.clone(),
                 owner: record.owner.clone(),
@@ -323,17 +367,24 @@ impl tus::Hooks for ReceiverHooks {
                 name: finished.name.clone(),
                 path: finished.path.clone(),
                 size: record.length,
-                kind: files::kind_of(&finished.name).unwrap_or(ItemKind::Photo),
+                kind: files::file_kind(&finished.name),
+                place: record.place,
                 received_ms: time::now_ms(),
                 duplicate: finished.duplicate,
                 batch: record.batch.as_ref().map(|batch| batch.id.clone()),
             });
             lock(&shared.progress).remove(&record.id);
-            if !finished.duplicate
-                && let Some(inner) = shared.library.upgrade()
-            {
-                // Indexed at once, without waiting for the watcher.
-                inner.indexer.queue_paths(vec![finished.path.clone()]);
+            if !finished.duplicate {
+                match record.place {
+                    ReceivedPlace::Library => {
+                        if let Some(inner) = shared.library.upgrade() {
+                            // Indexed at once, without waiting for the watcher.
+                            inner.indexer.queue_paths(vec![finished.path.clone()]);
+                        }
+                    }
+                    // As a browser marks a download: Windows asks before it runs, Office opens it protected.
+                    ReceivedPlace::Files | ReceivedPlace::Held => platform::mark_from_elsewhere(&finished.path),
+                }
             }
             shared.changed();
             log::info!("{} arrived from a phone", finished.name);
@@ -374,7 +425,7 @@ fn room_for(store: &Store, partial_dir: &Path, folder: &Path, length: u64) -> Re
         return Err(Rejection::new(
             StatusCode::PAYLOAD_TOO_LARGE,
             "too_large_for_drive",
-            "The drive of the upload folder takes no file this large (FAT32).",
+            "The drive of the folder takes no file this large (FAT32).",
         ));
     }
     let free = platform::free_space(partial_dir).map_err(|error| Rejection::internal(error.to_string()))?;
@@ -454,18 +505,18 @@ impl Receiving {
         *lock(&self.failure) = failure;
     }
 
-    /// Starts the server for `folder`. A failure is kept for the status to tell.
+    /// Starts the server for these folders. A failure is kept for the status to tell.
     pub(crate) fn start(
         &self,
         library: &Arc<Inner>,
-        folder: PathBuf,
+        folders: ReceiveFolders,
         setup: &ReceiveSetup,
     ) -> Result<(), ReceiveFailure> {
         let mut running = lock(&self.running);
         if running.is_some() {
             return Ok(());
         }
-        let result = self.launch(library, folder, setup);
+        let result = self.launch(library, folders, setup);
         match result {
             Ok(started) => {
                 *running = Some(started);
@@ -479,7 +530,12 @@ impl Receiving {
         }
     }
 
-    fn launch(&self, library: &Arc<Inner>, folder: PathBuf, setup: &ReceiveSetup) -> Result<Running, ReceiveFailure> {
+    fn launch(
+        &self,
+        library: &Arc<Inner>,
+        folders: ReceiveFolders,
+        setup: &ReceiveSetup,
+    ) -> Result<Running, ReceiveFailure> {
         let other = |error: std::io::Error| {
             log::warn!("receiving could not start: {error}");
             ReceiveFailure::Other
@@ -487,19 +543,32 @@ impl Receiving {
         let persisted = self.persisted().map_err(other)?;
         let uploads = self.dir.join("uploads");
         std::fs::create_dir_all(&uploads).map_err(other)?;
-        std::fs::create_dir_all(&folder).map_err(|error| {
-            log::warn!("the upload folder {} cannot be made: {error}", folder.display());
-            ReceiveFailure::Folder
-        })?;
-        // The bytes on their way wait on the upload folder's drive, so that finishing is a rename: beside the
-        // records when that is the data folder's drive too, else hidden in the upload folder.
-        let partial_dir = if platform::same_volume(&uploads, &folder) {
-            uploads.clone()
-        } else {
-            let hidden = folder.join(".gallery-receiving");
-            std::fs::create_dir_all(&hidden).map_err(|_| ReceiveFailure::Folder)?;
-            platform::hide(&hidden);
-            hidden
+        let held = self.dir.join("held");
+        std::fs::create_dir_all(&held).map_err(other)?;
+        // The bytes on their way wait on their folder's drive, so that finishing is a rename: beside the records when
+        // that is the data folder's drive too, else hidden in the folder.
+        let destination = |folder: PathBuf| -> Result<Destination, ReceiveFailure> {
+            std::fs::create_dir_all(&folder).map_err(|error| {
+                log::warn!("the folder {} cannot be made: {error}", folder.display());
+                ReceiveFailure::Folder
+            })?;
+            let partial_dir = if platform::same_volume(&uploads, &folder) {
+                uploads.clone()
+            } else {
+                let hidden = folder.join(".gallery-receiving");
+                std::fs::create_dir_all(&hidden).map_err(|_| ReceiveFailure::Folder)?;
+                platform::hide(&hidden);
+                hidden
+            };
+            Ok(Destination { folder, partial_dir })
+        };
+        let places = Places {
+            library: destination(folders.library.clone())?,
+            files: destination(folders.files.clone())?,
+            held: Destination {
+                folder: held,
+                partial_dir: uploads.clone(),
+            },
         };
         let listener = std::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], setup.port))).map_err(|error| {
             if error.kind() == std::io::ErrorKind::AddrInUse {
@@ -524,8 +593,7 @@ impl Receiving {
         let store = Arc::new(Store::open(&uploads).map_err(other)?);
         let shared = Arc::new(Shared {
             library: Arc::downgrade(library),
-            folder: folder.clone(),
-            partial_dir,
+            places,
             port,
             computer_name: platform::computer_name(),
             page: Arc::clone(&setup.page),
@@ -548,7 +616,11 @@ impl Receiving {
             runtime.spawn(report(Arc::clone(&shared), stopped.clone()));
             runtime.spawn(clean_up(context, stopped));
         }
-        log::info!("receiving from phones on port {port}, into {}", folder.display());
+        log::info!(
+            "receiving from phones on port {port}, into {} and {}",
+            folders.library.display(),
+            folders.files.display()
+        );
         Ok(Running {
             runtime,
             shutdown,
@@ -587,6 +659,36 @@ impl Receiving {
         addresses
     }
 
+    /// The folders files go into: those receiving uses while it is on, else those it would use, the chosen ones or the
+    /// defaults.
+    pub(crate) fn folders(&self, library: &Inner) -> Option<ReceiveFolders> {
+        if let Some(running) = &*lock(&self.running) {
+            return Some(ReceiveFolders {
+                library: running.shared.places.library.folder.clone(),
+                files: running.shared.places.files.folder.clone(),
+            });
+        }
+        let settings = library.settings();
+        let setup = self.setup();
+        let chosen = |chosen: &str, default: Option<&PathBuf>| {
+            if chosen.is_empty() {
+                default.cloned()
+            } else {
+                Some(PathBuf::from(chosen))
+            }
+        };
+        Some(ReceiveFolders {
+            library: chosen(
+                &settings.receive_folder,
+                setup.as_ref().map(|setup| &setup.default_folder),
+            )?,
+            files: chosen(
+                &settings.receive_files_folder,
+                setup.as_ref().map(|setup| &setup.default_files_folder),
+            )?,
+        })
+    }
+
     /// Receiving as the page *From phone* shows it.
     pub(crate) fn status(&self, library: &Inner) -> ReceiveStatus {
         let setup = self.setup();
@@ -601,26 +703,35 @@ impl Receiving {
             (None, Some(_)) => ReceiveState::Failed,
             (None, None) => ReceiveState::Off,
         };
-        let settings = library.settings();
-        let folder = match &shared {
-            Some(shared) => shared.folder.to_string_lossy().into_owned(),
-            None if !settings.receive_folder.is_empty() => settings.receive_folder.clone(),
-            None => setup
-                .as_ref()
-                .map(|setup| setup.default_folder.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-        };
+        let folders = self.folders(library);
         let persisted = self.persisted().ok();
         let received = persisted
             .as_ref()
-            .map(|persisted| received_files(library, &persisted.received.latest(RECEIVED_LISTED)))
+            .map(|persisted| {
+                let gone = persisted.received.gone();
+                let mut listed: Vec<Received> = persisted.received.latest(RECEIVED_LISTED);
+                // Every file held is listed, however long ago it came.
+                for held in persisted.received.held() {
+                    if !listed.iter().any(|entry| entry.id == held.id) {
+                        listed.push(held);
+                    }
+                }
+                listed.retain(|entry| !gone.contains(&entry.path));
+                received_files(library, &listed)
+            })
             .unwrap_or_default();
         let received_this_week = persisted.as_ref().map_or(0, |persisted| persisted.received.kept());
         ReceiveStatus {
             state,
             failure: if shared.is_some() { None } else { failure },
             port,
-            folder,
+            folder: folders
+                .as_ref()
+                .map(|folders| folders.library.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            files_folder: folders
+                .map(|folders| folders.files.to_string_lossy().into_owned())
+                .unwrap_or_default(),
             addresses: if port == 0 {
                 Vec::new()
             } else {
@@ -669,27 +780,35 @@ fn received_files(library: &Inner, received: &[Received]) -> Vec<ReceivedFile> {
     received
         .iter()
         .map(|entry| {
-            let item = connection.as_ref().and_then(|connection| {
-                let folder = library_folders
-                    .iter()
-                    .filter(|folder| folders::contains(&folder.path, &entry.path))
-                    .max_by_key(|folder| folder.path.components().count())?;
-                let relative = folders::relative(&folder.path, &entry.path)?;
-                connection
-                    .prepare_cached("select id, stamp from item where library_folder_id = ?1 and relative_path = ?2")
-                    .ok()?
-                    .query_row(params![folder.id, relative], |row| Ok((row.get(0)?, row.get(1)?)))
-                    .optional()
-                    .ok()
-                    .flatten()
-            });
+            let item = connection
+                .as_ref()
+                .filter(|_| entry.place == ReceivedPlace::Library)
+                .and_then(|connection| {
+                    let folder = library_folders
+                        .iter()
+                        .filter(|folder| folders::contains(&folder.path, &entry.path))
+                        .max_by_key(|folder| folder.path.components().count())?;
+                    let relative = folders::relative(&folder.path, &entry.path)?;
+                    connection
+                        .prepare_cached(
+                            "select id, stamp from item where library_folder_id = ?1 and relative_path = ?2",
+                        )
+                        .ok()?
+                        .query_row(params![folder.id, relative], |row| Ok((row.get(0)?, row.get(1)?)))
+                        .optional()
+                        .ok()
+                        .flatten()
+                });
             ReceivedFile {
                 id: entry.id.clone(),
                 name: entry.name.clone(),
                 size_bytes: entry.size,
                 kind: entry.kind,
+                place: entry.place,
                 received_at: time::rfc3339(entry.received_ms),
                 device: entry.device,
+                sender: entry.owner.clone(),
+                batch: entry.batch.clone(),
                 duplicate: entry.duplicate,
                 item_id: item.map(|(id, _)| id),
                 stamp: item.map(|(_, stamp)| stamp),

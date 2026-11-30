@@ -62,6 +62,12 @@ export interface Formatter {
   languageName(language: Language): string;
   /** The month names a search should find for a span of days, in this language. */
   monthWords(first: LocalDate, last: LocalDate): string;
+  /** 12 photos, 2 videos and 3 files */
+  list(parts: readonly string[]): string;
+  /** When an instant was, for what arrived: today, 16:42; yesterday, 08:15; Thursday 26 November, 19:10. */
+  when(iso: string): string;
+  /** The twelve months' names in this language, long (November) and short (Nov), for a search to read. */
+  monthNames(): { long: string[]; short: string[] };
 }
 
 const REGION_DEFAULTS: Record<Language, string> = { en: "GB", de: "DE", it: "IT" };
@@ -110,6 +116,11 @@ function monthsBetween(first: Date, last: Date): number {
   return (last.getUTCFullYear() - first.getUTCFullYear()) * 12 + last.getUTCMonth() - first.getUTCMonth();
 }
 
+/** The start of an instant's day on this PC's clock, in ms. */
+function startOfDay(moment: Date): number {
+  return new Date(moment.getFullYear(), moment.getMonth(), moment.getDate()).getTime();
+}
+
 export function createFormatter(language: Language, locale: string): Formatter {
   const utc = { timeZone: "UTC" } as const;
   const numberFormat = new Intl.NumberFormat(locale);
@@ -139,6 +150,15 @@ export function createFormatter(language: Language, locale: string): Formatter {
   const dayClockFormat = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const twoDigits = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2, useGrouping: false });
   const languageNames = new Intl.DisplayNames([locale], { type: "language" });
+  const listFormat = new Intl.ListFormat(locale, { type: "conjunction" });
+  const relativeDays = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const localDayFormat = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" });
+  const localDayYearFormat = new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 
   const capitalize = (text: string) => (text ? text.charAt(0).toLocaleUpperCase(locale) + text.slice(1) : text);
 
@@ -246,6 +266,31 @@ export function createFormatter(language: Language, locale: string): Formatter {
       return `UTC${sign}${twoDigits.format(Math.floor(absolute / 60))}:${twoDigits.format(absolute % 60)}`;
     },
     languageName: (code) => capitalize(languageNames.of(code) ?? code),
+    list: (parts) => listFormat.format(parts),
+    when: (iso) => {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) {
+        return iso;
+      }
+      const days = Math.round((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
+      const day =
+        days === 0 || days === -1
+          ? relativeDays.format(days, "day")
+          : date.getFullYear() === new Date().getFullYear()
+            ? localDayFormat.format(date)
+            : localDayYearFormat.format(date);
+      return `${day}, ${clockFormat.format(date)}`;
+    },
+    monthNames: () => {
+      const long: string[] = [];
+      const short: string[] = [];
+      for (let month = 0; month < 12; month += 1) {
+        const date = new Date(Date.UTC(2026, month, 1));
+        long.push(monthNameFormat.format(date));
+        short.push(monthShortNameFormat.format(date));
+      }
+      return { long, short };
+    },
     monthWords: (first, last) => {
       const [from, to] = first <= last ? [parseLocal(first), parseLocal(last)] : [parseLocal(last), parseLocal(first)];
       const words = new Set<string>();

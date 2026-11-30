@@ -8,6 +8,8 @@ import { phoneFormat, phoneLanguage } from "./words";
 const INFO: PhoneInfo = {
   computer: "ANNA-PC",
   folder: "Pictures › From phone",
+  filesFolder: "Downloads › From phone",
+  held: ["exe", "msi", "bat"],
   password: false,
   allowed: true,
   chunkSize: 20 * 1024 * 1024,
@@ -82,13 +84,17 @@ describe("the phone's page", () => {
   it("says where the files go and offers the phone's picker", async () => {
     const user = userEvent.setup();
     const sender = start();
-    expect(await screen.findByRole("heading", { name: "Send photos and videos to ANNA-PC" })).toBeInTheDocument();
-    expect(screen.getByText(/They arrive in Pictures › From phone/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Send to ANNA-PC" })).toBeInTheDocument();
+    expect(screen.getByText("Pictures › From phone, in Gallery’s timeline")).toBeInTheDocument();
+    expect(screen.getByText("Downloads › From phone")).toBeInTheDocument();
     expect(screen.getByText("ANNA-PC")).toBeInTheDocument();
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(input).not.toHaveAttribute("accept");
-    await user.upload(input, [new File(["x"], "IMG_1.HEIC", { type: "image/heic" })]);
-    expect(sender.added.map((file) => file.name)).toEqual(["IMG_1.HEIC"]);
+    await user.upload(input, [
+      new File(["x"], "IMG_1.HEIC", { type: "image/heic" }),
+      new File(["%PDF"], "Boarding pass.pdf", { type: "application/pdf" }),
+    ]);
+    expect(sender.added.map((file) => file.name)).toEqual(["IMG_1.HEIC", "Boarding pass.pdf"]);
   });
 
   it("asks for the password, and lets the phone send once it is right", async () => {
@@ -99,20 +105,20 @@ describe("the phone's page", () => {
       { givePassword: (password) => Promise.resolve(++tries === 1 || password !== "girasole" ? "wrong" : "accepted") },
     );
     const field = await screen.findByLabelText("Password for ANNA-PC");
-    const choose = screen.getByRole("button", { name: "Choose photos and videos" });
+    const choose = screen.getByRole("button", { name: "Choose files" });
     expect(choose).toBeDisabled();
     await user.type(field, "girasole");
     await user.keyboard("{Enter}");
     expect(await screen.findByText("That is not the password.")).toBeInTheDocument();
     await user.keyboard("{Enter}");
-    await screen.findByRole("button", { name: "Choose photos and videos" });
+    await screen.findByRole("button", { name: "Choose files" });
     expect(screen.queryByLabelText("Password for ANNA-PC")).not.toBeInTheDocument();
     expect(sender.allowed).toBe(1);
   });
 
   it("counts what is sent, in German, and says when all arrived", async () => {
     const sender = start({}, {}, ["de-CH", "en"]);
-    await screen.findByRole("heading", { name: "Fotos und Videos an ANNA-PC senden" });
+    await screen.findByRole("heading", { name: "An ANNA-PC senden" });
     act(() => {
       sender.rows = [fileRow("IMG_1.HEIC", "sent"), fileRow("IMG_2.HEIC", "sending", 4 * 1024 * 1024, 2 * 1024 * 1024), fileRow("IMG_3.MOV", "waiting")];
       sender.changed();
@@ -127,7 +133,7 @@ describe("the phone's page", () => {
       sender.rows = sender.rows.map((each) => fileRow(each.name, "sent"));
       sender.changed();
     });
-    expect(screen.getByRole("heading", { name: "3 Fotos und Videos gesendet" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "3 Dateien gesendet" })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Weitere senden" }));
     expect(sender.cleared).toBe(1);
   });
@@ -138,7 +144,26 @@ describe("the phone's page", () => {
     start({}, { info: () => (++calls === 1 ? Promise.reject(new Error("offline")) : Promise.resolve(INFO)) }, ["it"]);
     expect(await screen.findByRole("heading", { name: "Gallery non risponde" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Riprova" }));
-    expect(await screen.findByRole("heading", { name: "Invia foto e video a ANNA-PC" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Invia a ANNA-PC" })).toBeInTheDocument();
+  });
+
+  it("says a program waits on the PC until someone there keeps it", async () => {
+    const sender = start();
+    await screen.findByRole("heading", { name: "Send to ANNA-PC" });
+    act(() => {
+      sender.rows = [fileRow("Boarding pass.pdf", "sent"), fileRow("setup.exe", "sending", 4 * 1024 * 1024, 1024)];
+      sender.changed();
+    });
+    expect(screen.getByText("4 MB · a program: ANNA-PC asks first")).toBeInTheDocument();
+    act(() => {
+      sender.rows = sender.rows.map((each) => fileRow(each.name, "sent"));
+      sender.changed();
+    });
+    expect(screen.getByRole("heading", { name: "2 files sent" })).toBeInTheDocument();
+    expect(
+      screen.getByText("They are on ANNA-PC now: the photos and videos in Gallery’s timeline, the rest in Downloads › From phone."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("setup.exe is a program, so it waits on ANNA-PC until someone there keeps it.")).toBeInTheDocument();
   });
 });
 
@@ -146,7 +171,7 @@ describe("sending", () => {
   it("tells a refusal from what is worth trying again", () => {
     expect(errorCode('{"error":{"code":"no_space","message":"full"}}')).toBe("no_space");
     expect(errorCode("not json")).toBeUndefined();
-    expect(refusal(415, "not_a_photo_or_video")).toBe("notPhotoOrVideo");
+    expect(refusal(415, "not_a_photo_or_video")).toBe("other");
     expect(refusal(413, "no_space")).toBe("noSpace");
     expect(refusal(413, "too_large_for_drive")).toBe("tooLargeForDrive");
     expect(refusal(403, "too_many_uploads")).toBe("tooMany");

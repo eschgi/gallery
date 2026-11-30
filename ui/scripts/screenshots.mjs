@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Captures the key screens on the mock backend for review (the timeline, a day selected, the timeline by month, the
-// viewer, a slideshow, Albums, From phone, Settings and the first start), in English and the timeline and From phone
-// in German and Italian, where longer words find a button too narrow; and the phone's page, from its build (npm run
-// build), with Gallery's answers stood in for:
+// viewer, a slideshow, Albums, Files, the search window and its page of results, From phone, Settings and the first
+// start), in English and the timeline, Files and From phone in German and Italian, where longer words find a button
+// too narrow; and the phone's page, from its build (npm run build), with Gallery's answers stood in for:
 //
 //     node scripts/screenshots.mjs <folder>
 //
@@ -172,9 +172,23 @@ async function main() {
     await page.waitForSelector(".album-card img");
     await capture(page, "albums");
 
-    await page.goto(`${base}?tick=0&receive=on`);
     await page.locator(".nav-row").nth(2).click();
-    await page.waitForSelector(".receive-row img");
+    await page.waitForSelector(".file-tile img");
+    await capture(page, "files");
+
+    await page.keyboard.press("Control+k");
+    await page.waitForSelector(".palette");
+    await capture(page, "search");
+    await page.keyboard.type("alps");
+    await page.waitForSelector(".palette-tile img");
+    await capture(page, "search-alps");
+    await page.keyboard.press("Control+Enter");
+    await page.waitForSelector(".search-album img");
+    await capture(page, "search-results");
+
+    await page.goto(`${base}?tick=0&receive=on`);
+    await page.locator(".nav-row").nth(3).click();
+    await page.waitForSelector(".delivery-thumb img");
     await capture(page, "from-phone");
 
     await page.locator(".nav-row").last().click();
@@ -184,7 +198,10 @@ async function main() {
     for (const language of ["de", "it"]) {
       await page.goto(`${base}?tick=0&receive=on&network=hotspot&lang=${language}`);
       await page.locator(".nav-row").nth(2).click();
-      await page.waitForSelector(".receive-row img");
+      await page.waitForSelector(".file-tile img");
+      await capture(page, `files-${language}`);
+      await page.locator(".nav-row").nth(3).click();
+      await page.waitForSelector(".delivery-thumb img");
       await capture(page, `from-phone-${language}`);
     }
 
@@ -202,14 +219,25 @@ async function main() {
     await capture(page, "selected-day-de");
 
     if (existsSync(path.join(uiDirectory, "dist", "phone", "index.html"))) {
-      const info = { computer: "ANNA-PC", folder: "Pictures › Vom Handy", password: true, allowed: false };
+      const info = {
+        computer: "ANNA-PC",
+        folder: "Pictures › Vom Handy",
+        filesFolder: "Downloads › Vom Handy",
+        held: ["exe", "msi", "bat"],
+        password: true,
+        allowed: false,
+      };
       const german = await phonePage(browser, info, "de-CH");
       await german.page.waitForSelector("#phone-password");
       await german.page.fill("#phone-password", "girasole-27");
       await capture(german.page, "phone-start-de");
       await german.context.close();
 
-      const english = await phonePage(browser, { ...info, folder: "Pictures › From phone", password: false, allowed: true }, "en-GB");
+      const english = await phonePage(
+        browser,
+        { ...info, folder: "Pictures › From phone", filesFolder: "Downloads › From phone", password: false, allowed: true },
+        "en-GB",
+      );
       await english.page.waitForSelector(".phone-big");
       const photos = ["alps-01", "alps-02", "alps-03"].map((name) => path.join(uiDirectory, "dev", "public", "photos", `${name}.jpg`));
       await english.page.locator('input[type="file"]').first().setInputFiles(photos.filter((photo) => existsSync(photo)));

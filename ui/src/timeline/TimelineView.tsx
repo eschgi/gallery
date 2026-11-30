@@ -3,7 +3,7 @@
 
 import { BookMinus, ChevronDown, Copy, FolderInput, FolderOpen, MonitorPlay, Trash, X } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AlbumRef, AlbumSummary, TimelineEntry } from "../api/types";
+import type { AlbumRef, AlbumSummary, SearchFilter, ShowFilter, TimelineEntry } from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
 import { useI18n } from "../i18n/i18n";
 import { rowHeightFor } from "../layout/justified";
@@ -32,7 +32,7 @@ import "./timeline.css";
  * the header `data-compact`, measured with the names shown: again whenever what it says changes, and once it is as
  * wide as the names needed.
  */
-function useCompactActions(header: HTMLElement | null) {
+export function useCompactActions(header: HTMLElement | null) {
   useLayoutEffect(() => {
     if (!header) {
       return undefined;
@@ -97,6 +97,10 @@ export function TimelineView({
   backLabel,
   ownAlbum,
   empty,
+  search = null,
+  show: fixedShow,
+  above,
+  openItem = null,
 }: {
   album: AlbumRef | null;
   viewKey: string;
@@ -108,15 +112,24 @@ export function TimelineView({
   ownAlbum?: AlbumSummary | null;
   /** What shows when there is nothing at all. */
   empty: ReactNode;
+  /** Only the items a search found (the page of a search's results). */
+  search?: SearchFilter | null;
+  /** Photos or videos alone, whatever the settings say; the header then offers no choice of its own. */
+  show?: ShowFilter;
+  /** What shows between the header and the items. */
+  above?: ReactNode;
+  /** The item the viewer opens on, once the timeline has it. */
+  openItem?: number | null;
 }) {
   const backend = useBackend();
   const { t, f } = useI18n();
   const { settings, update } = useSettings();
   const library = useLibrary();
   const toast = useToast();
+  const showing = fixedShow ?? settings.show;
   const query = useMemo(
-    () => ({ sort: settings.sort, order: settings.order, show: settings.show, album }),
-    [settings.sort, settings.order, settings.show, album],
+    () => ({ sort: settings.sort, order: settings.order, show: showing, album, search }),
+    [settings.sort, settings.order, showing, album, search],
   );
   const { model, failed } = useTimelineModel(backend, query, library.itemsVersion);
   const [selection, setSelection] = useState<Selection>(NOTHING_SELECTED);
@@ -133,6 +146,12 @@ export function TimelineView({
   // A new timeline drops from the selection what it no longer shows; when the item in the viewer is gone, the next
   // one takes its place.
   const [shownModel, setShownModel] = useState(model);
+  const [opened, setOpened] = useState<number | null>(null);
+  if (model && openItem !== null && opened !== openItem && model.position.has(openItem)) {
+    setOpened(openItem);
+    setViewerIndex(model.position.get(openItem) ?? 0);
+    setViewerId(openItem);
+  }
   if (model !== shownModel) {
     setShownModel(model);
     if (model) {
@@ -423,14 +442,14 @@ export function TimelineView({
               <span className="btn-label">{t.slideshow}</span>
             </button>
           )}
-          <ShowControl />
+          {fixedShow === undefined && <ShowControl />}
           <SortControl />
           <SizeControl />
         </div>
       </header>
     );
 
-  const memoryKey = `${viewKey}|${settings.sort}|${settings.order}|${settings.show}`;
+  const memoryKey = `${viewKey}|${settings.sort}|${settings.order}|${showing}`;
   let body: ReactNode = null;
   if (model && model.order.length > 0) {
     body = (
@@ -446,9 +465,9 @@ export function TimelineView({
     );
   } else if (model) {
     body =
-      settings.show !== "all" ? (
+      showing !== "all" && fixedShow === undefined ? (
         <div className="empty">
-          <h2>{t.nothingToShow[settings.show]}</h2>
+          <h2>{t.nothingToShow[showing]}</h2>
         </div>
       ) : (
         empty
@@ -464,6 +483,7 @@ export function TimelineView({
   return (
     <section className="timeline" aria-busy={!model || undefined}>
       {header}
+      {above}
       {body}
       {viewerId !== null && model && model.position.has(viewerId) && (
         <Viewer

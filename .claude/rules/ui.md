@@ -38,3 +38,8 @@ paths:
 - Tests sit beside the code (`*.test.ts`, `*.test.tsx`); `App.test.tsx` drives whole screens on the mock. The mock takes
   `?lang=de|it`, `?firstRun=1`, `?tick=0`, `?theme=` and `?accent=` for looking at a screen by hand, and
   `scripts/screenshots.mjs` captures the key screens.
+- The search window (`src/search/SearchPalette.tsx`) is the app's, over any page (Ctrl K is caught once, in `App.tsx`);
+  what words could mean beyond a name is read in the UI's language by `src/search/query.ts` and handed to the core as
+  filters. Its page of results reuses `TimelineView` (`search`, a fixed `show`, `openItem`).
+- The page From phone groups what arrived into deliveries (`src/receive/deliveries.ts`); a held program's card
+  (`src/receive/HeldCard.tsx`) is the pages From phone's and Files' alike.
