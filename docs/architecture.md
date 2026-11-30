@@ -1,11 +1,12 @@
 # Architecture
 
 Gallery shows the photos and videos in the folders its user chooses: a timeline grouped by day, albums, and a viewer
-with each item's details. It reads the files where they are and changes none of them; only an operation the user asks
-for (copy or move to a folder, move to the Recycle Bin, save a video's frame as a new photo beside it) touches the disk,
-and receiving from a phone, which puts the files the phone sends into the upload folder as new ones. A video the WebView
-cannot play is converted with Windows' own codecs into a copy in Gallery's data folder. It runs on Windows first; macOS
-and Linux follow from the same code.
+with each item's details; and every other file of those folders, by its kind in the timeline and folder by folder on the
+page *Folders*. It reads the files where they are and changes none of them; only an operation the user asks for (copy or
+move to a folder, rename, make a folder, move to the Recycle Bin, save a video's frame as a new photo beside it) touches
+the disk, and receiving from a phone, which puts the files the phone sends into the upload folder and the files folder
+as new ones. A video the WebView cannot play is converted with Windows' own codecs into a copy in Gallery's data folder.
+It runs on Windows first; macOS and Linux follow from the same code.
 
 This page records the decisions and how the code carries them out. The screens are in [`ui.md`](ui.md), installing in
 [`installation.md`](installation.md).
@@ -43,7 +44,7 @@ This page records the decisions and how the code carries them out. The screens a
 Cargo.toml        the workspace
 core/             gallery-core: library folders, scanning, metadata and the date taken, the database, thumbnails; no UI
 app/              the Tauri app: its window, the commands and events the UI uses, the protocols serving thumbnails and files
-ui/               the React UI: timeline, viewer, albums, Files, the search, From phone, settings; and the phone's page
+ui/               the React UI: timeline, viewer, albums, Folders, search, From phone, settings; and the phone's page
 packaging/        install.ps1, uninstall.ps1 and package.ps1, which puts the release ZIP together
 docs/
 ```
@@ -55,13 +56,15 @@ sessions).
 ## The library
 
 - **Library folders** are the folders the user chose, with all their subfolders at any depth.
-- **Scanning** walks each library folder and every folder below it, at start and on request, takes the files with a
-  photo or video extension and compares each one's path, size and modified time with the database: a new file is read,
-  a changed one read again, a missing one removed (with its album entries). A file that turns up elsewhere with the
-  same size and modified time keeps its row, so that a renamed or moved file or folder stays in its albums. Windows'
-  own folders (`$RECYCLE.BIN`, `System Volume Information`), a NAS's (`@eaDir`, `#recycle`, `#snapshot`), folders and
-  files whose name starts with a dot and empty files are skipped, and links and junctions are not followed, so that no
-  folder is read twice and no loop is walked.
+- **Scanning** walks each library folder and every folder below it, at start and on request, takes every file and
+  compares each one's path, size and modified time with the database: the photos and videos as items (`item`), every
+  other file by its kind (`file`, `FileKind` by its extension: a PDF, a document, a spreadsheet, a presentation, audio,
+  an archive, a program, or another), of which nothing is read but what the folder tells. A new file is read, a changed
+  one read again, a missing one removed (an item with its album entries). A file that turns up elsewhere with the same
+  size and modified time keeps its row, so that a renamed or moved file or folder stays in its albums. Windows' own
+  folders (`$RECYCLE.BIN`, `System Volume Information`), a NAS's (`@eaDir`, `#recycle`, `#snapshot`), folders and files
+  whose name starts with a dot, empty files, hidden and system files that are no item, `Thumbs.db` and `desktop.ini` are
+  skipped, and links and junctions are not followed, so that no folder is read twice and no loop is walked.
 - **A library folder that is not there** (a disconnected drive) keeps its items as they were and is looked for again
   every minute.
 - **Watching** (`notify`, `ReadDirectoryChangesW` on Windows) runs the same comparison on what changed, after a short
@@ -70,15 +73,25 @@ sessions).
   read, as reading it would download it. It is read once it is on the PC.
 - **Reading** takes the metadata first, a few kilobytes of the file, the newest files first; the thumbnail is made
   later, in a queue.
-- **Moving** (*Move to…*, `Library::move_items`) puts items' files into a folder the user chose, under their names or
-  numbered where one is taken (`IMG_1 (2).jpg`), never replacing a file: on the same drive a rename, which keeps
-  everything about the file; across drives a copy with its modified time, flushed to the disk before the original goes
-  (when the original cannot go, the copy goes instead). Into a library folder, an item keeps its row at once, so its
-  albums, its date added and its thumbnails stay with it, and the folder it is in now becomes its album; moved
-  anywhere else, or into a folder the scan skips, it leaves the library. An item already in that folder stays. A move
-  never falls into the indexer's work: the indexer holds a lock while it scans, reads a batch or makes a batch of
-  thumbnails, and a move waits for it, as each would otherwise find a file gone from where it listed it. A thumbnail
-  asked for that cannot be made because its file has just moved is not kept as a failure.
+- **Moving** (*Move to…*, `Library::move_to`) puts items, files and folders into a folder the user chose, under their
+  names or numbered where one is taken (`IMG_1 (2).jpg`, `Trips (2)`), never replacing a file: on the same drive a
+  rename, which keeps everything about the file; across drives a copy with its modified time, flushed to the disk before
+  the original goes (when the original cannot go, the copy goes instead). A folder never goes into itself or a folder
+  below it, and a library folder itself is not moved. Into a library folder, an item keeps its row at once, so its
+  albums, its date added and its thumbnails stay with it, and the folder it is in now becomes its album; a file and the
+  rows of a folder's items, files and folders follow the same way (`record_file_moves`, `record_folder_move`), and the
+  scan of both folders confirms it. Moved anywhere else, or into a folder the scan skips, they leave the library. What
+  is in that folder already stays. A move never falls into the indexer's work: the indexer holds a lock while it scans,
+  reads a batch or makes a batch of thumbnails, and a move waits for it (`Indexer::hold_files`), as each would otherwise
+  find a file gone from where it listed it. A thumbnail asked for that cannot be made because its file has just moved is
+  not kept as a failure.
+- **Copying, renaming, making and recycling** (`Library::copy_to`, `rename`, `create_folder`, `recycle`, the disk work
+  in `core/src/operations.rs`): *Copy to…* copies items, files and folders (with everything in them) the same way,
+  numbered where a name is taken; *Rename…* renames an item, a file or a folder where it is, refusing a name Windows
+  does not take (`operations::valid_name`: no `\ / : * ? " < > |`, no end in a dot or a space, no `CON` or `NUL`) or one
+  there already (`ErrorCode::Exists`), a change of case alone being allowed; *New folder* makes one in a folder of the
+  library; *Move to the Recycle Bin* sends items, files and folders there (`trash`), a folder with everything in it. A
+  library folder keeps its name and its place: Settings removes it from the library.
 
 ### The date taken
 
@@ -124,13 +137,16 @@ showed it: an evening photo taken in New York stays on its day when the library 
 | `library_folder` | `id`, `path`, `added_at`, `watching`, `missing` (a disconnected drive) |
 | `folder` | `id`, `library_folder_id`, `parent_id`, `relative_path`, `name`, `hidden_as_album`: every folder the scan found in a library folder, the library folder itself included |
 | `item` | `id`, `library_folder_id`, `folder_id`, `relative_path`, `file_name`, `name_key` (the name as it sorts), `kind`, `format`, `mime_type`, `size_bytes`, `modified_at`, `added_at`, `offline` (OneDrive's online-only), `stamp` (changes with the file), `read_state`, `pending_read`, `read_error`, `width`, `height`, `aspect_milli`, `orientation`, `duration_ms`, `taken_local`, `taken_local_ms`, `taken_offset_minutes`, `taken_utc`, `taken_day`, `taken_source`, `camera_make`, `camera_model`, `lens`, `f_number`, `exposure_time`, `iso`, `focal_length_mm`, `latitude`, `longitude`, `altitude_m`, `thumbnail_state` |
+| `file` | `id`, `library_folder_id`, `folder_id`, `relative_path`, `file_name`, `name_key`, `kind` (`FileKind` as JSON names it), `size_bytes`, `modified_at`, `added_at`, `offline`, `stamp`: every other file the scan found, which is no photo or video |
 | `album`, `album_item` | an album's `id`, `name`, `cover_item_id`, `created_at`, `changed_at`; its items with `added_at` |
 | `setting` | `key`, `value` (JSON) |
 
 `taken_local_ms` is the wall clock where the item was taken, in milliseconds as if it were UTC: one index orders the
 timeline and groups it into days without a zone. Indices serve it, each other sort (`modified_at`, `added_at`,
 `name_key`, `size_bytes`), an album from a folder (`folder_id`), the indexer's two queues (what waits to be read, what
-waits for its thumbnail) and the scan (`library_folder_id` and `relative_path`, unique). The schema is SQL files applied
+waits for its thumbnail) and the scan (`library_folder_id` and `relative_path`, unique); `file` has its own for a folder
+and for each sort. `002_files.sql` adds it to a library made before, and asks for the files folder to join the
+library once (`addFilesFolder`). The schema is SQL files applied
 in order at start and counted by `PRAGMA user_version`. At 100,000 items the timeline takes some 70 ms in a debug
 build, and every sort under 90 ms (`core/tests/performance.rs`).
 
@@ -157,24 +173,29 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
 ## The UI and the core
 
 - **Commands** the UI calls (JSON in and out; `ui/src/api/backend.ts` lists them, `app/src/commands.rs` answers them,
-  each on a thread of the blocking pool): `timeline` (every item of the timeline or of an album, sorted, filtered and
-  grouped by day, each as a compact tuple of id, aspect ratio, kind, length, minute and stamp, so that 100,000 items
-  are a few megabytes and the layout and the scrubber are right from the start), `item_details`, `albums` (one's own
-  and those from folders), `create_album`, `add_to_album`, `remove_from_album`, `rename_album`, `delete_album`,
-  `hide_folder_album`, `copy_to`, `move_to_recycle_bin`, `reveal_in_explorer`, `open_in_default_app`,
-  `library_folders`, `pick_folder`, `add_library_folders`, `remove_library_folder`, `rescan_library_folder`,
-  `count_folder`, `index_status`, `pause_indexing`, `settings`, `set_settings`, `thumbnail_cache`, `clear_thumbnails`,
-  `open_data_folder`, `open_licenses` and `system_info`; for videos `video_info`, `prepare_video`,
+  each on a thread of the blocking pool): `timeline` (every item of the timeline, of an album or of a folder, and the
+  files *Show* takes, sorted, filtered and grouped by day, each item as a compact tuple of id, aspect ratio, kind,
+  length, minute and stamp and each file as one of id, kind, name, size, minute, stamp and folder, so that 100,000 items
+  are a few megabytes and the layout and the scrubber are right from the start, with how many of each kind there are for
+  *Show*), `item_details`, `albums` (one's own and those from folders), `create_album`, `add_to_album`,
+  `remove_from_album`, `rename_album`, `delete_album`, `hide_folder_album`, `folders` (every folder of the library, for
+  the page *Folders* and *Copy to…*), `copy_to` and `move_to` (a selection of items, files and folders, and a folder or
+  none, which asks with the system's picker), `move_to_recycle_bin`, `rename`, `create_folder`, `reveal_in_explorer`,
+  `reveal_file`, `reveal_folder`, `open_in_default_app`, `open_file`, `library_folders`, `pick_folder`,
+  `add_library_folders`, `remove_library_folder`, `rescan_library_folder`, `count_folder`, `index_status`,
+  `pause_indexing`, `settings`, `set_settings`, `thumbnail_cache`, `clear_thumbnails`, `open_data_folder`,
+  `open_licenses`, `search`, `search_overview` and `system_info`; for videos `video_info`, `prepare_video`,
   `cancel_video_preparation`, `video_cache`, `clear_video_cache`, `save_video_frame` (its JPEG as the request's raw
   body, the item and the moment in its headers) and `open_codec_page`. Album search runs in the UI over `albums`.
 - **Events** the core sends and the app passes on: `index-status`, the indexing's progress, a few times a second at
   most; `library-changed`, which says whether items, albums or library folders changed, so that the UI fetches them
   again and keeps its place; `video-progress`, a video being converted for the WebView, at most once a percent.
 - **Protocols.** `thumb` (`http://thumb.localhost/<id>?size=grid|preview&v=<stamp>` on Windows) serves thumbnails out of
-  `thumbnails.sqlite`, made then and there when one is missing, cached by the WebView for good as the stamp changes
-  with the file. A few threads of the app's own answer it, the newest request first: what the timeline asked for last
-  is what is on screen. Originals come through Tauri's asset protocol, scoped to the library folders and the converted
-  videos alone, with range requests so that videos seek.
+  `thumbnails.sqlite`, made then and there when one is missing, cached by the WebView for good as the stamp changes with
+  the file; `/file/<id>` serves a file's first page as the Shell draws it (`Library::file_thumbnail`, made each time),
+  and fails where it draws none, so that the tile shows the kind's icon. A few threads of the app's own answer it, the
+  newest request first: what the timeline asked for last is what is on screen. Originals come through Tauri's asset
+  protocol, scoped to the library folders and the converted videos alone, with range requests so that videos seek.
 - **Dialogs.** The folder pickers are `rfd`'s, over the window, in Windows' own language.
 - **Capabilities.** The WebView gets these commands, the events and three calls on its window (`show`, `setTheme`,
   `setFullscreen`), and nothing else: no file system, dialog or shell of its own (`app/capabilities/main.json`).
@@ -193,12 +214,23 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   ratios (rows of one height, as Google Photos and Immich have them) without loading every item, so the scroll height and
   the scrubber are right from the start.
 - Only the rows near the viewport are in the page (virtualized); their items are fetched a month at a time and cached.
-- **Selecting.** A day's circle (a month's, grouped by month) selects or deselects the whole day or month, a
-  half-selected one shows a dash; an item's circle (on hover, and on every item while something is selected) selects it;
-  Shift-click selects a range, Ctrl+A everything, Esc clears. While something is selected, the top bar carries the
-  selection's actions.
+- **Selecting.** A day's circle (a month's, grouped by month) selects or deselects the whole day or month, its files
+  too, a half-selected one shows a dash; an item's circle (on hover, and on every item while something is selected)
+  selects it; a file's tile selects it at a click; Shift-click selects a range, Ctrl+A everything shown, Esc clears.
+  While something is selected, the top bar carries the selection's actions. One selection holds items by their ids and
+  files by their ids made negative (`fileKey`), and on the page *Folders* the subfolders apart; the viewer and the
+  slideshow go through the items alone.
 - **Sorting.** Date taken (the default), date modified, date added, name and file size, newest or oldest first. The
   dates group into days, or into months (the setting `groupBy`); name and size show one grid.
+- **Show and files.** *Show* (`ShowFilter`) is photos and videos (`all`, the first), photos, videos, one kind of the
+  other files (`documents`: PDFs, documents, spreadsheets, presentations; `audio`; `archives`; `other`, programs too) or
+  `everything`. The core merges items and files in the sort's order (a file by its date modified when the sort is by the
+  date taken, as the wall clock of this PC); a day lists its items, then its files. By name or size the one group tells
+  the whole order (`sequence`, `i` an item, `f` a file) and each item's name and size (`item_facts`), as the grid shows
+  every tile alike. An album and a search take items alone. The UI lays a day's files out after its rows as tiles of one
+  size, their padding reaching into the margin so that their previews line up with the photos, each kind under a
+  subtitle where the day holds more than one (`layoutTimeline`). `counts` says how many of each kind the library, or the
+  folder shown, holds.
 - **By month.** The core groups into days whichever the grouping, so that the timeline's data, the viewer's place in
   its day and the selection's days stay as they are. The UI lays out a month's days as one run of rows
   (`ui/src/layout/justified.ts`), each tile pointing at its item's place in the whole order, and takes the month from the
@@ -263,8 +295,8 @@ a development build, so that it runs beside an installed Gallery.
 
 A phone sends any file to the PC from its browser, over a network both are on: the phone's hotspot, which the PC joins,
 or a Wi-Fi both are on. Nothing is installed on the phone and nothing goes over the internet. Photos and videos join
-the library; every other file goes into the files folder, which the page *Files* lists; a program, a script or a
-shortcut waits in Gallery's data folder until the user keeps it.
+the library through the upload folder; every other file goes into the files folder, a library folder too, which the
+page *Folders* shows; a program, a script or a shortcut waits in Gallery's data folder until the user keeps it.
 
 - **Connecting.** While *Receive* is on, the core's server (`core/src/receive/`) listens on port 27330 of every
   address of the PC. The page *From phone* shows a QR code of `http://<address>:27330` for the address of the network
@@ -317,14 +349,14 @@ shortcut waits in Gallery's data folder until the user keeps it.
   program and Office opens a document protected. A finished upload answers as complete for a week (`received.json`),
   so that a phone whose last answer got lost hears it is done.
 - **Held files.** A program a phone sent runs nowhere by itself: it waits in `receiving\held\` until the user chooses
-  *Keep…* (on the pages *From phone* and *Files*), which moves it into the files folder under a free name, marked again,
-  or *Delete*, which moves it to the Recycle Bin (`Library::keep_received`, `Library::discard_received`).
+  *Keep…* (on the page *From phone*), which moves it into the files folder under a free name, marked again, or *Delete*,
+  which moves it to the Recycle Bin (`Library::keep_received`, `Library::discard_received`).
 - **Where things are.** The upload folder is `Pictures\From phone` and the files folder `Downloads\From phone` (in the
-  UI's language) until the user chooses others in Settings, both made when receiving first starts; the upload folder is
-  a library folder of its own unless one holds it already, the files folder none. The rest is in `receiving\` in the
-  data folder: `sessions.json`, `received.json`, `held\` and `uploads\`, the uploads' records and, when it is their
-  folder's drive, their bytes; on another drive the bytes wait in a hidden `.gallery-receiving` in that folder, so that
-  finishing stays a rename (and OneDrive does not sync a half-sent file kept beside the records).
+  UI's language) until the user chooses others in Settings, both made when receiving first starts; each is a library
+  folder of its own unless one holds it already (the files folder joins once even before, at start). The rest is in
+  `receiving\` in the data folder: `sessions.json`, `received.json`, `held\` and `uploads\`, the uploads' records and,
+  when it is their folder's drive, their bytes; on another drive the bytes wait in a hidden `.gallery-receiving` in that
+  folder, so that finishing stays a rename (and OneDrive does not sync a half-sent file kept beside the records).
 - **What arrived** (`received.json`, a week): the page *From phone* lists it as deliveries, the files a phone chose at
   once (its batch), and leaves out every file no longer where it arrived: deleted in Explorer or in Gallery, moved
   away. The entries stay for the protocol's answers; whether their files are there is looked at again every few
@@ -333,31 +365,31 @@ shortcut waits in Gallery's data folder until the user keeps it.
   sending 14 files · 9 of 14 · 182 of 310 MB · about 1 minute left*, from the batch the phone chose and the speed of the
   last ten seconds), and when the PC's addresses change.
 
-## The files folder
+## Files that are no photo or video
 
-What a phone sends that is no photo or video lands in the files folder, `Downloads\From phone`. It is no library
-folder: nothing in it is scanned or indexed, and the page *Files* lists it as it is, each time it is shown, from the
-disk (`core/src/files_folder.rs`): the files of the folder itself, nothing hidden, the newest first, grouped by the day
-each came on this PC (its date created, which Windows keeps). A file is named by its name in the folder, and every
-operation (`open_file`, `reveal_file`, `copy_files_to`, `move_files_to`, `recycle_files`) checks that the name is one
-plain name of a file that is there before it touches it. A tile shows the file's first page as the Shell makes it
-(`thumb://…/file/<name>`, `Library::file_thumbnail`, made each time and cached by the WebView by its stamp), else the
-icon of its kind (`FileKind`, by its extension).
+Every other file of a library folder is in the table `file`: its folder, its name and how it sorts, its kind by its
+extension, its size, its dates and a stamp that changes with it. The scan keeps it as it keeps an item, and the
+operations name it by its id (`open_file`, `reveal_file`, `copy_to`, `move_to`, `rename`, `move_to_recycle_bin`), never
+by a path the UI hands over. The timeline shows it under *Show*, the page *Folders* in its folder, the search by its
+name and its folders. Its tile shows its first page as the Shell makes it (`thumb://…/file/<id>`), else the icon of its
+kind. What a phone sends that is no photo or video lands in the files folder, `Downloads\From phone`, a library folder
+of its own: the page *From phone* shows a delivery's files there with *Show in Folders*.
 
 ## Search
 
 The search window (Ctrl K, or *Search* in the sidebar) and its page of results look through the albums, the items and
-the files folder (`core/src/search.rs`). Every word of the text must be found, its case and accents folded
+the other files (`core/src/search.rs`). Every word of the text must be found, its case and accents folded
 (`names::fold`, as file names sort): in an album's name; in an item's file name, its folders below the library folder,
-its camera's make and model, or the names of its own albums; in a file's name. The filters narrow it: days (from, to),
-a camera (its model, else its make) and an extension; a filter that is no album's finds no album, a camera no file.
-The items' part runs in the timeline's own query (`TimelineQuery::search`): the filters in SQL, the words over each
-row's names in Rust, which keeps 100,000 items within a fraction of a second; a search's page of results is therefore a
+its camera's make and model, or the names of its own albums; in a file's name and its folders below the library folder,
+the last modified first (`SearchQuery::file_limit` of them listed, all counted). The filters narrow it: days (from, to),
+a camera (its model, else its make) and an extension; a filter that is no album's finds no album, a camera no file. The
+items' part runs in the timeline's own query (`TimelineQuery::search`): the filters in SQL, the words over each row's
+names in Rust, which keeps 100,000 items within a fraction of a second; a search's page of results is therefore a
 timeline like any other, with its circles, its selection and its viewer. The core reads no language: the UI reads the
-words for the filters they could mean, in its own (`ui/src/search/query.ts`: `november` the Novembers with items,
-`2024` a year, `28 november` a day, `iphone` a camera, `pdf` an extension, `videos` a kind), from what there is to
-search (`Library::search_overview`: the counts, the months, the cameras, the extensions), and offers them to add with
-Tab. The latest searches are a setting (`recent_searches`).
+words for the filters they could mean, in its own (`ui/src/search/query.ts`: `november` the Novembers with items, `2024`
+a year, `28 november` a day, `iphone` a camera, `pdf` an extension, `videos` a kind), from what there is to search
+(`Library::search_overview`: the counts, the months, the cameras, the extensions), and offers them to add with Tab. The
+latest searches are a setting (`recent_searches`).
 - **The notification area.** Gallery keeps an icon there (*Open Gallery*, *Receive from phone*, *Quit Gallery*); with
   *Stay in the notification area* on, closing the window hides it and Gallery goes on receiving and watching. The first
   time, the window says so before it hides. Starting Gallery again (the Start menu) brings the window back, through

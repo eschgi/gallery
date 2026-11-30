@@ -41,5 +41,13 @@ paths:
 - The search window (`src/search/SearchPalette.tsx`) is the app's, over any page (Ctrl K is caught once, in `App.tsx`);
   what words could mean beyond a name is read in the UI's language by `src/search/query.ts` and handed to the core as
   filters. Its page of results reuses `TimelineView` (`search`, a fixed `show`, `openItem`).
-- The page From phone groups what arrived into deliveries (`src/receive/deliveries.ts`); a held program's card
-  (`src/receive/HeldCard.tsx`) is the pages From phone's and Files' alike.
+- The page From phone groups what arrived into deliveries (`src/receive/deliveries.ts`); a held program's card is
+  `src/receive/HeldCard.tsx`.
+- One selection holds items by their ids and files that are no photo or video by their keys (`fileKey`, the id made
+  negative), and on the page Folders the subfolders in a set of their own; `operandsOf` turns them into the core's
+  `Selection`. The viewer and the slideshow go through items alone (`order`), a range and Ctrl+A through everything
+  shown (`selectable`). The operations and their dialogs are `src/folders/Operations.tsx` (`useOperations`), wherever
+  they are offered.
+- A day's files follow its items as tiles of one size (`cellFor`), their padding reaching into the margin so that
+  previews line up with the photos, each kind under a subtitle where the day holds more than one: the layout
+  (`layoutTimeline`) places them, the grid (`TimelineGrid.tsx`, `Cells.tsx`) only draws what it is given.

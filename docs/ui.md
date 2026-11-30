@@ -1,65 +1,84 @@
 # The UI
 
 What Gallery shows and how it behaves, as decided from the mockups and built in `ui/`. The mockups are on a Design
-canvas, [Gallery app mockups](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh), private to its owner; the timeline
-plays as a prototype ([play it](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh#play-Main)). Mockups are drafts and
-stay out of the repository; what was decided is written down here.
+canvas, [Gallery app mockups](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh), private to its owner, the screens as
+built on its page [Final](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh#page-final); the timeline plays as a
+prototype ([play it](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh#play-Main)). Mockups are drafts and stay out of
+the repository; what was decided is written down here.
 
 ## Screens
 
 - **Timeline**, the home page. Months with their days, newest first; each day a heading (*Saturday, 28 November · 9
   items*) and its items in justified rows. Grouped by month, for an overview, each month has one heading with its circle
   and count (*November 2026 · 72 items*) and all its days' items run on in the same rows, without a heading or a
-  half-empty row for each day. The top bar has the title and the count, *Slideshow*, *Show* (All | Photos | Videos), the
-  sort (with *Group by*) and the thumbnail size; a year scrubber runs down the right edge. A video shows its length on
-  its thumbnail.
-- **Sidebar**: *Search* (Ctrl K), Timeline, Albums, Files (with how many), From phone (with a badge for each program
-  waiting to be kept, and a green dot while Gallery receives), the recent albums, the library's state (*Indexing ·
-  12,480 of 18,207 items*, the folder being read and a pause button, or *Up to date*), Settings.
-- **The search window**, centered over any page, opened by Ctrl K or *Search*: *Search albums, photos, videos and files*,
-  the chips *All · Albums · Photos · Videos · Files* with how many each finds, then the results on the left and, on the
-  right, the one chosen: an album's cover, an item's picture, date and facts with *Play* (or *Open*) and *Show in the
-  timeline*, a file's first page with *Open*, *Show in Files* and *Copy to…*. Opened empty, it offers *Recent*, *Go to*
-  (*This month*, *A year ago*, *Videos*, *Files*, each with its count) and *Search by* with examples from the library (a
-  name or a folder, a day, a month or a year, a camera, a kind), and says how much it searches, on this PC alone.
-  Typing finds albums (*Albums · 2*, the match marked), photos and videos by day (the latest 24) and files (*Boarding
-  pass.pdf · PDF · 230 KB · received today, 16:42*); what the words could mean beyond a name comes first under
-  *Filters* (*November 2026 · 72 items*, *PDF · Only PDF files*, *iPhone 15 Pro · 842 items*, *Videos*), and Tab adds it
-  as a filter before the text, which Backspace takes off again. ↑ ↓ choose, Enter opens (a file in its own program, an
-  item in the page of results with the viewer on it), Esc closes; *Show all results* (Ctrl Enter) opens the page.
+  half-empty row for each day. The top bar has the title and the count (*1,947 items and 13 files*), *Slideshow*,
+  *Show*, the sort (with *Group by*) and the thumbnail size; a year scrubber runs down the right edge. A video shows its
+  length on its thumbnail. *Show* is a menu of what the timeline shows, each with how many there are (those with none
+  left out): *Photos and videos* (the first), *Photos*, *Videos*; *Documents* (PDFs, documents, spreadsheets,
+  presentations), *Audio*, *Archives*, *Other*; and *Everything*, with the note *Everything, sorted by Date added, is
+  what came lately*. A day then lists its other files after its photos and videos (*9 items, 2 files*), as tiles of one
+  size whose previews line up with the photos: the file's first page where Windows draws one, else its kind's icon, its
+  name on up to two lines, *PDF · 180 KB · 09:10* and the folder it is in (*Photos › 2026 › 2026-11 Alps weekend*), a
+  click on which shows it in Folders. Where a day holds more than one kind, each comes under a subtitle (*Photos and
+  videos*, *Documents*, *Audio*, *Archives*, *Other*). A file goes by its date modified when the sort is by the date
+  taken. Sorted by name or size, items and files share one grid of such tiles, each named. An album and a search show
+  photos and videos alone, and *Show* offers only those.
+- **Sidebar**: *Search* (Ctrl K), Timeline (with how many items), Albums, Folders, From phone (with a badge for each
+  program waiting to be kept, and a green dot while Gallery receives), the recent albums, how far the library is, then
+  Settings and *Collapse* (Ctrl B). While Gallery indexes, a card says *Indexing* (or *Making thumbnails*, or *Paused*)
+  with a pause button, *Indexed · 1,532 of 2,010 files* and *Thumbnails · 1,240 of 1,953*, each with a bar, and the
+  folder being read; up to date, *Up to date · 2,010 files in 4 folders · Watching for new files*. *Collapse* narrows
+  the sidebar to a rail of icons, each named beside it under the pointer, the progress a ring whose tooltip says it; the
+  rail is kept for the next start.
+- **The search window**, centered over any page, opened by Ctrl K or *Search*: *Search albums, photos, videos and
+  files*, the chips *All · Albums · Photos · Videos · Files* with how many each finds, then the results on the left and,
+  on the right, the one chosen: an album's cover, an item's picture, date and facts with *Play* (or *Open*) and *Show in
+  the timeline*, a file's first page with *Open*, *Show in Folders* and *Copy to…*. Opened empty, it offers *Recent*,
+  *Go to* (*This month*, *A year ago*, *Videos*, each with its count, and *Files*, the timeline showing *Everything*)
+  and *Search by* with examples from the library (a name or a folder, a day, a month or a year, a camera, a kind), and
+  says how much it searches, on this PC alone. Typing finds albums (*Albums · 2*, the match marked), photos and videos
+  by day (the latest 24) and files (*Boarding pass.pdf · PDF · 230 KB · Downloads › From phone*); what the words could
+  mean beyond a name comes first under *Filters* (*November 2026 · 72 items*, *PDF · Only PDF files*, *iPhone 15 Pro ·
+  842 items*, *Videos*), and Tab adds it as a filter before the text, which Backspace takes off again. ↑ ↓ choose, Enter
+  opens (a file in its own program, an item in the page of results with the viewer on it), Esc closes; *Show all
+  results* (Ctrl Enter) opens the page.
 - **Search results**: the search as the title (a click changes it in the window), *240 results*, the chips, the albums
-  found as cards, the first files found with *Open* and *Show in Files* (*Show all 7*), then *Photos and videos · 236 ·
-  newest first* as a timeline of its own, with circles, selection, slideshow and viewer. A search that finds nothing
+  found as cards, the first files found with *Open* and *Show in Folders* (*Show all 7*), then *Photos and videos · 236
+  · newest first* as a timeline of its own, with circles, selection, slideshow and viewer. A search that finds nothing
   says so and suggests fewer words.
-- **A selection** turns the top bar into the selection's: ✕, *9 selected · from Saturday, 28 November*, then *Add to
-  album*, *Slideshow*, *Copy to…*, *Move to…*, *Show in Explorer* and *Move to the Recycle Bin*. *Add to album* opens a
-  popover: *Find or name an album*, then *New album* (named after the day when one day is selected, after the month when
-  a whole month is, *November 2026*, which the top bar names too, *72 selected · from November 2026*, or after what was
-  typed), then the user's own albums, the most recently changed first. Albums from folders are not offered: they follow
-  their folder, and *Copy to…* or *Move to…* puts items into one. Adding confirms in a toast with *Open album*. *Move
-  to…* asks for a folder and says in a toast what it did: *Moved 9 items to D:\Photos\Sorted*, with how many were there
-  already or could not be moved, and, for a folder outside the library, that Gallery no longer shows them. Where the
-  actions' names do not fit beside the count (a narrow window, a long language, *Remove from album* on an album's page),
-  *Slideshow*, *Copy to…*, *Move to…*, *Show in Explorer* and *Remove from album* become icons named in their tooltips,
-  measured rather than at a fixed width, so that German fits a window of 960 px. *Show in Explorer* with several items
-  selected shows the first.
+- **A selection** turns the top bar into the selection's: ✕, *9 selected · from Saturday, 28 November*, then, for photos
+  and videos alone, *Add to album* and *Slideshow* (and *Remove from album* on an album of one's own), then *Copy to…*,
+  *Move to…*, *Rename…* (for one), *Move to the Recycle Bin* and ⋯ with *Show in Folders* (not on the page Folders) and
+  *Show in Explorer*, which show the first. *Add to album* opens a popover: *Find or name an album*, then *New album*
+  (named after the day when one day is selected, after the month when a whole month is, *November 2026*, which the top
+  bar names too, *72 selected · from November 2026*, or after what was typed), then the user's own albums, the most
+  recently changed first. Albums from folders are not offered: they follow their folder, and *Copy to…* or *Move to…*
+  puts items into one. Adding confirms in a toast with *Open album*. *Copy to…* and *Move to…* ask where (*Move 9 items
+  and 2 files to*): the library folders and every folder in them as a tree to open, a folder moved neither into itself
+  nor below it, *Another folder…* for the system's picker, and *A name taken there gets a number: nothing is replaced*;
+  then a toast says what was done, *Moved 9 items to D:\Photos\Sorted* (or *2 of 3*), with how many were there already
+  or could not be moved, and, for a folder outside the library, that Gallery no longer shows them. *Rename…* edits the
+  name before the ending (*Boarding pass* | *.pdf*), refusing a name Windows does not take or another there has. *Move
+  to the Recycle Bin* asks first (*Move 2 items and 1 folder to the Recycle Bin?*, a folder going with everything in
+  it). Where the actions' names do not fit beside the count (a narrow window, a long language), they become icons named
+  in their tooltips, measured rather than at a fixed width, so that German fits a window of 960 px.
 - **Sort and show**: Date taken (from the item's own data), Date modified, Date added, Name, File size, in the order the
   field suggests: *Newest first* or *Oldest first* for the dates, *A to Z* or *Z to A* for the name (which starts at A),
   *Largest first* or *Smallest first* for the size (which starts at the largest). The dates group the timeline into
   days, or into months under *Group by* (*Day* or *Month*, below the order in the same menu, kept as a setting and used
   by albums too); name and size show one grid, and *Group by* waits, greyed, for a date. Switching between days and
   months keeps the item at the top where it was.
-- **Viewer**, always on black. The top bar has the way back, the file name, the date and the item's place in its day
-  (*4 of 9*), *Add to album*, *Slideshow* (from this item on), *Show in Explorer*, *Open in the default app*, *Move to
-  the Recycle Bin*, *Full screen* and *Details*. Arrows to either side; the day's items in a strip below, a thumbnail
-  that could not be made marked quietly in its place. *Details*: Taken (with where the date comes from), Camera,
-  File (with *Show in Explorer* and *Copy path*), Location (with *Open in a map*, which opens OpenStreetMap in the
-  system's browser), Albums (the album of its folder and the user's own it is in), Modified and Added. Where the date
-  comes from is marked in a neutral tone, not the accent. A video has the player's controls in place of the strip, and
-  its details a *Video* section: its length, size and frames a second; its codec, HDR and bit rate; its sound; and how
-  Gallery plays it (*Plays in Gallery as it is*, *Converted for playback with Windows' codecs*, *Windows lacks its
-  decoder*). In full screen the item fills the screen, and the bars float over it and fade away with the arrows while
-  the mouse rests.
+- **Viewer**, always on black. The top bar has the way back, the file name, the date and the item's place in its day (*4
+  of 9*), *Add to album*, *Slideshow* (from this item on), *Open in the default app*, *Move to the Recycle Bin*, ⋯
+  (*Copy to…*, *Move to…*, *Rename…*, *Show in Folders*, *Show in Explorer*), *Full screen* and *Details*. Arrows to
+  either side; the day's items in a strip below, a thumbnail that could not be made marked quietly in its place.
+  *Details*: Taken (with where the date comes from), Camera, File (with *Show in Explorer* and *Copy path*), Location
+  (with *Open in a map*, which opens OpenStreetMap in the system's browser), Albums (the album of its folder and the
+  user's own it is in), Modified and Added. Where the date comes from is marked in a neutral tone, not the accent. A
+  video has the player's controls in place of the strip, and its details a *Video* section: its length, size and frames
+  a second; its codec, HDR and bit rate; its sound; and how Gallery plays it (*Plays in Gallery as it is*, *Converted
+  for playback with Windows' codecs*, *Windows lacks its decoder*). In full screen the item fills the screen, and the
+  bars float over it and fade away with the arrows while the mouse rests.
 - **The video player**: the track across the bottom, with what is read ahead and, under the pointer, the frame there
   and its time; below it *Back 10 seconds*, *Play*, *Forward 10 seconds*, the time (*0:12 / 0:42*, or the time left,
   *−0:30*, at a click, which is kept), and on the right *Speed* (a menu of 0.25× to 2×, *Normal* checked), *Repeat*,
@@ -92,33 +111,32 @@ stay out of the repository; what was decided is written down here.
   with its files and folders counted through all its subfolders; *Make an album of each folder* and *Watch these
   folders*, both on; *Start*. Browsing starts at once while indexing runs. Beside them, a mosaic of horizons drawn in
   the theme's colours: the app has no photos of the user's yet, and ships none.
-- **Files**: the files folder (`Downloads\From phone`), where what a phone sends that is no photo or video goes. The top
-  bar has *Files · 11 files · Downloads › From phone*, *Search the files* and *Open the folder*. A line says that photos
-  and videos from the phone are in the timeline and the album of the upload folder, with *Show them*; a program waiting
-  shows above (*setup.exe waits for you*, *Keep…*, *Delete*). The files come as tiles grouped by the day each came,
-  each day a heading with its circle (*Sunday 29 November · 5 files*): a tile shows the file's first page where Windows
-  can make one (a PDF, a document), else its kind's icon, then its name with the extension kept in sight and *PDF ·
-  1.8 MB* (*Word document*, *ZIP archive*, *Contact card*, *GPS track*: Windows' names where they are better known). A
-  click selects a tile, Shift a range, a day's circle the day; a double-click (or Enter) opens it in its own program.
-  The selection's bar has *Open*, *Copy to…*, *Move to…*, *Show in Explorer* (one file) and *Move to the Recycle Bin*,
-  which asks first. A search that matches nothing says *No file is called "zebra"* with *Clear the search*.
-- **From phone**: the title with the state (*Receiving*, *Off*, *Could not start*, the first in green) and, at the right,
-  *Receive* and its switch; one column. Off, a card says what it does: *Send from your phone to this PC*, photos, videos
-  and any other file over one's own Wi-Fi, *Turn on receiving*, and that only phones on this network can send and see
-  nothing on the PC. On, the code: *Scan this code with the phone's camera* beside the QR code on white, the network
+- **Folders**: the library folders and every folder in them as a tree on the left (*Folders*), each with how many items
+  and files it holds itself, those on the way to the folder shown open, and *Add a folder* below. A folder's ⋯ offers
+  *New folder in it*, *Rename…*, *Move to…* and *Move to the Recycle Bin*, a library folder's *New folder in it* and
+  *Remove from the library…*, which asks first. Beside the tree the folder chosen: where it is (*Photos › 2026 › 2026-11
+  Alps weekend*, each step a way back up) with what it holds (*2 folders, 9 items and 2 files*), *New folder*, *Show in
+  Explorer*, the sort and the size; its subfolders as tiles (*Camera Roll · 963 items*, a click opens one, their circle
+  selects them), then its photos, videos and other files as the timeline shows a day, all of them. The selection holds
+  subfolders too, with the same bar. *Show in Folders*, from the timeline, the viewer, the search or From phone, opens
+  the folder with what it showed selected and in view. A folder with nothing in it says *Nothing in this folder*.
+- **From phone**: the title with the state (*Receiving*, *Off*, *Could not start*, the first in green) and, at the
+  right, *Receive* and its switch; one column. Off, a card says what it does: *Send from your phone to this PC*, photos,
+  videos and any other file over one's own Wi-Fi, *Turn on receiving*, and that only phones on this network can send and
+  see nothing on the PC. On, the code: *Scan this code with the phone's camera* beside the QR code on white, the network
   the PC is on (its name, its kind, *Windows treats it as public* where it does, the address), that the phone needs to
   be on it too, *The phone asks for the password once* when there is one, and *Phone can't connect?*, which opens *If
   the phone can't connect*: one network for both (a guest Wi-Fi keeps devices apart), Windows' question (*Allow*, for
   public networks too), the address to type instead, and, with several networks, *The code is for* to choose another.
   While a phone sends, the code folds into one line (*Receiving on · Home · Wi-Fi · 192.168.1.23:27330*, *Show the
-  code*, *Phone can't connect?*) and a card shows the sending: *iPhone is sending 6 files · about 1 minute left · 2 of
-  6 · 7.5 of 59.5 MB*, a bar, the photos and videos as thumbnails (those on their way with their share), the files as
-  rows (*Arrived* with *Open*, their share, *2 files more to come*), and where they go. Then *Arrivals · this week*: one
-  card for each delivery, the files a phone chose at once (*iPhone · today, 16:42 · 12 photos, 2 videos and 3 files*,
-  *Show in the timeline*, *Show in Files*), its thumbnails (*+6*), its files (a click opens one), and a program it held
+  code*, *Phone can't connect?*) and a card shows the sending: *iPhone is sending 6 files · about 1 minute left · 2 of 6
+  · 7.5 of 59.5 MB*, a bar, the photos and videos as thumbnails (those on their way with their share), the files as rows
+  (*Arrived* with *Open*, their share, *2 files more to come*), and where they go. Then *Arrivals · this week*: one card
+  for each delivery, the files a phone chose at once (*iPhone · today, 16:42 · 12 photos, 2 videos and 3 files*, *Show
+  in the timeline*, *Show in Folders*), its thumbnails (*+6*), its files (a click opens one), and a program it held
   (*setup.exe waits for you · A program, 4.5 MB. Keep it only if you know who sent it and why.*, *Keep…*, which asks
-  *Keep setup.exe?* and says it goes to *Downloads › From phone* and that Windows asks before it runs, and *Delete*).
-  A file deleted on the PC leaves the list. A start that failed says why at the top (the port taken, a folder not
+  *Keep setup.exe?* and says it goes to *Downloads › From phone* and that Windows asks before it runs, and *Delete*). A
+  file deleted on the PC leaves the list. A start that failed says why at the top (the port taken, a folder not
   writable).
 - **The phone's page**, which the QR code opens in the phone's browser, in the phone's language and its light or dark,
   with the blue accent: Gallery and the PC's name at the top; *Send to ANNA-PC*, *Any file on this phone, as it is and
@@ -131,8 +149,9 @@ stay out of the repository; what was decided is written down here.
   phone on the same network?* At the end *8 files sent*, where they are, *setup.exe is a program, so it waits on ANNA-PC
   until someone there keeps it*, and *Send more*. After the page closed, the files to choose again (*Choose them
   again*, *Leave them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
-- **Settings**: *Library* (each folder with its items, its folders and its state, *Read again*, *Remove*, *Add a
-  folder*; *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the two folders what a phone
+- **Settings**: *Folders* (each library folder with its name, its path, what it holds and its state, and ⋯ with *Open
+  in Folders*, *Read it again* and *Remove*; *Add a folder*; that what a phone sends shows too, its folders under From
+  phone; *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the two folders what a phone
   sends goes into, *Photos and videos* and *Everything else*, each with *Open the folder* and *Change…*; *Receive from
   the phone at start*, off; *Ask for a password*, off, which on shows a field with *Show* and *Save*), *Window* (*Start
   with Windows*, off, where Gallery can: not portable, not a development build; *Stay in the notification area*, on),
@@ -152,8 +171,11 @@ stay out of the repository; what was decided is written down here.
 | Click a day's circle (a month's, grouped by month) | selects the whole day or month, or deselects it when all of it is selected; a dash shows one partly selected |
 | Click an item's circle | selects or deselects the item; the circle shows on hover, and on every item while something is selected |
 | Click an item | opens it in the viewer; while something is selected, selects or deselects it instead |
+| Click a file's tile | selects or deselects it; a double-click, or Enter, opens it in its own program |
+| Click a subfolder's tile (Folders) | opens it; while something is selected, selects or deselects it instead |
 | Shift-click | selects every item between the last one clicked and this one |
-| Ctrl+A, Esc | selects everything; clears the selection (in the viewer: back to the timeline) |
+| Ctrl+A, Esc | selects everything shown, files and subfolders too; clears the selection (in the viewer: back to the timeline) |
+| Ctrl+B | collapses the sidebar to a rail of icons, and opens it again (*Strg B* in German) |
 | Ctrl+K | goes to *Search albums* (the German UI writes *Strg K*, as German keyboards do); in its list ↑ ↓ choose, Enter opens, Esc closes |
 | ← →, Home, End | the previous, next, first and last item in the viewer |
 | I | shows or hides the details |
@@ -230,12 +252,15 @@ in every language, though Italian writes its weekdays and months small inside a 
 | *From folders*, *Folder* | *Aus Ordnern*, *Ordner* | *Dalle cartelle*, *Cartella* | the albums found by themselves: each a folder with photos or videos, named after it |
 | *Search*, *Show all results* | *Suchen*, *Alle Ergebnisse zeigen* | *Cerca*, *Mostra tutti i risultati* | the search window (Ctrl K) and its page of results |
 | *Filters* | *Filter* | *Filtri* | what the words could mean beyond a name: a day, a month, a year, a camera, an extension |
-| file, *Files* | Datei, *Dateien* | file, *File* | any file; the page of the files folder |
-| files folder | Ordner für Dateien | cartella dei file | where what a phone sends that is no photo or video arrives (`From phone` in Downloads) |
+| file | Datei | file | any file; one that is no photo or video shows under *Show* by its kind |
+| *Show*, *Everything*, *Documents*, *Audio*, *Archives*, *Other* | *Anzeigen*, *Alles*, *Dokumente*, *Audio*, *Archive*, *Andere* | *Mostra*, *Tutto*, *Documenti*, *Audio*, *Archivi*, *Altro* | what the timeline shows: photos and videos, one kind of file, or everything |
+| *Folders*, *Show in Folders* | *Ordner*, *Unter Ordner zeigen* | *Cartelle*, *Mostra in Cartelle* | the page of the library's folders, and the way to a file or an item there |
+| *Rename…*, *New folder* | *Umbenennen…*, *Neuer Ordner* | *Rinomina…*, *Nuova cartella* | renames an item, a file or a folder where it is; makes a folder in one |
+| files folder | Ordner für Dateien | cartella dei file | where what a phone sends that is no photo or video arrives (`From phone` in Downloads), a library folder of its own |
 | *waits for you*, *Keep…*, *Delete* | *wartet auf Sie*, *Behalten…*, *Löschen* | *ti aspetta*, *Tieni…*, *Elimina* | a program a phone sent, held until it is kept (into the files folder) or deleted (into the Recycle Bin) |
 | *Arrivals*, delivery | *Angekommen*, Lieferung | *Arrivi*, consegna | what arrived this week; the files a phone chose at once |
 | *Copy to…* | *Kopieren nach…* | *Copia in…* | copies the selection into a folder |
-| *Move to…* | *Verschieben nach…* | *Sposta in…* | moves the selection's files into a folder, as Explorer's *Move to* |
+| *Move to…* | *Verschieben nach…* | *Sposta in…* | moves the selection's files and folders into a folder, as Explorer's *Move to* |
 | *Move to the Recycle Bin* | *In den Papierkorb verschieben* | *Sposta nel Cestino* | delete: the file can be put back from the Recycle Bin |
 | *Show in Explorer* | *Im Explorer anzeigen* | *Mostra in Esplora file* | opens the folder with the file selected (*Show in Finder* on a Mac) |
 | *Open in the default app* | *In der Standard-App öffnen* | *Apri nell’app predefinita* | opens the file in the program Windows opens it with |
