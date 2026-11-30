@@ -49,11 +49,17 @@ export const tauriBackend: Backend = {
   deleteAlbum: (albumId) => invoke("delete_album", { albumId }),
   hideFolderAlbum: (folderId, hidden) => invoke("hide_folder_album", { folderId, hidden }),
 
-  copyTo: (itemIds) => invoke("copy_to", { itemIds }),
-  moveTo: (itemIds) => invoke("move_to", { itemIds }),
-  moveToRecycleBin: (itemIds) => invoke("move_to_recycle_bin", { itemIds }),
+  copyTo: (selection, destination) => invoke("copy_to", { selection, destination: destination ?? null }),
+  moveTo: (selection, destination) => invoke("move_to", { selection, destination: destination ?? null }),
+  moveToRecycleBin: (selection) => invoke("move_to_recycle_bin", { selection }),
+  rename: (target, name) => invoke("rename", { target, name }),
+  createFolder: (parentId, name) => invoke("create_folder", { parentId, name }),
+  folders: () => invoke("folders"),
   revealInExplorer: (itemId) => invoke("reveal_in_explorer", { itemId }),
   openInDefaultApp: (itemId) => invoke("open_in_default_app", { itemId }),
+  revealFolder: (folderId) => invoke("reveal_folder", { folderId }),
+  openFile: (fileId) => invoke("open_file", { fileId }),
+  revealFile: (fileId) => invoke("reveal_file", { fileId }),
 
   videoInfo: (id) => invoke("video_info", { id }),
   prepareVideo: (id) => invoke("prepare_video", { id }),
@@ -77,9 +83,8 @@ export const tauriBackend: Backend = {
   setFullscreen: (fullscreen) => getCurrentWindow().setFullscreen(fullscreen),
 
   thumbnailUrl: (id, stamp, size) => `${convertFileSrc(String(id), "thumb")}?size=${size}&v=${stamp}`,
-  // The name after `file/`, encoded on its own: convertFileSrc would encode the slash too.
-  fileThumbnailUrl: (name, stamp, size) =>
-    `${convertFileSrc("file", "thumb")}/${encodeURIComponent(name)}?size=${size}&v=${stamp}`,
+  // The id after `file/`, added on its own: convertFileSrc would encode the slash.
+  fileThumbnailUrl: (fileId, stamp, size) => `${convertFileSrc("file", "thumb")}/${fileId}?size=${size}&v=${stamp}`,
   originalUrl: (path) => convertFileSrc(path),
 
   receiveStatus: () => invoke("receive_status"),
@@ -92,13 +97,6 @@ export const tauriBackend: Backend = {
   openReceived: (id) => invoke("open_received", { id }),
   keepReceived: (id) => invoke("keep_received", { id }),
   discardReceived: (id) => invoke("discard_received", { id }),
-
-  files: () => invoke("files"),
-  openFile: (name) => invoke("open_file", { name }),
-  revealFile: (name) => invoke("reveal_file", { name }),
-  copyFilesTo: (names) => invoke("copy_files_to", { names }),
-  moveFilesTo: (names) => invoke("move_files_to", { names }),
-  recycleFiles: (names) => invoke("recycle_files", { names }),
 
   search: (query) => invoke("search", { query }),
   searchOverview: () => invoke("search_overview"),

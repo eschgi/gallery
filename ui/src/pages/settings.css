@@ -110,10 +110,28 @@
   min-width: 0;
 }
 
-.folder-path {
+.folder-names {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.folder-name {
+  flex: none;
+  max-width: 50%;
   overflow: hidden;
   font-size: 13.5px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

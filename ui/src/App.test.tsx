@@ -17,6 +17,12 @@ afterEach(() => {
   backend = null;
 });
 
+/** A file of the library that is no photo or video, by its name: its id, if it is there. */
+async function fileNamed(mock: MockBackend, name: string): Promise<number | undefined> {
+  const timeline = await mock.timeline({ sort: "name", order: "asc", show: "everything", album: null, search: null });
+  return timeline.groups.flatMap((group) => group.files ?? []).find((file) => file[2] === name)?.[0];
+}
+
 describe("the timeline", () => {
   it("shows the library by day, and a day's circle selects the whole day", async () => {
     const user = userEvent.setup();
@@ -117,6 +123,10 @@ describe("moving", () => {
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "Select all 9 items of Saturday 28 November" }));
     await user.click(screen.getByRole("button", { name: "Move to…" }));
+    // The library's folders to choose from, or any other through the system's picker.
+    const dialog = await screen.findByRole("dialog", { name: "Move 9 items to" });
+    expect(within(dialog).getByRole("radio", { name: /^Camera Roll/ })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Another folder…" }));
     expect(await screen.findByText("Moved 9 items to C:\\Users\\Anna\\Pictures\\Sorted")).toBeInTheDocument();
     expect(screen.queryByText("9 selected")).not.toBeInTheDocument();
     // Still in the library: the folder they are in now is an album of its own.
@@ -125,7 +135,22 @@ describe("moving", () => {
 
     await user.click(await screen.findByRole("button", { name: "Select all 9 items of Saturday 28 November" }));
     await user.click(screen.getByRole("button", { name: "Move to…" }));
+    const again = await screen.findByRole("dialog", { name: "Move 9 items to" });
+    await user.click(within(again).getByRole("radio", { name: /^Sorted/ }));
+    await user.click(within(again).getByRole("button", { name: "Move here" }));
     expect(await screen.findByText("Already in C:\\Users\\Anna\\Pictures\\Sorted")).toBeInTheDocument();
+  });
+
+  it("copies into a folder chosen in the library's tree", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Select all 9 items of Saturday 28 November" }));
+    await user.click(screen.getByRole("button", { name: "Copy to…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copy 9 items to" });
+    expect(within(dialog).getByRole("button", { name: "Copy here" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("radio", { name: /^Camera Roll/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Copy here" }));
+    expect(await screen.findByText("Copied 9 items to C:\\Users\\Anna\\Pictures\\Camera Roll")).toBeInTheDocument();
   });
 });
 
@@ -189,7 +214,7 @@ describe("from phone", () => {
     expect(screen.getByText("iPhone is sending 6 files")).toBeInTheDocument();
     expect(screen.getByText(/^2 of 6 · /)).toBeInTheDocument();
     expect(screen.getAllByText("Concert tickets.pdf").length).toBeGreaterThan(0);
-    expect(screen.getByText("Files go to Downloads › From phone and show up in Files. The phone’s page has to stay open until it is done.")).toBeInTheDocument();
+    expect(screen.getByText("Files go to Downloads › From phone and show up in Folders. The phone’s page has to stay open until it is done.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show the code" }));
     expect(screen.getByRole("img", { name: "Code that opens Gallery’s page on the phone" })).toBeInTheDocument();
     expect(screen.getByText("Home")).toBeInTheDocument();
@@ -216,13 +241,13 @@ describe("from phone", () => {
     expect(within(dialog).getByText(/sent from an Android phone on this network/)).toBeInTheDocument();
     expect(within(dialog).getByText(/goes to Downloads › From phone/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
-    expect(await screen.findByText("setup.exe is in Files now.")).toBeInTheDocument();
+    expect(await screen.findByText("setup.exe is in the files folder now.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("group", { name: "setup.exe waits for you" })).not.toBeInTheDocument());
-    expect((await mock.files()).files.some((file) => file.name === "setup.exe")).toBe(true);
+    expect(await fileNamed(mock, "setup.exe")).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: /Boarding pass\.pdf/ }));
     expect(mock.filesOpened.length).toBe(1);
-    await mock.recycleFiles(["Boarding pass.pdf"]);
+    await mock.moveToRecycleBin({ files: [(await fileNamed(mock, "Boarding pass.pdf"))!] });
     await waitFor(() => expect(screen.queryByRole("button", { name: /Boarding pass\.pdf/ })).not.toBeInTheDocument());
     expect(screen.getByText("· 12 photos, 2 videos and 2 files")).toBeInTheDocument();
   });
@@ -315,37 +340,91 @@ describe("from phone", () => {
   });
 });
 
-describe("files", () => {
-  it("lists the files folder by day, selects a day, opens a file and finds one by its name", async () => {
+describe("files and folders", () => {
+  it("shows every file by its kind under Show, a day's files beside its photos", async () => {
     const user = userEvent.setup();
-    const mock = start();
-    await user.click(await screen.findByRole("button", { name: /^Files/ }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Files" })).toBeInTheDocument();
-    expect(await screen.findByText("11 files · Downloads › From phone")).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "setup.exe waits for you" })).toBeInTheDocument();
-    const days = screen.getAllByRole("button", { name: /^Select all \d+ files of / });
-    await user.click(days[0]!);
-    expect(screen.getByText("5 selected")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Move to the Recycle Bin" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Clear the selection" }));
+    start();
+    await user.click(await screen.findByRole("button", { name: "Show: Photos and videos" }));
+    const menu = screen.getByRole("menu", { name: "Show" });
+    expect(within(menu).getByRole("menuitemradio", { name: /^Photos and videos/ })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(menu).getByRole("menuitemradio", { name: /^Everything/ }));
+    // The weekend: its photos and videos, then its document and its recording, each under its kind.
+    expect(await screen.findByText("9 items, 2 files")).toBeInTheDocument();
+    expect(screen.getAllByText("Documents").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Audio").length).toBeGreaterThan(0);
 
-    await user.dblClick(screen.getByRole("button", { name: /^Boarding pass/ }));
-    expect(mock.filesOpened).toContain("Boarding pass.pdf");
-    await user.type(screen.getByRole("searchbox", { name: "Search the files" }), "zebra");
-    expect(screen.getByRole("heading", { name: "No file is called “zebra”" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show: Everything" }));
+    await user.click(screen.getByRole("menuitemradio", { name: /^Audio/ }));
+    expect(await screen.findByRole("button", { name: "Select At the summit.m4a" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Select Contacts.vcf" })).not.toBeInTheDocument();
   });
 
-  it("moves files to the Recycle Bin after asking", async () => {
+  it("renames a file, keeping its ending, and opens it with a double-click", async () => {
     const user = userEvent.setup();
     const mock = start();
-    await user.click(await screen.findByRole("button", { name: /^Files/ }));
-    await user.click(await screen.findByRole("button", { name: /^Contacts/ }));
+    await user.click(await screen.findByRole("button", { name: "Show: Photos and videos" }));
+    await user.click(screen.getByRole("menuitemradio", { name: /^Documents/ }));
+    await user.click(await screen.findByRole("button", { name: "Select Hut booking.pdf" }));
     expect(screen.getByText("1 selected")).toBeInTheDocument();
+    // A file is no item: it goes to no album and plays in no slideshow.
+    expect(screen.queryByRole("button", { name: /Add to album/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rename…" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    expect(within(dialog).getByText(".pdf")).toBeInTheDocument();
+    const field = within(dialog).getByRole("textbox", { name: "New name" });
+    await user.clear(field);
+    await user.type(field, "Hut: night?");
+    expect(within(dialog).getByRole("button", { name: "Rename" })).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, "Hut for two");
+    await user.click(within(dialog).getByRole("button", { name: "Rename" }));
+    expect(await screen.findByText("Renamed it Hut for two.pdf")).toBeInTheDocument();
+    expect(await fileNamed(mock, "Hut for two.pdf")).toBeDefined();
+
+    await user.dblClick(await screen.findByRole("button", { name: /^Hut for two\.pdf/ }));
+    expect(mock.filesOpened).toContain("Hut for two.pdf");
+  });
+
+  it("shows a file in Folders, selected, and moves it to the Recycle Bin after asking", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: "Show: Photos and videos" }));
+    await user.click(screen.getByRole("menuitemradio", { name: /^Everything/ }));
+    const where = await screen.findAllByRole("button", { name: "Show in Folders: From phone" });
+    await user.click(where[0]!);
+    expect(await screen.findByRole("navigation", { name: "Folders" })).toBeInTheDocument();
+    expect(await screen.findByText("1 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear the selection" }));
+
+    await user.click(await screen.findByRole("button", { name: "Select Contacts.vcf" }));
     await user.click(screen.getByRole("button", { name: "Move to the Recycle Bin" }));
     const dialog = screen.getByRole("dialog", { name: "Move this file to the Recycle Bin?" });
     await user.click(within(dialog).getByRole("button", { name: "Move to the Recycle Bin" }));
     expect(await screen.findByText("Moved 1 file to the Recycle Bin")).toBeInTheDocument();
-    expect((await mock.files()).files.some((file) => file.name === "Contacts.vcf")).toBe(false);
+    expect(await fileNamed(mock, "Contacts.vcf")).toBeUndefined();
+  });
+
+  it("goes through the library's folders, makes one and opens it", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.click(within(tree).getByRole("button", { name: /^Pictures/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Camera Roll" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "New folder" }));
+    const dialog = screen.getByRole("dialog", { name: "New folder in Pictures" });
+    await user.clear(within(dialog).getByRole("textbox", { name: "Name" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Trips");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(await screen.findByText("Made the folder Trips")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Open Trips" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Trips" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nothing in this folder" })).toBeInTheDocument();
+    // Its way back up.
+    await user.click(within(screen.getByRole("navigation", { name: "Where" })).getByRole("button", { name: "Pictures" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
   });
 });
 
@@ -365,7 +444,8 @@ describe("search", () => {
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 1, name: /“alps”/ })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: /^Files · 1/ })).toBeInTheDocument();
+    // The track in the files folder, and the booking and the recording in the weekend's folder.
+    expect(await screen.findByRole("heading", { name: /^Files · 3/ })).toBeInTheDocument();
     expect((await screen.findAllByRole("button", { name: /^Select all \d+ items of / })).length).toBeGreaterThan(0);
     expect((await backend!.settings()).recentSearches).toEqual(["alps"]);
   });

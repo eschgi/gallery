@@ -112,6 +112,18 @@ fn every_file_is_found_counted_and_shown_by_its_kind() {
         )
     );
     assert!(other_files(library).contains(&("Plan.pdf".to_string(), FileKind::Pdf)));
+    let counts = library.timeline(&TimelineQuery::default()).unwrap().counts;
+    assert_eq!(
+        (
+            counts.photos,
+            counts.videos,
+            counts.documents,
+            counts.audio,
+            counts.archives,
+            counts.other
+        ),
+        (1, 0, 2, 1, 1, 1)
+    );
 
     // The counts: the indexer's, the library folder's, and each folder's own.
     let status = library.status();
@@ -133,6 +145,7 @@ fn every_file_is_found_counted_and_shown_by_its_kind() {
         })
         .unwrap();
     assert_eq!((in_trips.total, in_trips.files), (1, 2));
+    assert_eq!((in_trips.counts.photos, in_trips.counts.documents), (1, 1));
 
     // By name, items and files make one grid, whose order the group tells.
     let by_name = library
@@ -145,6 +158,12 @@ fn every_file_is_found_counted_and_shown_by_its_kind() {
         .unwrap();
     assert_eq!(by_name.groups.len(), 1);
     assert_eq!(by_name.groups[0].sequence.as_deref(), Some("fffiff"));
+    let facts: Vec<&str> = by_name.groups[0]
+        .item_facts
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(facts, ["IMG_1.jpg"]);
 
     // An album shows its items alone, whatever is shown.
     let album = library.create_album("Trips", &[id_of(library, "IMG_1.jpg")]).unwrap();

@@ -8,6 +8,7 @@ import type { SearchResults } from "../api/types";
 import { Highlight } from "../components/Highlight";
 import { FileKindIcon, typeLabel } from "../files/kinds";
 import { useI18n } from "../i18n/i18n";
+import { folderInWords } from "../receive/HeldCard";
 import { findRanges, queryWords } from "../search/albumSearch";
 import { SEARCH_KINDS, showOf, toFilter, tokenLabel, type SearchKind, type SearchState } from "../search/query";
 import { usePalette } from "../search/SearchPalette";
@@ -18,6 +19,8 @@ import "../search/search.css";
 
 /** The files the page lists above the photos and videos before Show all. */
 const FILES_ABOVE = 5;
+/** The most files the page lists. */
+const FILES_LISTED = 1000;
 
 export function SearchPage({ search, open }: { search: SearchState; open: number | null }) {
   const backend = useBackend();
@@ -31,7 +34,7 @@ export function SearchPage({ search, open }: { search: SearchState; open: number
   const [results, setResults] = useState<{ key: string; version: number; found: SearchResults } | null>(null);
   useEffect(() => {
     let current = true;
-    backend.search({ filter, show: "all", limit: 0 }).then(
+    backend.search({ filter, show: "all", limit: 0, fileLimit: FILES_LISTED }).then(
       (found) => current && setResults({ key, version: itemsVersion, found }),
       () => undefined,
     );
@@ -46,11 +49,11 @@ export function SearchPage({ search, open }: { search: SearchState; open: number
   const what = label.length > 0 ? `“${label.join(" · ")}”` : t.searchKinds[search.kind];
   const counts: Record<SearchKind, number> | null = found
     ? {
-        all: found.albums.length + found.photos + found.videos + found.files.length,
+        all: found.albums.length + found.photos + found.videos + found.fileCount,
         albums: found.albums.length,
         photos: found.photos,
         videos: found.videos,
-        files: found.files.length,
+        files: found.fileCount,
       }
     : null;
 
@@ -124,11 +127,11 @@ export function SearchPage({ search, open }: { search: SearchState; open: number
     found.files.length > 0 && (
       <section className="search-strip">
         <h2>
-          {t.filesSection} · {f.number(found.files.length)}
+          {t.filesSection} · {f.number(found.fileCount)}
         </h2>
         <ul className="search-files">
           {(limit === null ? found.files : found.files.slice(0, limit)).map((file) => (
-            <li key={file.name} className="search-file">
+            <li key={file.id} className="search-file">
               <span className="palette-file-icon">
                 <FileKindIcon name={file.name} kind={file.kind} size={18} />
               </span>
@@ -137,14 +140,14 @@ export function SearchPage({ search, open }: { search: SearchState; open: number
                   <Highlight text={file.name} ranges={findRanges(file.name, words)} />
                 </span>
                 <span className="palette-row-detail">
-                  {t.fileFacts(typeLabel(t, file.name, file.kind), f.bytes(file.sizeBytes))} · {t.receivedWhen(f.when(file.addedAt))}
+                  {t.fileFacts(typeLabel(t, file.name, file.kind), f.bytes(file.sizeBytes))} · {folderInWords(file.folder)}
                 </span>
               </span>
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
                 onClick={() =>
-                  void backend.openFile(file.name).catch((error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }))
+                  void backend.openFile(file.id).catch((error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }))
                 }
               >
                 {t.open}
@@ -152,16 +155,16 @@ export function SearchPage({ search, open }: { search: SearchState; open: number
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => navigate({ page: "files", select: [file.name] })}
+                onClick={() => navigate({ page: "folders", folder: file.folderId, select: { files: [file.id] } })}
               >
-                {t.showInFiles}
+                {t.showInFolders}
               </button>
             </li>
           ))}
         </ul>
         {limit !== null && found.files.length > limit && (
           <button type="button" className="btn btn-link" onClick={() => choose("files")}>
-            {t.showAllCount(found.files.length)}
+            {t.showAllCount(found.fileCount)}
           </button>
         )}
       </section>

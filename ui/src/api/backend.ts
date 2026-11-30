@@ -6,9 +6,8 @@ import type {
   AlbumSummary,
   CacheInfo,
   CopyReport,
-  FileList,
-  FilesReport,
   FolderCount,
+  FolderNode,
   IndexStatus,
   ItemDetails,
   LibraryChange,
@@ -20,10 +19,12 @@ import type {
   SearchOverview,
   SearchQuery,
   SearchResults,
+  Selection,
   Settings,
   StartupState,
   SettingsPatch,
   SystemInfo,
+  Target,
   Timeline,
   TimelineQuery,
   VideoCacheInfo,
@@ -62,14 +63,31 @@ export interface Backend {
   deleteAlbum(albumId: number): Promise<void>;
   hideFolderAlbum(folderId: number, hidden: boolean): Promise<void>;
 
-  /** Asks for a folder and copies the items into it; null when the user cancels the picker. */
-  copyTo(itemIds: number[]): Promise<CopyReport | null>;
-  /** Asks for a folder and moves the items into it; null when the user cancels the picker. */
-  moveTo(itemIds: number[]): Promise<MoveReport | null>;
-  /** Returns how many were moved. */
-  moveToRecycleBin(itemIds: number[]): Promise<number>;
+  /**
+   * Copies items, files and folders into a folder of the library, or with none given asks for one first; null when
+   * the user cancels the picker.
+   */
+  copyTo(selection: Selection, destination?: string | null): Promise<CopyReport | null>;
+  /**
+   * Moves items, files and folders into a folder of the library, or with none given asks for one first; null when the
+   * user cancels the picker.
+   */
+  moveTo(selection: Selection, destination?: string | null): Promise<MoveReport | null>;
+  /** Moves items, files and folders to the Recycle Bin; returns how many went. */
+  moveToRecycleBin(selection: Selection): Promise<number>;
+  /** Renames an item, a file or a folder where it is; returns its name now. A name taken fails with `exists`. */
+  rename(target: Target, name: string): Promise<string>;
+  /** Makes a folder in a folder of the library; a name taken fails with `exists`. */
+  createFolder(parentId: number, name: string): Promise<FolderNode>;
+  /** Every folder of the library folders, each library folder before those below it. */
+  folders(): Promise<FolderNode[]>;
   revealInExplorer(itemId: number): Promise<void>;
   openInDefaultApp(itemId: number): Promise<void>;
+  /** Shows a folder in Explorer, chosen in the folder it is in. */
+  revealFolder(folderId: number): Promise<void>;
+  /** Opens a file that is no photo or video in its own program. */
+  openFile(fileId: number): Promise<void>;
+  revealFile(fileId: number): Promise<void>;
 
   /** A video's facts, its type with its codecs for the WebView's `canPlayType`, and whether Gallery can convert it. */
   videoInfo(id: number): Promise<VideoInfo>;
@@ -99,8 +117,8 @@ export interface Backend {
   setFullscreen(fullscreen: boolean): Promise<void>;
 
   thumbnailUrl(id: number, stamp: number, size: ThumbnailSize): string;
-  /** A file of the files folder as the system draws it (a PDF's first page); it fails where the system draws none. */
-  fileThumbnailUrl(name: string, stamp: number, size: ThumbnailSize): string;
+  /** A file that is no photo or video as the system draws it (a PDF's first page); it fails where it draws none. */
+  fileThumbnailUrl(fileId: number, stamp: number, size: ThumbnailSize): string;
   /** The original file, for what the WebView shows itself (ItemDetails.viewable). */
   originalUrl(path: string): string;
 
@@ -122,16 +140,6 @@ export interface Backend {
   keepReceived(id: string): Promise<string>;
   /** Moves a held program, script or shortcut to the Recycle Bin. */
   discardReceived(id: string): Promise<void>;
-
-  /** The files folder and its files, the newest first. */
-  files(): Promise<FileList>;
-  openFile(name: string): Promise<void>;
-  revealFile(name: string): Promise<void>;
-  /** Asks for a folder and copies the files into it; null when the user cancels the picker. */
-  copyFilesTo(names: string[]): Promise<FilesReport | null>;
-  /** Asks for a folder and moves the files into it; null when the user cancels the picker. */
-  moveFilesTo(names: string[]): Promise<FilesReport | null>;
-  recycleFiles(names: string[]): Promise<FilesReport>;
 
   /** Searches the albums, the items and the files; a search for nothing finds nothing. */
   search(query: SearchQuery): Promise<SearchResults>;

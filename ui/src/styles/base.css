@@ -486,6 +486,11 @@ mark.hit {
   animation: pop-in 0.14s ease-out;
 }
 
+/* For a dialog that explains or lists, wider than one that asks. */
+.dialog-wide {
+  width: min(560px, 100%);
+}
+
 .dialog h2 {
   font-size: 17px;
   line-height: 1.35;

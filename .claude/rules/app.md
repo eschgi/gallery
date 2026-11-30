@@ -8,8 +8,8 @@ paths:
 - `app/` is the Tauri shell around gallery-core: it opens the library (`setup` in `src/lib.rs`), answers the UI's
   commands (`src/commands.rs`, each on the blocking pool through `with_library`), forwards the core's events
   (`index-status`, `library-changed`, `receive-status`; `close-requested` the first time the window closes into the
-  notification area) and serves thumbnails over `thumb` (`src/thumbnail_protocol.rs`: `/<item id>`, and `/file/<name>`
-  for a file of the files folder, its name percent-encoded). It sets up receiving (`src/receiving.rs`: the port, 27330
+  notification area) and serves thumbnails over `thumb` (`src/thumbnail_protocol.rs`: `/<item id>`, and `/file/<id>`
+  for a file that is no photo or video). It sets up receiving (`src/receiving.rs`: the port, 27330
   or 27331 in a development build, the default upload folder and files folder, `Pictures\From phone` and `Downloads\From
   phone` in the UI's language, the phone's page from the program's own files) and keeps the icon in the notification
   area (`src/tray.rs`). What Gallery does belongs in the core; a command only passes it on.

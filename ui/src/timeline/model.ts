@@ -1,9 +1,25 @@
 // The timeline as the screens use it: fetched for a query, again when items change, and indexed so that an item's
-// place, its day and the order of all of them are at hand.
+// place, its day and the order of all of them are at hand. Files that are no photo or video are selected beside the
+// items under keys of their own (fileKey), so that one selection holds both; the viewer and the slideshow go through
+// the items alone.
 
 import { useEffect, useRef, useState } from "react";
 import type { Backend } from "../api/backend";
-import type { AlbumRef, ItemKind, SearchFilter, Timeline, TimelineEntry, TimelineQuery } from "../api/types";
+import type {
+  AlbumRef,
+  ItemKind,
+  SearchFilter,
+  Selection as Operands,
+  Timeline,
+  TimelineEntry,
+  TimelineFile,
+  TimelineQuery,
+} from "../api/types";
+
+/** A file's key in a selection: its id made negative, which no item's id is. */
+export const fileKey = (id: number): number => -id;
+export const isFileKey = (key: number): boolean => key < 0;
+export const fileIdOf = (key: number): number => -key;
 
 export interface TimelineModel {
   timeline: Timeline;
@@ -15,8 +31,16 @@ export interface TimelineModel {
   groupOf: Int32Array;
   /** For each group, the place of its first item in `order`. */
   groupStart: number[];
-  /** For each group, its items' ids. */
+  /** For each group, what its circle selects: its items' ids and its files' keys. */
   groupIds: number[][];
+  /** Everything a selection can hold, in the order shown: items' ids and files' keys. */
+  selectable: number[];
+  /** A selectable's place in `selectable`. */
+  selectablePosition: Map<number, number>;
+  /** The group each selectable is in. */
+  groupOfKey: Map<number, number>;
+  /** A file by its key: its group and its place among the group's files. */
+  fileAt: Map<number, readonly [group: number, index: number]>;
 }
 
 export function buildModel(timeline: Timeline): TimelineModel {
@@ -24,11 +48,20 @@ export function buildModel(timeline: Timeline): TimelineModel {
   const position = new Map<number, number>();
   const groupStart: number[] = [];
   const groupIds: number[][] = [];
+  const selectable: number[] = [];
+  const selectablePosition = new Map<number, number>();
+  const groupOfKey = new Map<number, number>();
+  const fileAt = new Map<number, readonly [number, number]>();
   let count = 0;
   for (const group of timeline.groups) {
     count += group.items.length;
   }
   const groupOf = new Int32Array(count);
+  const addSelectable = (key: number, groupIndex: number) => {
+    selectablePosition.set(key, selectable.length);
+    selectable.push(key);
+    groupOfKey.set(key, groupIndex);
+  };
   timeline.groups.forEach((group, groupIndex) => {
     groupStart.push(order.length);
     const ids: number[] = [];
@@ -38,9 +71,53 @@ export function buildModel(timeline: Timeline): TimelineModel {
       order.push(entry[0]);
       ids.push(entry[0]);
     }
+    const files = group.files ?? [];
+    files.forEach((file, index) => {
+      fileAt.set(fileKey(file[0]), [groupIndex, index]);
+      ids.push(fileKey(file[0]));
+    });
+    // In the order shown: one grid by name or size tells it, a day shows its items first.
+    if (group.sequence) {
+      let item = 0;
+      let file = 0;
+      for (const next of group.sequence) {
+        if (next === "i") {
+          addSelectable(group.items[item++]![0], groupIndex);
+        } else {
+          addSelectable(fileKey(files[file++]![0]), groupIndex);
+        }
+      }
+    } else {
+      for (const entry of group.items) {
+        addSelectable(entry[0], groupIndex);
+      }
+      for (const file of files) {
+        addSelectable(fileKey(file[0]), groupIndex);
+      }
+    }
     groupIds.push(ids);
   });
-  return { timeline, order, position, groupOf, groupStart, groupIds };
+  return { timeline, order, position, groupOf, groupStart, groupIds, selectable, selectablePosition, groupOfKey, fileAt };
+}
+
+/** A file of the timeline by its key in a selection. */
+export function fileOf(model: TimelineModel, key: number): TimelineFile | undefined {
+  const at = model.fileAt.get(key);
+  return at ? model.timeline.groups[at[0]]?.files?.[at[1]] : undefined;
+}
+
+/** What a selection holds for the app's operations: items, files and, on the page Folders, folders. */
+export function operandsOf(keys: Iterable<number>, folders: Iterable<number> = []): Operands {
+  const items: number[] = [];
+  const files: number[] = [];
+  for (const key of keys) {
+    if (isFileKey(key)) {
+      files.push(fileIdOf(key));
+    } else {
+      items.push(key);
+    }
+  }
+  return { items, files, folders: [...folders] };
 }
 
 export function entryAt(model: TimelineModel, index: number): TimelineEntry | undefined {
@@ -68,13 +145,13 @@ export function kindOf(entry: TimelineEntry): ItemKind {
   return entry[2] === 1 ? "video" : "photo";
 }
 
-/** The days a set of items falls on, earliest first. */
+/** The days a set of items and files falls on, earliest first. */
 export function daysOf(model: TimelineModel, ids: Iterable<number>): string[] {
   const groups = new Set<number>();
   for (const id of ids) {
-    const index = model.position.get(id);
-    if (index !== undefined) {
-      groups.add(model.groupOf[index]!);
+    const group = model.groupOfKey.get(id);
+    if (group !== undefined) {
+      groups.add(group);
     }
   }
   const days: string[] = [];
@@ -99,18 +176,18 @@ export function wholeMonthOf(model: TimelineModel, days: readonly string[], sele
   let count = 0;
   for (const group of model.timeline.groups) {
     if (group.day?.startsWith(month)) {
-      count += group.items.length;
+      count += group.items.length + (group.files?.length ?? 0);
     }
   }
   return count === selectedCount ? month : null;
 }
 
-/** The selection in the order shown. */
+/** The selection in the order shown: items' ids and files' keys. */
 export function inOrder(model: TimelineModel, ids: ReadonlySet<number>): number[] {
   if (ids.size === 0) {
     return [];
   }
-  return model.order.filter((id) => ids.has(id));
+  return model.selectable.filter((id) => ids.has(id));
 }
 
 /** The timeline for a query: fetched again when the query changes or `version` moves; the last one stays meanwhile. */
@@ -126,6 +203,7 @@ export function useTimelineModel(
   });
   const request = useRef(0);
   const { sort, order, show, album } = query;
+  const folder = query.folder ?? null;
   const albumKind = album?.kind ?? null;
   const albumId = album?.id ?? null;
   // A search by its value, so that a new object with the same filter fetches nothing again.
@@ -135,7 +213,7 @@ export function useTimelineModel(
     const current = ++request.current;
     const albumRef: AlbumRef | null = albumKind === null || albumId === null ? null : { kind: albumKind, id: albumId };
     const search = searchKey === null ? null : (JSON.parse(searchKey) as SearchFilter);
-    backend.timeline({ sort, order, show, album: albumRef, search }).then(
+    backend.timeline({ sort, order, show, album: albumRef, search, folder }).then(
       (timeline) => {
         if (current === request.current) {
           setState({ model: buildModel(timeline), failed: null, version });
@@ -147,7 +225,7 @@ export function useTimelineModel(
         }
       },
     );
-  }, [backend, sort, order, show, albumKind, albumId, searchKey, version]);
+  }, [backend, sort, order, show, albumKind, albumId, searchKey, folder, version]);
 
   return state;
 }

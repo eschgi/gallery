@@ -282,6 +282,188 @@
   transition: width 0.4s ease-out;
 }
 
+.index-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.index-bar-words {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.index-bar-words span:first-child {
+  flex: 1;
+}
+
+.sidebar-toggle .sidebar-search-key {
+  margin-left: auto;
+}
+
+/* The collapsed sidebar: a rail of icons, each named beside it under the pointer (Ctrl B). */
+
+.sidebar {
+  transition: width 0.18s ease;
+}
+
+.sidebar[data-rail] {
+  width: 68px;
+}
+
+.sidebar[data-rail] .sidebar-brand {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar[data-rail] .brand-name,
+.sidebar[data-rail] .sidebar-search-label,
+.sidebar[data-rail] .sidebar-search-key,
+.sidebar[data-rail] .nav-count,
+.sidebar[data-rail] .nav-badge,
+.sidebar[data-rail] .sidebar-heading,
+.sidebar[data-rail] .sidebar-toggle .sidebar-search-key {
+  display: none;
+}
+
+/* Hidden from sight, not from a screen reader. */
+.sidebar[data-rail] .nav-label,
+.sidebar[data-rail] .sidebar-album-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.sidebar[data-rail] .sidebar-search,
+.sidebar[data-rail] .nav-row,
+.sidebar[data-rail] .sidebar-album {
+  position: relative;
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar[data-rail] .sidebar-recent {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar[data-rail] .sidebar-album {
+  height: 44px;
+}
+
+.sidebar[data-rail] .sidebar-album .album-cover-chip {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+/* Receiving: the green dot on the phone's icon. */
+.sidebar[data-rail] .nav-dot {
+  position: absolute;
+  top: 8px;
+  left: calc(50% + 4px);
+  width: 9px;
+  height: 9px;
+  margin: 0;
+  box-shadow: 0 0 0 2px var(--sidebar);
+}
+
+.sidebar-tip {
+  display: none;
+}
+
+.sidebar[data-rail] .sidebar-tip {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 12px);
+  z-index: 60;
+  display: block;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.35;
+  text-align: left;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.12s;
+}
+
+.sidebar[data-rail] :hover > .sidebar-tip,
+.sidebar[data-rail] :focus-visible > .sidebar-tip {
+  opacity: 1;
+}
+
+.sidebar-tip-note {
+  margin-left: 8px;
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.sidebar-tip-wide {
+  width: 230px;
+  white-space: normal;
+}
+
+.sidebar-tip-line {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.index-ring {
+  height: 44px;
+  margin: 6px 0;
+}
+
+.index-ring .nav-icon {
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+
+.index-ring svg {
+  transform: rotate(-90deg);
+}
+
+.index-ring-track,
+.index-ring-done {
+  fill: none;
+  stroke-width: 3;
+}
+
+.index-ring-track {
+  stroke: var(--surface-3);
+}
+
+.index-ring-done {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.4s ease-out;
+}
+
+.index-ring-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+}
+
 /* Album covers */
 
 .album-cover {

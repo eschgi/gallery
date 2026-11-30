@@ -7,19 +7,35 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Copy,
+  Ellipsis,
   ExternalLink,
+  FolderInput,
   FolderOpen,
+  FolderSearch,
   ImageOff,
   Maximize,
   Minimize,
   MonitorPlay,
   PanelRight,
+  PencilLine,
   Trash,
 } from "lucide-react";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { ItemDetails, TimelineEntry } from "../api/types";
+import { Popover } from "../components/Popover";
+import type { Question } from "../folders/Operations";
 import { useI18n } from "../i18n/i18n";
-import { errorText, useBackend, useToast } from "../state/app";
+import { errorText, useBackend, useNavigation, useToast } from "../state/app";
 import { useFullscreen, useIdle } from "../state/fullscreen";
 import { AlbumPicker } from "../timeline/AlbumPicker";
 import { entryAt, entryOf, kindOf, type TimelineModel } from "../timeline/model";
@@ -144,7 +160,7 @@ export function Viewer({
   backLabel,
   onNavigate,
   onClose,
-  onRecycle,
+  onAsk,
   onAdded,
   onSlideshow,
 }: {
@@ -153,7 +169,8 @@ export function Viewer({
   backLabel: string;
   onNavigate(id: number): void;
   onClose(): void;
-  onRecycle(ids: number[]): void;
+  /** Copy to…, Move to…, Rename… and Move to the Recycle Bin, asked by the page's operations. */
+  onAsk(question: Question): void;
   onAdded(): void;
   /** Plays the items as a slideshow from this one. */
   onSlideshow(id: number): void;
@@ -188,6 +205,8 @@ export function Viewer({
   const idle = useIdle(fullscreen && !keysOpen);
   const player = useVideoPlayer(itemId, details, kind === "video");
   const playing = kind === "video" && player.source !== null;
+  const { navigate } = useNavigation();
+  const [moreOpen, setMoreOpen] = useState(false);
 
   // Another item starts unzoomed; a video starts at its beginning (useVideoPlayer).
   const [shownId, setShownId] = useState(itemId);
@@ -339,7 +358,7 @@ export function Viewer({
     } else if (!ctrl && (event.key === "f" || event.key === "F")) {
       toggleFullScreen();
     } else if (event.key === "Delete") {
-      onRecycle([itemId]);
+      onAsk({ kind: "recycle", selection: { items: [itemId] } });
     } else if (ctrl && (event.key === "+" || event.key === "=")) {
       zoomBy(1.25);
     } else if (ctrl && event.key === "-") {
@@ -368,6 +387,26 @@ export function Viewer({
       window.removeEventListener("wheel", wheel);
     };
   }, []);
+
+  /** What the menu ⋯ does with the item shown. */
+  const more = (action: "copy" | "move" | "rename" | "folders" | "explorer") => {
+    setMoreOpen(false);
+    if (action === "copy" || action === "move") {
+      onAsk({ kind: action, selection: { items: [itemId] } });
+    } else if (action === "rename" && details) {
+      onAsk({
+        kind: "rename",
+        target: { kind: "item", id: itemId },
+        name: details.fileName,
+        onDone: () => fetchDetails(itemId).catch(() => undefined),
+      });
+    } else if (action === "folders" && details) {
+      onClose();
+      navigate({ page: "folders", folder: details.folderId, select: { items: [itemId] } });
+    } else if (action === "explorer") {
+      backend.revealInExplorer(itemId).catch(failAction);
+    }
+  };
 
   // The item as large as the stage allows, in its own aspect.
   const fitWidth = size.width > 0 ? Math.min(size.width, size.height * aspect) : 0;
@@ -426,15 +465,6 @@ export function Viewer({
           <button
             type="button"
             className="viewer-icon"
-            aria-label={t.showInExplorer}
-            title={t.showInExplorer}
-            onClick={() => void backend.revealInExplorer(itemId).catch(failAction)}
-          >
-            <FolderOpen size={20} strokeWidth={2} aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="viewer-icon"
             aria-label={t.openInDefaultApp}
             title={t.openInDefaultApp}
             onClick={() => void backend.openInDefaultApp(itemId).catch(failAction)}
@@ -446,10 +476,55 @@ export function Viewer({
             className="viewer-icon"
             aria-label={t.moveToRecycleBin}
             title={t.moveToRecycleBin}
-            onClick={() => onRecycle([itemId])}
+            onClick={() => onAsk({ kind: "recycle", selection: { items: [itemId] } })}
           >
             <Trash size={20} strokeWidth={2} aria-hidden />
           </button>
+          <Popover
+            open={moreOpen}
+            onClose={() => setMoreOpen(false)}
+            label={t.moreActions}
+            trigger={
+              <button
+                type="button"
+                className="viewer-icon"
+                aria-label={t.moreActions}
+                title={t.moreActions}
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((value) => !value)}
+              >
+                <Ellipsis size={20} strokeWidth={2} aria-hidden />
+              </button>
+            }
+          >
+            <div role="menu" aria-label={t.moreActions}>
+              <MenuAction icon={<Copy size={16} strokeWidth={2} aria-hidden />} label={t.copyTo} onPick={() => more("copy")} />
+              <MenuAction
+                icon={<FolderInput size={16} strokeWidth={2} aria-hidden />}
+                label={t.moveTo}
+                onPick={() => more("move")}
+              />
+              <MenuAction
+                icon={<PencilLine size={16} strokeWidth={2} aria-hidden />}
+                label={t.renameEllipsis}
+                disabled={!details}
+                onPick={() => more("rename")}
+              />
+              <div className="menu-divider" />
+              <MenuAction
+                icon={<FolderSearch size={16} strokeWidth={2} aria-hidden />}
+                label={t.showInFolders}
+                disabled={!details}
+                onPick={() => more("folders")}
+              />
+              <MenuAction
+                icon={<FolderOpen size={16} strokeWidth={2} aria-hidden />}
+                label={t.showInExplorer}
+                onPick={() => more("explorer")}
+              />
+            </div>
+          </Popover>
           <button
             type="button"
             className="viewer-icon"
@@ -578,5 +653,24 @@ export function Viewer({
         )}
       </div>
     </div>
+  );
+}
+
+function MenuAction({
+  icon,
+  label,
+  disabled,
+  onPick,
+}: {
+  icon: ReactNode;
+  label: string;
+  disabled?: boolean;
+  onPick(): void;
+}) {
+  return (
+    <button type="button" role="menuitem" className="menu-item" disabled={disabled} onClick={onPick}>
+      <span className="menu-check">{icon}</span>
+      <span className="menu-label">{label}</span>
+    </button>
   );
 }

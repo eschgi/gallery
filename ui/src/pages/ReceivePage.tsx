@@ -12,7 +12,7 @@ import { badgeOf, FileKindIcon, typeLabel } from "../files/kinds";
 import { useI18n } from "../i18n/i18n";
 import { countKinds, deliveries, type Delivery } from "../receive/deliveries";
 import { folderInWords, HeldCard } from "../receive/HeldCard";
-import { errorText, useBackend, useNavigation, useSettings, useToast } from "../state/app";
+import { errorText, useBackend, useLibrary, useNavigation, useSettings, useToast } from "../state/app";
 import { useReceive } from "../state/receive";
 import "./receive.css";
 
@@ -239,7 +239,7 @@ function useShowInTimeline() {
   const { settings } = useSettings();
   return (itemId: number | null) => {
     if (itemId !== null) {
-      scrollMemory.set(`timeline|${settings.sort}|${settings.order}|${settings.show}`, { itemId, offset: 120 });
+      scrollMemory.set(`timeline|${settings.sort}|${settings.order}|${settings.show}`, { key: itemId, offset: 120 });
     }
     navigate({ page: "timeline" });
   };
@@ -340,11 +340,28 @@ function SendingCard({ phone, received, filesFolder }: { phone: SendingPhone; re
   );
 }
 
+/** A path as Windows compares it: whatever its case, without a separator at its end. */
+function pathKey(path: string): string {
+  return path.replace(/[\\/]+$/, "").toLowerCase();
+}
+
+/** Opens the files folder on the page Folders, the files of a delivery selected by their names. */
+function useShowFiles() {
+  const { tree } = useLibrary();
+  const { status } = useReceive();
+  const { navigate } = useNavigation();
+  return (names: readonly string[]) => {
+    const wanted = pathKey(status?.filesFolder ?? "");
+    const node = tree.find((each) => pathKey(each.path) === wanted);
+    navigate({ page: "folders", folder: node?.id ?? null, select: { names } });
+  };
+}
+
 function DeliveryCard({ delivery }: { delivery: Delivery }) {
   const backend = useBackend();
   const { t, f } = useI18n();
   const toast = useToast();
-  const { navigate } = useNavigation();
+  const showFiles = useShowFiles();
   const showInTimeline = useShowInTimeline();
   const { photos, videos } = countKinds(delivery.items);
   const parts = [
@@ -371,9 +388,9 @@ function DeliveryCard({ delivery }: { delivery: Delivery }) {
           <button
             type="button"
             className="btn btn-link"
-            onClick={() => navigate({ page: "files", select: delivery.files.map((file) => file.name) })}
+            onClick={() => showFiles(delivery.files.map((file) => file.name))}
           >
-            {t.showInFiles}
+            {t.showInFolders}
           </button>
         )}
       </header>

@@ -11,6 +11,7 @@ import type {
   MissingCodec,
   NetworkKind,
   ReceiveState,
+  ShowFilter,
   TakenSource,
 } from "../api/types";
 import type { Formatter } from "./format";
@@ -26,6 +27,15 @@ export function makeEn(f: Formatter) {
   const folders = (count: number) => (one(count) ? `${n(count)} folder` : `${n(count)} folders`);
   const files = (count: number) => (one(count) ? `${n(count)} file` : `${n(count)} files`);
   const albums = (count: number) => (one(count) ? `${n(count)} album` : `${n(count)} albums`);
+  /** What a selection holds, in a sentence: `9 items`, `2 files and 1 folder`. */
+  const what = (itemCount: number, fileCount: number, folderCount: number) =>
+    f.list(
+      [
+        itemCount > 0 ? items(itemCount) : null,
+        fileCount > 0 ? files(fileCount) : null,
+        folderCount > 0 ? folders(folderCount) : null,
+      ].filter((part): part is string => part !== null),
+    );
 
   return {
     loadFailed: "Gallery could not open its library.",
@@ -33,6 +43,7 @@ export function makeEn(f: Formatter) {
     errors: {
       notFound: "It is no longer there.",
       invalid: "That cannot be done.",
+      exists: "A file or folder of that name is there already.",
       database: "The library could not be read or saved.",
       io: "A file or folder could not be read or written.",
       decode: "The file could not be read.",
@@ -46,6 +57,12 @@ export function makeEn(f: Formatter) {
     openAlbums: "Open Albums",
     timeline: "Timeline",
     albums: "Albums",
+    foldersPage: "Folders",
+    collapse: "Collapse",
+    expand: "Expand",
+    collapseSidebar: "Collapse the sidebar",
+    expandSidebar: "Expand the sidebar",
+    collapseShortcut: "Ctrl B",
     recentAlbums: "Recent albums",
     newAlbum: "New album",
     settings: "Settings",
@@ -57,14 +74,18 @@ export function makeEn(f: Formatter) {
     makingThumbnails: "Making thumbnails",
     paused: "Paused",
     itemsOf: (done: number, total: number) => `${n(done)} of ${items(total)}`,
-    thumbnailsOf: (done: number, total: number) =>
-      one(total) ? `${n(done)} of ${n(total)} thumbnail` : `${n(done)} of ${n(total)} thumbnails`,
-    itemsFound: (count: number) => `${items(count)} found`,
     lookingIn: (path: string) => `Looking in ${path}`,
     readingFolder: (path: string) => `Reading ${path}`,
     pausedByUser: "Paused until you go on",
     pausedOnBattery: "Waits until the PC is plugged in",
-    libraryItems: (itemCount: number, folderCount: number) => `${items(itemCount)} in ${folders(folderCount)}`,
+    libraryFiles: (fileCount: number, folderCount: number) => `${files(fileCount)} in ${folders(folderCount)}`,
+    indexed: "Indexed",
+    thumbnailsLine: "Thumbnails",
+    filesOf: (done: number, total: number) => `${n(done)} of ${files(total)}`,
+    countOf: (done: number, total: number) => `${n(done)} of ${n(total)}`,
+    filesIndexed: (done: number, total: number) => `${n(done)} of ${files(total)} indexed`,
+    thumbnailsMade: (done: number, total: number) =>
+      one(total) ? `${n(done)} of ${n(total)} thumbnail` : `${n(done)} of ${n(total)} thumbnails`,
     watching: "Watching for new files",
     pauseIndexing: "Pause indexing",
     resumeIndexing: "Go on indexing",
@@ -72,9 +93,18 @@ export function makeEn(f: Formatter) {
     // The timeline's top bar
     items,
     show: "Show",
-    showAll: "All",
-    showPhotos: "Photos",
-    showVideos: "Videos",
+    shows: {
+      all: "Photos and videos",
+      photos: "Photos",
+      videos: "Videos",
+      documents: "Documents",
+      audio: "Audio",
+      archives: "Archives",
+      other: "Other",
+      everything: "Everything",
+    } satisfies Record<ShowFilter, string>,
+    showLabel: (shown: string) => `Show: ${shown}`,
+    showNote: "Everything, sorted by Date added, is what came lately.",
     sortBy: "Sort by",
     sortFields: {
       taken: "Date taken",
@@ -101,7 +131,8 @@ export function makeEn(f: Formatter) {
     },
     groupBy: "Group by",
     groupings: { day: "Day", month: "Month" } satisfies Record<GroupBy, string>,
-    sortNote: "The dates group the timeline into days or months. Name and size show one grid.",
+    sortNote:
+      "The dates group the timeline into days or months; a file that is no photo or video goes by its date modified. Name and size show one grid.",
     sortLabel: (field: string, order: string) => `Sort: ${field}, ${order}`,
     thumbnailSize: "Thumbnail size",
 
@@ -115,8 +146,32 @@ export function makeEn(f: Formatter) {
     copyTo: "Copy to…",
     moveTo: "Move to…",
     showInExplorer: "Show in Explorer",
+    showInFolders: "Show in Folders",
+    showWhereInFolders: (where: string) => `Show in Folders: ${where}`,
     moveToRecycleBin: "Move to the Recycle Bin",
     removeFromAlbum: "Remove from album",
+    renameEllipsis: "Rename…",
+    moreActions: "More",
+
+    // Where Copy to… and Move to… go, renaming, and a new folder
+    copyWhatTo: (itemCount: number, fileCount: number, folderCount: number) =>
+      `Copy ${what(itemCount, fileCount, folderCount)} to`,
+    moveWhatTo: (itemCount: number, fileCount: number, folderCount: number) =>
+      `Move ${what(itemCount, fileCount, folderCount)} to`,
+    copyHere: "Copy here",
+    moveHere: "Move here",
+    anotherFolder: "Another folder…",
+    destinationNote: "A name taken there gets a number: nothing is replaced.",
+    renameTitle: "Rename",
+    newName: "New name",
+    invalidName: "A name can’t be empty, hold \\ / : * ? \" < > |, or end in a dot or a space.",
+    renamedTo: (name: string) => `Renamed it ${name}`,
+    renameNote: "The ending stays, and a name another file there has is not taken.",
+    renameFolderNote: "A name another folder there has is not taken.",
+    newFolder: "New folder",
+    newFolderIn: (folder: string) => `New folder in ${folder}`,
+    folderName: "Name",
+    folderMade: (name: string) => `Made the folder ${name}`,
 
     // Adding to an album
     addItemsTo: (count: number) => `Add ${items(count)} to`,
@@ -142,21 +197,56 @@ export function makeEn(f: Formatter) {
       one(count)
         ? "That folder is not in the library, so Gallery no longer shows it."
         : "That folder is not in the library, so Gallery no longer shows them.",
-    recycled: (count: number) => `Moved ${items(count)} to the Recycle Bin`,
+    copiedWhat: (destination: string, itemCount: number, fileCount: number, folderCount: number) =>
+      `Copied ${what(itemCount, fileCount, folderCount)} to ${destination}`,
+    movedWhat: (destination: string, itemCount: number, fileCount: number, folderCount: number) =>
+      `Moved ${what(itemCount, fileCount, folderCount)} to ${destination}`,
+    recycledWhat: (itemCount: number, fileCount: number, folderCount: number) =>
+      `Moved ${what(itemCount, fileCount, folderCount)} to the Recycle Bin`,
+    copiedOf: (done: number, total: number, destination: string) => `Copied ${n(done)} of ${n(total)} to ${destination}`,
+    movedOf: (done: number, total: number, destination: string) => `Moved ${n(done)} of ${n(total)} to ${destination}`,
+    recycledOf: (done: number, total: number) => `Moved ${n(done)} of ${n(total)} to the Recycle Bin`,
+    recycleWhatQuestion: (itemCount: number, fileCount: number, folderCount: number) =>
+      itemCount + fileCount + folderCount === 1
+        ? itemCount === 1
+          ? "Move this item to the Recycle Bin?"
+          : fileCount === 1
+            ? "Move this file to the Recycle Bin?"
+            : "Move this folder to the Recycle Bin?"
+        : `Move ${what(itemCount, fileCount, folderCount)} to the Recycle Bin?`,
+    recycleWhatDetail: (count: number, withFolders: boolean): string =>
+      withFolders
+        ? "A folder goes with everything in it. You can put it back from the Recycle Bin."
+        : one(count)
+          ? "You can put it back from the Recycle Bin."
+          : "You can put them back from the Recycle Bin.",
     removedFrom: (count: number, album: string) => `Removed ${items(count)} from ${album}`,
     pathCopied: "Copied the path",
     thumbnailsCleared: "The thumbnails are made again in the background.",
     albumDeleted: (name: string) => `Deleted the album “${name}”`,
-    recycleQuestion: (count: number) =>
-      one(count) ? "Move this item to the Recycle Bin?" : `Move ${n(count)} items to the Recycle Bin?`,
-    recycleDetail: (count: number): string =>
-      one(count) ? "You can put it back from the Recycle Bin." : "You can put them back from the Recycle Bin.",
     cancel: "Cancel",
 
     // Days, months and items
     /** Beside a day's or a month's heading. */
     groupCount: (count: number, selectedCount: number) =>
       selectedCount > 0 ? `${items(count)} · ${n(selectedCount)} selected` : items(count),
+    /** Beside a day's heading, when it holds files that are no photo or video. */
+    groupCountWithFiles: (itemCount: number, fileCount: number, selectedCount: number) => {
+      const counted = itemCount > 0 ? `${items(itemCount)}, ${files(fileCount)}` : files(fileCount);
+      return selectedCount > 0 ? `${counted} · ${n(selectedCount)} selected` : counted;
+    },
+    selectGroup: (count: number, day: string) => `Select all ${n(count)} of ${day}`,
+    deselectGroup: (count: number, day: string) => `Deselect all ${n(count)} of ${day}`,
+    parts: {
+      items: "Photos and videos",
+      documents: "Documents",
+      audio: "Audio",
+      archives: "Archives",
+      other: "Other",
+    },
+    selectFile: (name: string) => `Select ${name}`,
+    deselectFile: (name: string) => `Deselect ${name}`,
+    fileMeta: (kind: string, size: string, time: string) => `${kind} · ${size} · ${time}`,
     selectDay: (count: number, day: string) =>
       one(count) ? `Select the item of ${day}` : `Select all ${n(count)} items of ${day}`,
     deselectDay: (count: number, day: string) =>
@@ -172,12 +262,22 @@ export function makeEn(f: Formatter) {
     emptyLibraryTitle: "No photos or videos yet",
     emptyLibraryText: "Add a folder, and Gallery shows the photos and videos in it and in all its subfolders.",
     emptyIndexingText: "The first photos and videos show up here as they are read.",
-    nothingToShow: { photos: "No photos here", videos: "No videos here" },
+    nothingToShow: {
+      all: "No photos or videos here",
+      photos: "No photos here",
+      videos: "No videos here",
+      documents: "No documents here",
+      audio: "No audio here",
+      archives: "No archives here",
+      other: "No other files here",
+      everything: "Nothing here",
+    } satisfies Record<ShowFilter, string>,
     years: "Years",
 
     // The viewer
     backToTimeline: "Back to the timeline",
     backToAlbum: (name: string) => `Back to ${name}`,
+    backToFolder: (name: string) => `Back to ${name}`,
     positionOf: (position: number, count: number) => `${n(position)} of ${n(count)}`,
     previous: "Previous",
     next: "Next",
@@ -323,16 +423,56 @@ export function makeEn(f: Formatter) {
     deleteAlbumQuestion: (name: string) => `Delete the album “${name}”?`,
     deleteAlbumDetail: "Its photos and videos stay where they are: only the album goes.",
 
+    // Folders
+    foldersTitle: "Folders",
+    whereLabel: "Where",
+    folderSummary: (folderCount: number, itemCount: number, fileCount: number) =>
+      f.list(
+        [
+          folderCount > 0 ? folders(folderCount) : null,
+          itemCount > 0 ? items(itemCount) : null,
+          fileCount > 0 ? files(fileCount) : null,
+        ].filter((part): part is string => part !== null),
+      ) || "Empty",
+    /** A timeline's count: `1,234 items`, `12 files`, `1,234 items and 12 files`. */
+    itemsAndFiles: (itemCount: number, fileCount: number) =>
+      fileCount === 0
+        ? items(itemCount)
+        : itemCount === 0
+          ? files(fileCount)
+          : f.list([items(itemCount), files(fileCount)]),
+    folderTileMeta: (itemCount: number, fileCount: number) =>
+      itemCount + fileCount === 0
+        ? "Empty"
+        : f.list(
+            [itemCount > 0 ? items(itemCount) : null, fileCount > 0 ? files(fileCount) : null].filter(
+              (part): part is string => part !== null,
+            ),
+          ),
+    emptyFolder: "Nothing in this folder",
+    noFoldersTitle: "No folders yet",
+    noFoldersText: "Add a folder, and Gallery shows it here with everything in it.",
+    openFolder: (name: string) => `Open ${name}`,
+    selectFolder: (name: string) => `Select ${name}`,
+    deselectFolder: (name: string) => `Deselect ${name}`,
+    expandFolder: (name: string) => `Show the folders in ${name}`,
+    collapseFolder: (name: string) => `Hide the folders in ${name}`,
+    openInFolders: "Open in Folders",
+    newFolderInIt: "New folder in it",
+    removeFromLibrary: "Remove from the library…",
+
     // Settings
     library: "Library",
     libraryNote: "The folders Gallery shows, each with all its subfolders.",
-    itemsInFolders: (itemCount: number, folderCount: number) => `${items(itemCount)} in ${folders(folderCount)}`,
     folderIndexing: (fraction: number | null) => (fraction === null ? "Indexing" : `Indexing · ${f.percent(fraction)}`),
     folderMissing: "Not found",
-    readAgain: (path: string) => `Read ${path} again`,
-    removeFolder: (path: string) => `Remove ${path} from the library`,
+    readItAgain: "Read it again",
+    libraryFolderMeta: (itemCount: number, fileCount: number, folderCount: number) =>
+      `${fileCount === 0 ? items(itemCount) : itemCount === 0 ? files(fileCount) : f.list([items(itemCount), files(fileCount)])} in ${folders(folderCount)}`,
     removeFolderQuestion: (path: string) => `Remove ${path} from the library?`,
-    removeFolderDetail: "Its photos and videos stay where they are; Gallery no longer shows them.",
+    removeFolderDetail: "Its files stay where they are; Gallery no longer shows them.",
+    filesStay: "Its files stay where they are.",
+    phoneFoldersShown: "What a phone sends is shown too: its folders are under From phone.",
     remove: "Remove",
     addFolder: "Add a folder",
     noLibraryFolders: "No folders yet.",
@@ -450,7 +590,7 @@ export function makeEn(f: Formatter) {
     alreadyThere: "Already on this PC",
     moreToCome: (count: number) => `${files(count)} more to come`,
     sendingNoteFiles: (folder: string) =>
-      `Files go to ${folder} and show up in Files. The phone’s page has to stay open until it is done.`,
+      `Files go to ${folder} and show up in Folders. The phone’s page has to stay open until it is done.`,
     sendingNotePhotos: "Photos and videos show up in the timeline as they arrive. The phone’s page has to stay open until it is done.",
     arrivals: "Arrivals",
     thisWeek: "this week",
@@ -460,11 +600,10 @@ export function makeEn(f: Formatter) {
     programWaiting: (count: number) => (one(count) ? `${n(count)} program waiting` : `${n(count)} programs waiting`),
     more: (count: number) => `+${n(count)}`,
     showInTimeline: "Show in the timeline",
-    showInFiles: "Show in Files",
     open: "Open",
     nothingArrived: "Nothing arrived this week. What the phone sends shows up here as it arrives.",
     arrivalsNote:
-      "What arrived this week. A file deleted on this PC leaves this list too. Everything else stays in the timeline and in Files.",
+      "What arrived this week. A file deleted on this PC leaves this list too. Everything else stays in the timeline and in Folders.",
     heldTitle: (name: string) => `${name} waits for you`,
     heldDetail: (size: string) => `A program, ${size}. Keep it only if you know who sent it and why.`,
     keep: "Keep…",
@@ -475,7 +614,7 @@ export function makeEn(f: Formatter) {
     keepWhere: (folder: string) =>
       `Kept, it goes to ${folder}, and Windows asks before it runs, as it does for a download.`,
     keepIt: "Keep it",
-    keptToast: (name: string) => `${name} is in Files now.`,
+    keptToast: (name: string) => `${name} is in the files folder now.`,
     deletedToast: (name: string) => `${name} is in the Recycle Bin.`,
     receivedThisWeek: (count: number) => (count === 0 ? "Nothing received yet" : `${files(count)} received this week`),
     changeFolder: "Change…",
@@ -485,7 +624,7 @@ export function makeEn(f: Formatter) {
       folder: "A folder for what arrives cannot be made or written to. Choose another one in Settings.",
       other: "Receiving could not start. Turn it on again.",
     },
-    receiveFolders: "What a phone sends arrives in these two folders. Only photos and videos show up in the timeline.",
+    receiveFolders: "What a phone sends arrives in these two folders, both in the library: Folders shows them.",
     photosAndVideos: "Photos and videos",
     everythingElse: "Everything else",
     receiveAtStart: "Receive from the phone at start",
@@ -515,7 +654,6 @@ export function makeEn(f: Formatter) {
     quitGallery: "Quit Gallery",
 
     // Files
-    filesPage: "Files",
     fileKinds: {
       photo: "Photo",
       video: "Video",
@@ -554,27 +692,7 @@ export function makeEn(f: Formatter) {
       apk: "Android app",
     } as Record<string, string>,
     otherFileType: (extension: string) => `${extension} file`,
-    searchFiles: "Search the files",
-    photosNotHere: (album: string) =>
-      `Photos and videos from the phone are not listed here: they are in the timeline, and in the album ${album}.`,
-    showThem: "Show them",
-    noFilesYet: "No files yet",
-    noFilesDetail: "What a phone sends that is no photo or video arrives here: PDFs, documents, archives, anything.",
-    noFileMatches: (query: string) => `No file is called “${query}”`,
-    filesNote: "A file shows its first page where Windows can make one, else its kind. A double-click opens it in its own program.",
-    selectDayFiles: (count: number, day: string) =>
-      one(count) ? `Select the file of ${day}` : `Select all ${n(count)} files of ${day}`,
-    deselectDayFiles: (count: number, day: string) =>
-      one(count) ? `Deselect the file of ${day}` : `Deselect all ${n(count)} files of ${day}`,
-    filesCopied: (count: number, destination: string) => `Copied ${files(count)} to ${destination}`,
-    filesMoved: (count: number, destination: string) => `Moved ${files(count)} to ${destination}`,
-    filesRecycled: (count: number) => `Moved ${files(count)} to the Recycle Bin`,
-    filesFailed: (count: number) => `${n(count)} could not be done`,
-    recycleFilesQuestion: (count: number) =>
-      one(count) ? "Move this file to the Recycle Bin?" : `Move ${n(count)} files to the Recycle Bin?`,
     fileFacts: (kind: string, size: string) => `${kind} · ${size}`,
-    receivedWhen: (when: string) => `received ${when}`,
-    receivedFrom: (when: string, device: string, folder: string) => `Received ${when} from ${device} · ${folder}`,
     addedWhen: (when: string, folder: string) => `Added ${when} · ${folder}`,
 
     // Search

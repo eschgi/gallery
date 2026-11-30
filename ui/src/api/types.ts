@@ -28,7 +28,11 @@ export type TakenSource =
 
 export type SortField = "taken" | "modified" | "added" | "name" | "size";
 export type SortOrder = "desc" | "asc";
-export type ShowFilter = "all" | "photos" | "videos";
+/**
+ * What the timeline shows: photos and videos (`all`, as it always did), one of them, one kind of the other files
+ * (documents: PDFs, texts, spreadsheets and presentations; other: programs and the rest), or everything.
+ */
+export type ShowFilter = "all" | "photos" | "videos" | "documents" | "audio" | "archives" | "other" | "everything";
 /** How the timeline groups its items while sorted by a date: each day, or each month's days together. */
 export type GroupBy = "day" | "month";
 
@@ -42,6 +46,8 @@ export interface TimelineQuery {
   album: AlbumRef | null;
   /** Only the items a search found, when set (the page of a search's results). */
   search?: SearchFilter | null;
+  /** Only what is in this folder itself, items and files, when set (the page Folders). */
+  folder?: number | null;
 }
 
 /**
@@ -50,14 +56,52 @@ export interface TimelineQuery {
  */
 export type TimelineEntry = [id: number, aspectMilli: number, kind: 0 | 1, durationMs: number, minuteOfDay: number, stamp: number];
 
+/**
+ * One file of the timeline that is no photo or video: id, kind, name, size in bytes, the minute of the day of the
+ * sorted date, a stamp that changes when the file changes, and the folder it is in.
+ */
+export type TimelineFile = [
+  id: number,
+  kind: FileKind,
+  name: string,
+  sizeBytes: number,
+  minuteOfDay: number,
+  stamp: number,
+  folderId: number,
+];
+
 export interface TimelineGroup {
-  /** `2026-11-28`; null when the sort is by name or size, which shows one grid. */
+  /**
+   * `2026-11-28`; null when the sort is by name or size, which shows one grid. A file that is no photo or video goes by
+   * its date modified when the sort is by the date taken.
+   */
   day: string | null;
   items: TimelineEntry[];
+  /** The files that are no photo or video, in order, when what is shown takes them. */
+  files?: TimelineFile[];
+  /** In a group of name or size that holds both, the whole order: `i` the next item, `f` the next file. */
+  sequence?: string | null;
+  /** In that group, each item's name and size in the items' order: the grid names an item as it names a file. */
+  itemFacts?: [name: string, sizeBytes: number][];
+}
+
+/** How many of each kind the timeline could show, whatever it shows: the menu Show names them. */
+export interface KindCounts {
+  photos: number;
+  videos: number;
+  documents: number;
+  audio: number;
+  archives: number;
+  other: number;
 }
 
 export interface Timeline {
+  /** The items. */
   total: number;
+  /** The files that are no photo or video. */
+  files?: number;
+  /** In the whole library or the folder asked for; zeros for an album or a search. */
+  counts?: KindCounts;
   grouped: boolean;
   groups: TimelineGroup[];
 }
@@ -87,6 +131,8 @@ export interface ItemDetails {
   fileName: string;
   path: string;
   folderPath: string;
+  /** The folder it is in: Show in Folders opens it. */
+  folderId: number;
   sizeBytes: number;
   width: number | null;
   height: number | null;
@@ -242,6 +288,8 @@ export interface IndexStatus {
   state: IndexState;
   itemsTotal: number;
   itemsRead: number;
+  /** The other files known: what the folder tells of them is all there is to read. */
+  filesTotal: number;
   thumbnailsTotal: number;
   thumbnailsDone: number;
   currentFolder: string | null;
@@ -254,6 +302,8 @@ export interface LibraryFolderInfo {
   id: number;
   path: string;
   itemCount: number;
+  /** The files in it that are no photo or video. */
+  fileCount: number;
   folderCount: number;
   state: FolderState;
   progress: number | null;
@@ -263,6 +313,30 @@ export interface FolderCount {
   files: number;
   folders: number;
 }
+
+/** A folder of a library folder, the library folder itself included, for the page Folders and Copy to…, Move to…. */
+export interface FolderNode {
+  id: number;
+  libraryFolderId: number;
+  /** The folder it is in; null for a library folder. */
+  parentId: number | null;
+  name: string;
+  path: string;
+  /** The items in it, not counting the folders below. */
+  items: number;
+  /** The other files in it, not counting the folders below. */
+  files: number;
+}
+
+/** What an operation works on: items, other files and folders, by their ids. */
+export interface Selection {
+  items?: number[];
+  files?: number[];
+  folders?: number[];
+}
+
+/** One thing to rename. */
+export type Target = { kind: "item"; id: number } | { kind: "file"; id: number } | { kind: "folder"; id: number };
 
 export interface CopyReport {
   copied: number;
@@ -323,7 +397,8 @@ export interface SystemInfo {
   suggestedFolders: SuggestedFolder[];
 }
 
-export type ErrorCode = "notFound" | "invalid" | "database" | "io" | "decode" | "other";
+/** `exists`: a name is taken, a file or a folder of that name is there already. */
+export type ErrorCode = "notFound" | "invalid" | "exists" | "database" | "io" | "decode" | "other";
 
 /** What a command rejects with. The UI words it by its code; the message is for the log. */
 export interface CommandError {
@@ -420,34 +495,20 @@ export interface ReceiveStatus {
   receivedThisWeek: number;
 }
 
-/** A file in the files folder, for the page Files and the search. */
+/** A file of the library that is no photo or video, as the search finds it. */
 export interface FileEntry {
+  id: number;
   name: string;
   sizeBytes: number;
   kind: FileKind;
-  /** When it came into the folder, RFC 3339 in UTC. */
+  /** The folder it is in, and its whole path. */
+  folderId: number;
+  folder: string;
+  /** When Gallery first found it, RFC 3339 in UTC. */
   addedAt: string;
-  /** That day on this PC's clock, `2026-11-29`: the page groups by it. */
-  addedDay: string;
   modifiedAt: string;
   /** Changes when the file changes, so that its thumbnail is asked for again. */
   stamp: number;
-  /** The phone it came from, while the list of what arrived (a week) tells. */
-  device: DeviceKind | null;
-}
-
-/** The files folder and what it holds, the newest first. */
-export interface FileList {
-  /** Empty until receiving first started and made it. */
-  folder: string;
-  files: FileEntry[];
-}
-
-/** What files' operations did. */
-export interface FilesReport {
-  done: number;
-  failed: number;
-  destination: string | null;
 }
 
 /**
@@ -456,7 +517,7 @@ export interface FilesReport {
  */
 export interface SearchFilter {
   text: string;
-  /** Taken (an item) or added (a file) on these days, both included: `2026-11-01`. */
+  /** Taken (an item) or modified (a file) on these days, both included: `2026-11-01`. */
   fromDay?: string | null;
   toDay?: string | null;
   /** As CameraCount.camera names it; only items have one. */
@@ -471,6 +532,8 @@ export interface SearchQuery {
   show: ShowFilter;
   /** At most this many items, the latest taken first. */
   limit: number;
+  /** At most this many files that are no photo or video, the last modified first. */
+  fileLimit: number;
 }
 
 export interface SearchResults {
@@ -479,6 +542,9 @@ export interface SearchResults {
   videos: number;
   /** The latest items found, grouped into days. */
   items: TimelineGroup[];
+  /** How many files that are no photo or video it found, whatever it lists. */
+  fileCount: number;
+  /** The latest files found, the last modified first. */
   files: FileEntry[];
 }
 

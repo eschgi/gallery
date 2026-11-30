@@ -182,6 +182,24 @@ pub struct TimelineGroup {
     /// In a group of name or size that holds both, the whole order: `i` the next item, `f` the next file.
     #[serde(default)]
     pub sequence: Option<String>,
+    /// In that group, each item's name and size in the items' order: the grid names an item as it names a file.
+    #[serde(default)]
+    pub item_facts: Vec<ItemFacts>,
+}
+
+/// An item's name and size in bytes, where items share one grid with files.
+pub type ItemFacts = (String, u64);
+
+/// How many of each kind the timeline could show, whatever it shows: the menu *Show* names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct KindCounts {
+    pub photos: u32,
+    pub videos: u32,
+    pub documents: u32,
+    pub audio: u32,
+    pub archives: u32,
+    pub other: u32,
 }
 
 /// The whole timeline: every item and file shown, grouped, in order.
@@ -193,6 +211,9 @@ pub struct Timeline {
     /// The files that are no photo or video.
     #[serde(default)]
     pub files: u32,
+    /// How many of each kind there are, in the whole library or the folder asked for; none for an album or a search.
+    #[serde(default)]
+    pub counts: KindCounts,
     /// Whether the groups are days (date sorts) or one group (name and size).
     pub grouped: bool,
     pub groups: Vec<TimelineGroup>,
@@ -239,8 +260,9 @@ pub struct ItemDetails {
     pub file_name: String,
     /// The file's full path.
     pub path: String,
-    /// The folder it is in.
+    /// The folder it is in, and its id: *Show in Folders* opens it.
     pub folder_path: String,
+    pub folder_id: i64,
     pub size_bytes: u64,
     /// As displayed, the orientation applied.
     pub width: Option<u32>,
@@ -882,6 +904,9 @@ pub struct SearchQuery {
     pub show: ShowFilter,
     /// At most this many items, the latest taken first.
     pub limit: u32,
+    /// At most this many files that are no photo or video, the last modified first.
+    #[serde(default)]
+    pub file_limit: u32,
 }
 
 /// What a search found.

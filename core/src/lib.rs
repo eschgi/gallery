@@ -839,6 +839,7 @@ impl Library {
                             .map(|parent| parent.to_string_lossy().into_owned())
                             .unwrap_or_default(),
                         path: path.to_string_lossy().into_owned(),
+                        folder_id: row.get(25)?,
                         size_bytes: row.get(4)?,
                         width: row.get(5)?,
                         height: row.get(6)?,
@@ -1750,11 +1751,12 @@ impl Library {
                     items,
                     files: Vec::new(),
                     sequence: None,
+                    item_facts: Vec::new(),
                 });
             }
         }
         results.albums = search::albums(albums::list(&connection, self.inner.settings().folder_albums)?, filter);
-        (results.file_count, results.files) = search::files(&connection, filter, query.limit)?;
+        (results.file_count, results.files) = search::files(&connection, filter, query.file_limit)?;
         Ok(results)
     }
 

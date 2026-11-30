@@ -48,10 +48,10 @@ export function TimelinePage() {
       album={null}
       viewKey="timeline"
       backLabel={t.backToTimeline}
-      title={(total) => (
+      title={(counted) => (
         <>
           <h1>{t.timeline}</h1>
-          {total !== null && <span className="page-count">{t.items(total)}</span>}
+          {counted && <span className="page-count">{t.itemsAndFiles(counted.items, counted.files)}</span>}
         </>
       )}
       empty={

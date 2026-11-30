@@ -1036,6 +1036,7 @@ fn the_search_finds_albums_items_and_files() {
                 filter,
                 show: ShowFilter::All,
                 limit: 10,
+                file_limit: 10,
             })
             .unwrap()
     };
@@ -1104,6 +1105,7 @@ fn the_search_finds_albums_items_and_files() {
             filter: text("img"),
             show: ShowFilter::Videos,
             limit: 10,
+            file_limit: 10,
         })
         .unwrap();
     assert_eq!((videos_only.photos, item_ids(&videos_only).len()), (1, 0));

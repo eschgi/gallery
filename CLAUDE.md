@@ -2,10 +2,11 @@
 
 Gallery is a simple viewer for the photos and videos in its user's own folders, for Windows first and macOS and Linux
 later, in English, German and Italian: a timeline grouped by day where one click selects a whole day, albums, and a
-viewer with each item's details, a search over albums, items and files; and any file a phone on the same network sends,
-from its browser: photos and videos into the library, the rest into the files folder its page *Files* lists. It reads
-the files where they are and changes none of them. It is a Tauri 2 app: a Rust core (scanning, metadata, SQLite,
-thumbnails, receiving) under a React UI in the system's WebView, installed from a ZIP with a PowerShell script.
+viewer with each item's details, every folder of the library with all its files on the page *Folders*, a search over
+albums, items and files; and any file a phone on the same network sends, from its browser: photos and videos into the
+upload folder, the rest into the files folder, both library folders. It reads the files where they are and changes none
+of them unless the user asks. It is a Tauri 2 app: a Rust core (scanning, metadata, SQLite, thumbnails, receiving) under
+a React UI in the system's WebView, installed from a ZIP with a PowerShell script.
 
 **Status: 0.1, the first version.** The architecture is `docs/architecture.md`, the screens `docs/ui.md`, the
 installation `docs/installation.md`. Windows is the platform it ships for; on macOS and Linux it builds and runs, but
@@ -17,9 +18,9 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
 - The **date taken** (`taken_*`) comes from the item's own metadata by the rules in `docs/architecture.md`; the **date
   modified** is the file's, the **date added** when Gallery first found it.
 - A **day** is the calendar day of the wall clock where the item was taken (`taken_day`), not the viewer's zone.
-- A **file** is any file (`FileKind`); the **files folder** (`Downloads\From phone`) is where what a phone sends that is
-  no photo or video arrives. It is no library folder and is not indexed: the page *Files* lists it from the disk, and
-  its operations name a file by its name in it.
+- A **file** is any file (`FileKind`); one that is no photo or video is indexed in the table `file` and shows in the
+  timeline under *Show* by its kind and on the page *Folders*; operations name it by its id. The **files folder**
+  (`Downloads\From phone`) is where what a phone sends that is no photo or video arrives, a library folder of its own.
 - A **library folder** (`LibraryFolder`) is a folder the user chose, with all its subfolders. An **album** lists items
   without moving them: one of the user's own (`Album`), or one **from a folder** (`FolderAlbum`), which the scan finds
   for every folder holding photos or videos and which follows that folder.
@@ -32,7 +33,7 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
   and tests without a WebView.
 - `app/`: the Tauri app: its window, the commands and events the UI uses, the protocols that serve thumbnails and files,
   its icon in the notification area.
-- `ui/`: the React UI (Vite, TypeScript): timeline, viewer, albums, From phone, settings; and the phone's page
+- `ui/`: the React UI (Vite, TypeScript): timeline, viewer, albums, Folders, From phone, settings; and the phone's page
   (`ui/phone`, `ui/src/phone`), a build of its own that the app serves to the phone.
 - `packaging/`: `install.ps1`, `uninstall.ps1` and `package.ps1`, which puts the release ZIP together.
 - `docs/`: the decisions, for those who work on the code.
@@ -47,13 +48,13 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
   `node --test .claude/hooks/confirm-risky-git-commands.test.mjs`.
 
 ## Rules
-- **Files are read, never written.** Only an operation the user asked for touches the disk: copying or moving to a
-  folder (never replacing a file), moving to the Recycle Bin (never deleting outright), receiving from a phone, which
-  puts what it sends into the upload folder or the files folder as new files, never over one (a program, a script or a
-  shortcut waits in the data folder until the user keeps it, and every file but a photo or a video gets the Mark of the
-  Web a browser gives a download), and saving a video's frame as a new photo beside it, never over a file. No metadata
-  is written back into a file. A video the WebView cannot play is converted into a copy in the data folder, never beside
-  the original.
+- **Files are read, never written.** Only an operation the user asked for touches the disk: copying or moving items,
+  files and folders to a folder and renaming them (never replacing a file), making a folder, moving to the Recycle Bin
+  (never deleting outright), receiving from a phone, which puts what it sends into the upload folder or the files folder
+  as new files, never over one (a program, a script or a shortcut waits in the data folder until the user keeps it, and
+  every file but a photo or a video gets the Mark of the Web a browser gives a download), and saving a video's frame as
+  a new photo beside it, never over a file. No metadata is written back into a file. A video the WebView cannot play is
+  converted into a copy in the data folder, never beside the original.
 - **The date taken has one home**: one module of `core/` holds its rules, tested with real sample files, and every view
   reads `taken_day` and `taken_local` from the database rather than working a date out again.
 - **No network requests** from the app: no telemetry, no fetched fonts or map tiles. While *Receive* is on, it answers

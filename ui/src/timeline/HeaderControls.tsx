@@ -1,33 +1,124 @@
-// The timeline's controls in its top bar: Show, the sort with its grouping, and the thumbnail size.
+// The timeline's controls in its top bar: Show with how many of each kind there are, the sort with its grouping, and
+// the thumbnail size.
 
-import { Check, ChevronDown, Grid2x2, Grid3x3 } from "lucide-react";
-import { useState } from "react";
-import type { GroupBy, ShowFilter, SortField, SortOrder } from "../api/types";
+import { ArrowDownWideNarrow, Check, ChevronDown, Grid2x2, Grid3x3, ListFilter } from "lucide-react";
+import { Fragment, useState } from "react";
+import type { GroupBy, KindCounts, ShowFilter, SortField, SortOrder } from "../api/types";
 import { Popover } from "../components/Popover";
 import { useI18n } from "../i18n/i18n";
 import { useSettings } from "../state/app";
 
-export function ShowControl() {
-  const { t } = useI18n();
-  const { settings, update } = useSettings();
-  const options: { value: ShowFilter; label: string }[] = [
-    { value: "all", label: t.showAll },
-    { value: "photos", label: t.showPhotos },
-    { value: "videos", label: t.showVideos },
-  ];
+/** The menu Show's choices, in its order: a divider above the files' kinds and above Everything. */
+const SHOWS: readonly { value: ShowFilter; divider: boolean }[] = [
+  { value: "all", divider: false },
+  { value: "photos", divider: false },
+  { value: "videos", divider: false },
+  { value: "documents", divider: true },
+  { value: "audio", divider: false },
+  { value: "archives", divider: false },
+  { value: "other", divider: false },
+  { value: "everything", divider: true },
+];
+
+/** How many a choice of Show shows, of the counts the timeline gives. */
+export function countFor(counts: KindCounts, show: ShowFilter): number {
+  switch (show) {
+    case "all":
+      return counts.photos + counts.videos;
+    case "photos":
+      return counts.photos;
+    case "videos":
+      return counts.videos;
+    case "documents":
+      return counts.documents;
+    case "audio":
+      return counts.audio;
+    case "archives":
+      return counts.archives;
+    case "other":
+      return counts.other;
+    case "everything":
+      return counts.photos + counts.videos + counts.documents + counts.audio + counts.archives + counts.other;
+  }
+}
+
+/**
+ * What the timeline shows: photos and videos, or one of them, or one kind of the other files, or everything; an album
+ * and a search, photos and videos alone. A choice with nothing to show is left out, unless it is the one chosen.
+ */
+export function ShowControl({
+  value,
+  counts,
+  itemsOnly = false,
+}: {
+  /** What is shown now. */
+  value: ShowFilter;
+  /** How many of each kind there are; null where the timeline does not say (an album, a search). */
+  counts: KindCounts | null;
+  itemsOnly?: boolean;
+}) {
+  const { t, f } = useI18n();
+  const { update } = useSettings();
+  const [open, setOpen] = useState(false);
+  const label = t.shows[value];
+  const shown = SHOWS.filter(
+    (choice) =>
+      !(itemsOnly && choice.value !== "all" && choice.value !== "photos" && choice.value !== "videos") &&
+      (choice.value === value || counts === null || countFor(counts, choice.value) > 0),
+  );
   return (
-    <div className="segmented" role="group" aria-label={t.show}>
-      {options.map((option) => (
+    <Popover
+      open={open}
+      onClose={() => setOpen(false)}
+      label={t.show}
+      className="show-menu"
+      trigger={
         <button
-          key={option.value}
           type="button"
-          aria-pressed={settings.show === option.value}
-          onClick={() => update({ show: option.value })}
+          className="btn btn-ghost"
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={t.showLabel(label)}
+          title={t.showLabel(label)}
+          onClick={() => setOpen((wasOpen) => !wasOpen)}
         >
-          {option.label}
+          <ListFilter size={16} strokeWidth={2} aria-hidden />
+          {label}
+          <ChevronDown size={16} strokeWidth={2} aria-hidden />
         </button>
-      ))}
-    </div>
+      }
+    >
+      <div className="menu-title">{t.show}</div>
+      <div role="menu" aria-label={t.show}>
+        {shown.map((choice, index) => (
+          <Fragment key={choice.value}>
+            {choice.divider && index > 0 && <div className="menu-divider" />}
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={value === choice.value}
+              className="menu-item menu-item-counted"
+              onClick={() => {
+                update({ show: choice.value });
+                setOpen(false);
+              }}
+            >
+              <span className="menu-check">
+                {value === choice.value && <Check size={16} strokeWidth={2.5} aria-hidden />}
+              </span>
+              <span className="menu-label">{t.shows[choice.value]}</span>
+              {counts && <span className="menu-count">{f.number(countFor(counts, choice.value))}</span>}
+            </button>
+          </Fragment>
+        ))}
+      </div>
+      {!itemsOnly && (
+        <>
+          <div className="menu-divider" />
+          <p className="menu-note">{t.showNote}</p>
+        </>
+      )}
+    </Popover>
   );
 }
 
@@ -81,6 +172,7 @@ export function SortControl() {
           title={t.sortLabel(t.sortFields[settings.sort], orderLabel)}
           onClick={() => setOpen((value) => !value)}
         >
+          <ArrowDownWideNarrow size={16} strokeWidth={2} aria-hidden />
           {t.sortFields[settings.sort]}
           <ChevronDown size={16} strokeWidth={2} aria-hidden />
         </button>

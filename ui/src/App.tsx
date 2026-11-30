@@ -13,8 +13,8 @@ import { resolveLanguage } from "./i18n/format";
 import { createI18n, I18nProvider, useI18n } from "./i18n/i18n";
 import { AlbumPage } from "./pages/AlbumPage";
 import { AlbumsPage } from "./pages/AlbumsPage";
-import { FilesPage } from "./pages/FilesPage";
 import { FirstStart } from "./pages/FirstStart";
+import { FoldersPage } from "./pages/FoldersPage";
 import { ReceivePage } from "./pages/ReceivePage";
 import { SearchPage } from "./pages/SearchPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -76,8 +76,8 @@ function Page({ route, query, onQuery }: { route: Route; query: string; onQuery(
       return <AlbumsPage tab={route.tab} query={query} onQuery={onQuery} />;
     case "album":
       return <AlbumPage album={route.album} />;
-    case "files":
-      return <FilesPage key={(route.select ?? []).join("\n")} select={route.select} />;
+    case "folders":
+      return <FoldersPage folder={route.folder ?? null} select={route.select} />;
     case "receive":
       return <ReceivePage />;
     case "search":

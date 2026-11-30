@@ -14,7 +14,8 @@ use rusqlite::{Connection, params_from_iter, types::Value};
 use crate::error::Result;
 use crate::files;
 use crate::model::{
-    AlbumRef, ItemKind, SortField, SortOrder, Timeline, TimelineEntry, TimelineFile, TimelineGroup, TimelineQuery,
+    AlbumRef, FileKind, ItemFacts, ItemKind, KindCounts, ShowFilter, SortField, SortOrder, Timeline, TimelineEntry,
+    TimelineFile, TimelineGroup, TimelineQuery,
 };
 use crate::names::fold;
 use crate::search::{self, Words};
@@ -33,6 +34,9 @@ enum Key {
     Number(i64),
     Name(Vec<u8>),
 }
+
+/// An item, and its name and size where it shares one grid with files.
+type ItemValue = (TimelineEntry, Option<ItemFacts>);
 
 /// An item or a file in its place, with the wall clock its day is told by.
 struct Sorted<T> {
@@ -54,7 +58,52 @@ pub(crate) fn timeline(connection: &Connection, query: &TimelineQuery) -> Result
         Some(kind) => items(connection, query, kind, !files.is_empty(), &mut clock)?,
         None => Vec::new(),
     };
-    Ok(group(query, items, files))
+    let mut timeline = group(query, items, files);
+    if query.album.is_none() && query.search.is_none() {
+        timeline.counts = counts(connection, query.folder)?;
+    }
+    Ok(timeline)
+}
+
+/// How many of each kind the whole library holds, or a folder itself.
+fn counts(connection: &Connection, folder: Option<i64>) -> Result<KindCounts> {
+    let mut counts = KindCounts::default();
+    let (items, files) = match folder {
+        Some(_) => (
+            format!("select i.kind, count(*) from item i where {SHOWN} and i.folder_id = ?1 group by i.kind"),
+            "select kind, count(*) from file where folder_id = ?1 group by kind",
+        ),
+        None => (
+            format!("select i.kind, count(*) from item i where {SHOWN} and ?1 is null group by i.kind"),
+            "select kind, count(*) from file where ?1 is null group by kind",
+        ),
+    };
+    let mut statement = connection.prepare_cached(&items)?;
+    let mut rows = statement.query([folder])?;
+    while let Some(row) = rows.next()? {
+        let (kind, count): (u8, u32) = (row.get(0)?, row.get(1)?);
+        if kind == 1 {
+            counts.videos += count;
+        } else {
+            counts.photos += count;
+        }
+    }
+    let mut statement = connection.prepare_cached(files)?;
+    let mut rows = statement.query([folder])?;
+    while let Some(row) = rows.next()? {
+        let (kind, count): (String, u32) = (row.get(0)?, row.get(1)?);
+        let kind: FileKind = files::kind_from_code(&kind);
+        if ShowFilter::Documents.shows_file(kind) {
+            counts.documents += count;
+        } else if ShowFilter::Audio.shows_file(kind) {
+            counts.audio += count;
+        } else if ShowFilter::Archives.shows_file(kind) {
+            counts.archives += count;
+        } else {
+            counts.other += count;
+        }
+    }
+    Ok(counts)
 }
 
 /// The column a sort orders by.
@@ -76,7 +125,7 @@ fn items(
     kind: Option<ItemKind>,
     keyed: bool,
     clock: &mut LocalClock,
-) -> Result<Vec<Sorted<TimelineEntry>>> {
+) -> Result<Vec<Sorted<ItemValue>>> {
     let words = query
         .search
         .as_ref()
@@ -89,6 +138,12 @@ fn items(
     );
     if words.is_some() {
         sql.push_str(", i.relative_path, i.camera_make, i.camera_model");
+    }
+    // By name or size among files, one grid names every tile.
+    let facts = keyed && matches!(query.sort, SortField::Name | SortField::Size);
+    let facts_at = if words.is_some() { 12 } else { 9 };
+    if facts {
+        sql.push_str(", i.file_name, i.size_bytes");
     }
     sql.push_str(" from item i");
     let mut parameters: Vec<Value> = Vec::new();
@@ -182,17 +237,25 @@ fn items(
             (true, _) => Key::Number(row.get(8)?),
         };
         let aspect = aspect.unwrap_or(if kind == 1 { VIDEO_ASPECT } else { PHOTO_ASPECT });
+        let item_facts = if facts {
+            Some((row.get(facts_at)?, row.get(facts_at + 1)?))
+        } else {
+            None
+        };
         sorted.push(Sorted {
             key,
             id,
             wall_clock_ms,
             value: (
-                id,
-                aspect,
-                kind,
-                if kind == 1 { duration_ms.unwrap_or(0) } else { 0 },
-                time::minute_of_day(wall_clock_ms),
-                stamp,
+                (
+                    id,
+                    aspect,
+                    kind,
+                    if kind == 1 { duration_ms.unwrap_or(0) } else { 0 },
+                    time::minute_of_day(wall_clock_ms),
+                    stamp,
+                ),
+                item_facts,
             ),
         });
     }
@@ -261,7 +324,7 @@ fn in_order(order: SortOrder, a: (&Key, i64), b: (&Key, i64)) -> Ordering {
 
 /// Items and files merged in order and grouped: into days for a date, into one group for name and size, which then
 /// tells their whole order.
-fn group(query: &TimelineQuery, items: Vec<Sorted<TimelineEntry>>, files: Vec<Sorted<TimelineFile>>) -> Timeline {
+fn group(query: &TimelineQuery, items: Vec<Sorted<ItemValue>>, files: Vec<Sorted<TimelineFile>>) -> Timeline {
     let grouped = matches!(query.sort, SortField::Taken | SortField::Modified | SortField::Added);
     let total = u32::try_from(items.len()).unwrap_or(u32::MAX);
     let file_total = u32::try_from(files.len()).unwrap_or(u32::MAX);
@@ -294,6 +357,7 @@ fn group(query: &TimelineQuery, items: Vec<Sorted<TimelineEntry>>, files: Vec<So
                     items: Vec::new(),
                     files: Vec::new(),
                     sequence: None,
+                    item_facts: Vec::new(),
                 });
             }
         } else if groups.is_empty() {
@@ -302,16 +366,21 @@ fn group(query: &TimelineQuery, items: Vec<Sorted<TimelineEntry>>, files: Vec<So
                 items: Vec::new(),
                 files: Vec::new(),
                 sequence: mixed.then(String::new),
+                item_facts: Vec::new(),
             });
         }
         let Some(group) = groups.last_mut() else {
             break;
         };
         if item_next {
-            if let Some(item) = items.next() {
-                group.items.push(item.value);
+            if let Some(Sorted {
+                value: (entry, facts), ..
+            }) = items.next()
+            {
+                group.items.push(entry);
                 if let Some(sequence) = group.sequence.as_mut() {
                     sequence.push('i');
+                    group.item_facts.extend(facts);
                 }
             }
         } else if let Some(file) = files.next() {
@@ -324,6 +393,7 @@ fn group(query: &TimelineQuery, items: Vec<Sorted<TimelineEntry>>, files: Vec<So
     Timeline {
         total,
         files: file_total,
+        counts: KindCounts::default(),
         grouped,
         groups,
     }
@@ -352,8 +422,8 @@ mod tests {
             ..TimelineQuery::default()
         };
         let items = vec![
-            sorted(3 * DAY, 1, (1, 1333, 0, 0, 0, 1)),
-            sorted(DAY + 5, 2, (2, 1333, 0, 0, 0, 1)),
+            sorted(3 * DAY, 1, ((1, 1333, 0, 0, 0, 1), None)),
+            sorted(DAY + 5, 2, ((2, 1333, 0, 0, 0, 1), None)),
         ];
         let files = vec![
             sorted(2 * DAY, 7, (7, FileKind::Pdf, "a.pdf".to_string(), 1, 0, 1, 1)),
@@ -391,7 +461,7 @@ mod tests {
             wall_clock_ms: 0,
             value: (),
         };
-        let items: Vec<Sorted<TimelineEntry>> = ["b", "d"]
+        let items: Vec<Sorted<ItemValue>> = ["b", "d"]
             .iter()
             .enumerate()
             .map(|(index, text)| {
@@ -400,7 +470,7 @@ mod tests {
                     key: named.key,
                     id: named.id,
                     wall_clock_ms: 0,
-                    value: (named.id, 1333, 0, 0, 0, 1),
+                    value: ((named.id, 1333, 0, 0, 0, 1), Some((format!("{text}.jpg"), 1))),
                 }
             })
             .collect();
@@ -421,5 +491,9 @@ mod tests {
         assert_eq!(timeline.groups.len(), 1);
         assert_eq!(timeline.groups[0].day, None);
         assert_eq!(timeline.groups[0].sequence.as_deref(), Some("fifif"));
+        assert_eq!(
+            timeline.groups[0].item_facts,
+            [("b.jpg".to_string(), 1), ("d.jpg".to_string(), 1)]
+        );
     }
 }

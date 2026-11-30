@@ -175,6 +175,7 @@ fn a_library_of_100_000_items_answers_at_once() {
                 },
                 show: ShowFilter::All,
                 limit: 60,
+                file_limit: 60,
             })
             .unwrap()
     });

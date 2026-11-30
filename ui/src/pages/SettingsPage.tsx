@@ -1,7 +1,7 @@
 // Settings: the library's folders and how they are followed, receiving from a phone, what closing the window does, the
 // thumbnails, the look, the language and the version.
 
-import { Check, Folder, FolderPlus, RefreshCw, X } from "lucide-react";
+import { Check, Ellipsis, Folder, FolderPlus, FolderTree, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type {
   Accent,
@@ -13,9 +13,10 @@ import type {
   VideoCacheInfo,
 } from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
+import { Popover } from "../components/Popover";
 import { LANGUAGES, resolveLanguage, type Language } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
-import { errorText, useBackend, useLibrary, useSettings, useSystem, useToast } from "../state/app";
+import { errorText, useBackend, useLibrary, useNavigation, useSettings, useSystem, useToast } from "../state/app";
 import { useReceive } from "../state/receive";
 import { ACCENTS, asAccent, asThemeChoice, isDarkTheme, paintedTheme, THEME_CHOICES, usePrefersDark } from "../theme/theme";
 import "./settings.css";
@@ -52,26 +53,41 @@ function Switch({ label, detail, checked, onChange }: { label: string; detail: s
   );
 }
 
+/** A library folder: its name and path, what it holds and how far it is read; its ⋯ opens it in Folders, reads it
+ * again or removes it from the library. */
 function FolderRow({ folder, onRemove }: { folder: LibraryFolderInfo; onRemove(folder: LibraryFolderInfo): void }) {
   const backend = useBackend();
   const { t } = useI18n();
-  const { reloadFolders } = useLibrary();
+  const { reloadFolders, tree } = useLibrary();
+  const { navigate } = useNavigation();
   const toast = useToast();
+  const [open, setOpen] = useState(false);
   const state =
     folder.state === "missing"
       ? t.folderMissing
       : folder.state === "indexing"
         ? t.folderIndexing(folder.progress)
         : t.upToDate;
+  const name = folder.path.split(/[\\/]/).filter((part) => part !== "").pop() ?? folder.path;
+  const root = tree.find((node) => node.libraryFolderId === folder.id && node.parentId === null);
+  const act = (run: () => void) => {
+    setOpen(false);
+    run();
+  };
   return (
     <div className="folder-row" data-state={folder.state}>
       <span className="folder-tile">
         <Folder size={18} strokeWidth={2} aria-hidden />
       </span>
       <div className="folder-text">
-        <span className="folder-path selectable">{folder.path}</span>
+        <span className="folder-names">
+          <span className="folder-name">{name}</span>
+          <span className="folder-path selectable" title={folder.path}>
+            {folder.path}
+          </span>
+        </span>
         <span className="folder-detail">
-          {t.itemsInFolders(folder.itemCount, folder.folderCount)} · {state}
+          {t.libraryFolderMeta(folder.itemCount, folder.fileCount, folder.folderCount)} · {state}
         </span>
         {folder.state === "indexing" && folder.progress !== null && (
           <span className="folder-progress" aria-hidden>
@@ -79,28 +95,66 @@ function FolderRow({ folder, onRemove }: { folder: LibraryFolderInfo; onRemove(f
           </span>
         )}
       </div>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label={t.readAgain(folder.path)}
-        title={t.readAgain(folder.path)}
-        onClick={() =>
-          backend
-            .rescanLibraryFolder(folder.id)
-            .then(reloadFolders, (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }))
+      <Popover
+        open={open}
+        onClose={() => setOpen(false)}
+        label={t.moreFor(name)}
+        trigger={
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t.moreFor(name)}
+            title={t.moreFor(name)}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <Ellipsis size={18} strokeWidth={2} aria-hidden />
+          </button>
         }
       >
-        <RefreshCw size={17} strokeWidth={2} aria-hidden />
-      </button>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label={t.removeFolder(folder.path)}
-        title={t.removeFolder(folder.path)}
-        onClick={() => onRemove(folder)}
-      >
-        <X size={18} strokeWidth={2} aria-hidden />
-      </button>
+        <div role="menu" aria-label={name}>
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            disabled={!root}
+            onClick={() => act(() => navigate({ page: "folders", folder: root?.id ?? null }))}
+          >
+            <span className="menu-check">
+              <FolderTree size={16} strokeWidth={2} aria-hidden />
+            </span>
+            <span className="menu-label">{t.openInFolders}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            onClick={() =>
+              act(() =>
+                backend
+                  .rescanLibraryFolder(folder.id)
+                  .then(reloadFolders, (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" })),
+              )
+            }
+          >
+            <span className="menu-check">
+              <RefreshCw size={16} strokeWidth={2} aria-hidden />
+            </span>
+            <span className="menu-label">{t.readItAgain}</span>
+          </button>
+          <div className="menu-divider" />
+          <button type="button" role="menuitem" className="menu-item" onClick={() => act(() => onRemove(folder))}>
+            <span className="menu-check">
+              <X size={16} strokeWidth={2} aria-hidden />
+            </span>
+            <span className="menu-label">
+              {t.remove}
+              <span className="menu-detail">{t.filesStay}</span>
+            </span>
+          </button>
+        </div>
+      </Popover>
     </div>
   );
 }
@@ -349,7 +403,7 @@ export function SettingsPage() {
       </header>
       <div className="settings-scroll">
         <div className="settings-grid">
-          <Card title={t.library} note={t.libraryNote}>
+          <Card title={t.foldersTitle} note={t.libraryNote}>
             <div className="folder-list">
               {folders.length === 0 && <p className="settings-empty">{t.noLibraryFolders}</p>}
               {folders.map((folder) => (
@@ -360,6 +414,7 @@ export function SettingsPage() {
               <FolderPlus size={17} strokeWidth={2} aria-hidden />
               {t.addFolder}
             </button>
+            <p className="settings-note">{t.phoneFoldersShown}</p>
             <div className="settings-divider" />
             <Switch
               label={t.folderAlbumsSetting}

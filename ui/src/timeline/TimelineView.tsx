@@ -1,14 +1,37 @@
-// A timeline with its top bar, its selection, its viewer and its slideshow: the home page, and an album's page with the
-// album's items.
+// A timeline with its top bar, its selection, its viewer and its slideshow: the home page, an album's page with the
+// album's items, a search's results, and on the page Folders a folder's own items and files below its subfolders.
+// One selection holds items, files that are no photo or video (by their keys, fileKey) and, on Folders, subfolders.
 
-import { BookMinus, ChevronDown, Copy, FolderInput, FolderOpen, MonitorPlay, Trash, X } from "lucide-react";
+import {
+  BookMinus,
+  ChevronDown,
+  Copy,
+  Ellipsis,
+  FolderInput,
+  FolderOpen,
+  FolderSearch,
+  MonitorPlay,
+  PencilLine,
+  Trash,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AlbumRef, AlbumSummary, SearchFilter, ShowFilter, TimelineEntry } from "../api/types";
-import { ConfirmDialog } from "../components/Dialog";
+import type { AlbumRef, AlbumSummary, FolderNode, SearchFilter, ShowFilter, Target, TimelineEntry } from "../api/types";
+import { Popover } from "../components/Popover";
+import { useOperations } from "../folders/Operations";
+import { folderTree, whereText } from "../folders/tree";
 import { useI18n } from "../i18n/i18n";
 import { rowHeightFor } from "../layout/justified";
 import { Slideshow } from "../slideshow/Slideshow";
-import { errorText, useBackend, useLibrary, useSettings, useToast } from "../state/app";
+import {
+  errorText,
+  useBackend,
+  useLibrary,
+  useNavigation,
+  useSettings,
+  useToast,
+  type FolderSelect,
+} from "../state/app";
 import {
   keepShown,
   NOTHING_SELECTED,
@@ -21,8 +44,19 @@ import {
 import { Viewer } from "../viewer/Viewer";
 import { AlbumPicker } from "./AlbumPicker";
 import { ShowControl, SizeControl, SortControl } from "./HeaderControls";
-import { daysOf, entryOf, inOrder, useTimelineModel, wholeMonthOf, type TimelineModel } from "./model";
-import { moveMessage } from "./moveMessage";
+import {
+  daysOf,
+  entryOf,
+  fileIdOf,
+  fileKey,
+  fileOf,
+  inOrder,
+  isFileKey,
+  operandsOf,
+  useTimelineModel,
+  wholeMonthOf,
+  type TimelineModel,
+} from "./model";
 import { TimelineGrid, type GridHandlers } from "./TimelineGrid";
 import "./timeline.css";
 
@@ -90,6 +124,19 @@ function playing(model: TimelineModel, ids: readonly number[], startId: number |
   return { entries, start, fromViewer };
 }
 
+/** How many items and files a timeline shows, for its title. */
+export interface Counted {
+  items: number;
+  files: number;
+}
+
+const NO_FOLDERS: readonly FolderNode[] = [];
+
+/** What an album or a search shows of what Show says: photos, videos, or both. */
+function itemShow(show: ShowFilter): ShowFilter {
+  return show === "photos" || show === "videos" ? show : "all";
+}
+
 export function TimelineView({
   album,
   viewKey,
@@ -101,11 +148,16 @@ export function TimelineView({
   show: fixedShow,
   above,
   openItem = null,
+  folder = null,
+  subfolders = NO_FOLDERS,
+  onOpenFolder,
+  actions,
+  initialSelection = null,
 }: {
   album: AlbumRef | null;
   viewKey: string;
   /** The top bar's left side while nothing is selected. */
-  title(total: number | null): ReactNode;
+  title(counted: Counted | null): ReactNode;
   /** The viewer's way back. */
   backLabel: string;
   /** On an album of one's own: Remove from album. */
@@ -114,39 +166,54 @@ export function TimelineView({
   empty: ReactNode;
   /** Only the items a search found (the page of a search's results). */
   search?: SearchFilter | null;
-  /** Photos or videos alone, whatever the settings say; the header then offers no choice of its own. */
+  /** What shows, whatever the settings say; the header then offers no choice of its own. */
   show?: ShowFilter;
   /** What shows between the header and the items. */
   above?: ReactNode;
   /** The item the viewer opens on, once the timeline has it. */
   openItem?: number | null;
+  /** On the page Folders: the folder shown, its subfolders above its items and files, and how one opens. */
+  folder?: number | null;
+  subfolders?: readonly FolderNode[];
+  onOpenFolder?(folderId: number): void;
+  /** The top bar's own actions while nothing is selected, before the controls. */
+  actions?: ReactNode;
+  /** What is selected once the timeline has it, and scrolled to: Show in Folders. */
+  initialSelection?: FolderSelect | null;
 }) {
   const backend = useBackend();
   const { t, f } = useI18n();
   const { settings, update } = useSettings();
   const library = useLibrary();
+  const { navigate, scrollMemory } = useNavigation();
   const toast = useToast();
-  const showing = fixedShow ?? settings.show;
+  const operations = useOperations();
+  // An album and a search hold items alone: what Show says of other files is photos and videos to them.
+  const itemsOnly = album !== null || search !== null;
+  const showing = fixedShow ?? (itemsOnly ? itemShow(settings.show) : settings.show);
   const query = useMemo(
-    () => ({ sort: settings.sort, order: settings.order, show: showing, album, search }),
-    [settings.sort, settings.order, showing, album, search],
+    () => ({ sort: settings.sort, order: settings.order, show: showing, album, search, folder }),
+    [settings.sort, settings.order, showing, album, search, folder],
   );
   const { model, failed } = useTimelineModel(backend, query, library.itemsVersion);
   const [selection, setSelection] = useState<Selection>(NOTHING_SELECTED);
+  const [folderSelection, setFolderSelection] = useState<Selection>(NOTHING_SELECTED);
   const lastClicked = useRef<number | null>(null);
   const [viewerId, setViewerId] = useState<number | null>(null);
-  const [recycleIds, setRecycleIds] = useState<number[] | null>(null);
   const [viewerIndex, setViewerIndex] = useState(0);
   const [slideshow, setSlideshow] = useState<Playing | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const modelRef = useRef(model);
   useLayoutEffect(() => {
     modelRef.current = model;
   });
+  const memoryKey = `${viewKey}|${settings.sort}|${settings.order}|${showing}`;
 
   // A new timeline drops from the selection what it no longer shows; when the item in the viewer is gone, the next
   // one takes its place.
   const [shownModel, setShownModel] = useState(model);
   const [opened, setOpened] = useState<number | null>(null);
+  const [toSelect, setToSelect] = useState(initialSelection);
   if (model && openItem !== null && opened !== openItem && model.position.has(openItem)) {
     setOpened(openItem);
     setViewerIndex(model.position.get(openItem) ?? 0);
@@ -155,12 +222,49 @@ export function TimelineView({
   if (model !== shownModel) {
     setShownModel(model);
     if (model) {
-      setSelection((current) => keepShown(current, model.position));
+      setSelection((current) => keepShown(current, model.selectablePosition));
       if (viewerId !== null && !model.position.has(viewerId)) {
         setViewerId(model.order[Math.min(viewerIndex, model.order.length - 1)] ?? null);
       }
     }
   }
+  // Show in Folders: what it shows selected, scrolled to, once the timeline has it.
+  if (model && toSelect) {
+    setToSelect(null);
+    // Files by name, as the page From phone knows them, whatever their case.
+    const names = new Set((toSelect.names ?? []).map((name) => name.toLowerCase()));
+    const named =
+      names.size === 0
+        ? []
+        : model.timeline.groups.flatMap((group) =>
+            (group.files ?? []).filter((file) => names.has(file[2].toLowerCase())).map((file) => fileKey(file[0])),
+          );
+    const keys = [...(toSelect.items ?? []), ...(toSelect.files ?? []).map(fileKey), ...named].filter((key) =>
+      model.selectablePosition.has(key),
+    );
+    if (keys.length > 0) {
+      setSelection(new Set(keys));
+      const first = inOrder(model, new Set(keys))[0];
+      if (first !== undefined) {
+        scrollMemory.set(memoryKey, { key: first, offset: 120 });
+      }
+    }
+  }
+  const subfolderIds = useMemo(() => new Set(subfolders.map((each) => each.id)), [subfolders]);
+  const [shownFolders, setShownFolders] = useState(subfolderIds);
+  if (shownFolders !== subfolderIds) {
+    setShownFolders(subfolderIds);
+    setFolderSelection((current) => keepShown(current, new Map([...subfolderIds].map((id) => [id, 0]))));
+  }
+
+  const fail = useCallback(
+    (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }),
+    [toast, t],
+  );
+  const openFolderRef = useRef(onOpenFolder);
+  useLayoutEffect(() => {
+    openFolderRef.current = onOpenFolder;
+  });
 
   const handlers = useMemo<GridHandlers>(
     () => ({
@@ -172,7 +276,7 @@ export function TimelineView({
         setViewerIndex(modelRef.current?.position.get(id) ?? 0);
         setViewerId(id);
       },
-      onSelect: (id, mode) => {
+      onSelect: (key, mode) => {
         const current = modelRef.current;
         if (!current) {
           return;
@@ -180,31 +284,44 @@ export function TimelineView({
         const from = lastClicked.current;
         setSelection((selected) =>
           mode === "range" && from !== null
-            ? selectRange(selected, current.order, current.position, from, id)
-            : toggleItem(selected, id),
+            ? selectRange(selected, current.selectable, current.selectablePosition, from, key)
+            : toggleItem(selected, key),
         );
-        lastClicked.current = id;
+        lastClicked.current = key;
       },
+      onOpenFile: (fileId) => {
+        backend.openFile(fileId).catch(fail);
+      },
+      onShowFile: (fileId, folderId) => navigate({ page: "folders", folder: folderId, select: { files: [fileId] } }),
+      onOpenFolder: (folderId) => openFolderRef.current?.(folderId),
+      onSelectFolder: (folderId) => setFolderSelection((current) => toggleItem(current, folderId)),
     }),
-    [],
+    [backend, fail, navigate],
   );
 
   const clear = useCallback(() => {
     setSelection(NOTHING_SELECTED);
+    setFolderSelection(NOTHING_SELECTED);
     lastClicked.current = null;
   }, []);
 
-  const selectedIds = useMemo(() => (model ? inOrder(model, selection) : []), [model, selection]);
+  const selectedKeys = useMemo(() => (model ? inOrder(model, selection) : []), [model, selection]);
+  const selectedItems = useMemo(() => selectedKeys.filter((key) => !isFileKey(key)), [selectedKeys]);
+  const selectedFolders = useMemo(
+    () => subfolders.filter((each) => folderSelection.has(each.id)).map((each) => each.id),
+    [subfolders, folderSelection],
+  );
+  const operands = useMemo(() => operandsOf(selectedKeys, selectedFolders), [selectedKeys, selectedFolders]);
+  const selectedCount = selectedKeys.length + selectedFolders.length;
+  const onlyItems = selectedItems.length > 0 && selectedItems.length === selectedCount;
   const days = useMemo(() => (model ? daysOf(model, selection) : []), [model, selection]);
   const month = useMemo(
-    () => (model ? wholeMonthOf(model, days, selectedIds.length) : null),
-    [model, days, selectedIds.length],
+    () => (model ? wholeMonthOf(model, days, selectedKeys.length) : null),
+    [model, days, selectedKeys.length],
   );
-
-  const fail = useCallback(
-    (error: unknown) => toast.show({ message: errorText(t, error), tone: "error" }),
-    [toast, t],
-  );
+  const tree = useMemo(() => folderTree(library.tree), [library.tree]);
+  // Where each file is, below its tile; on the page Folders the folder is the page's.
+  const whereOf = useMemo(() => (folder === null ? (id: number) => whereText(tree, id) : null), [folder, tree]);
 
   /** Plays items as a slideshow; from the viewer it takes the viewer's place, which comes back when it ends. */
   const startSlideshow = (ids: readonly number[], startId: number | null, fromViewer: boolean) => {
@@ -225,35 +342,58 @@ export function TimelineView({
     }
   };
 
-  const move = (ids: number[]) => {
-    backend.moveTo(ids).then((report) => {
-      if (!report) {
-        return;
+  /** What a single thing selected is to Rename…, with its name: a file's from the timeline, an item's asked for. */
+  const renameOne = () => {
+    const [key] = selectedKeys;
+    const [folderId] = selectedFolders;
+    if (folderId !== undefined && key === undefined) {
+      const node = subfolders.find((each) => each.id === folderId);
+      if (node) {
+        operations.ask({ kind: "rename", target: { kind: "folder", id: folderId }, name: node.name, onDone: clear });
       }
-      toast.show({ message: moveMessage(t, report), tone: report.failed > 0 ? "error" : "info" });
-      if (report.moved > 0) {
-        clear();
-        library.itemsChanged();
-        library.reloadAlbums();
-      }
+      return;
+    }
+    if (key === undefined || !model) {
+      return;
+    }
+    const file = isFileKey(key) ? fileOf(model, key) : undefined;
+    if (file) {
+      operations.ask({ kind: "rename", target: { kind: "file", id: file[0] }, name: file[2], onDone: clear });
+      return;
+    }
+    backend.itemDetails(key).then((details) => {
+      const target: Target = { kind: "item", id: key };
+      operations.ask({ kind: "rename", target, name: details.fileName, onDone: clear });
     }, fail);
   };
 
-  const recycle = (ids: number[]) => {
-    setRecycleIds(null);
-    backend.moveToRecycleBin(ids).then((moved) => {
-      toast.show({ message: t.recycled(moved) });
-      setSelection((current) => {
-        const next = new Set(current);
-        for (const id of ids) {
-          next.delete(id);
-        }
-        return next;
-      });
-      library.itemsChanged();
-      library.reloadAlbums();
-      library.reloadFolders();
-    }, fail);
+  /** The first thing selected, in Folders (its folder, it selected) or in Explorer. */
+  const showFirst = (where: "folders" | "explorer") => {
+    setMoreOpen(false);
+    const [key] = selectedKeys;
+    if (key === undefined) {
+      const [folderId] = selectedFolders;
+      if (folderId !== undefined && where === "explorer") {
+        backend.revealFolder(folderId).catch(fail);
+      }
+      return;
+    }
+    if (isFileKey(key)) {
+      const file = model ? fileOf(model, key) : undefined;
+      if (where === "explorer") {
+        backend.revealFile(fileIdOf(key)).catch(fail);
+      } else if (file) {
+        navigate({ page: "folders", folder: file[6], select: { files: [file[0]] } });
+      }
+      return;
+    }
+    if (where === "explorer") {
+      backend.revealInExplorer(key).catch(fail);
+    } else {
+      backend.itemDetails(key).then((details) => {
+        navigate({ page: "folders", folder: details.folderId, select: { items: [key] } });
+      }, fail);
+    }
   };
 
   // The keys of the timeline; the viewer has its own while it is open.
@@ -270,12 +410,13 @@ export function TimelineView({
     const ctrl = event.ctrlKey || event.metaKey;
     if (ctrl && (event.key === "a" || event.key === "A")) {
       if (model) {
-        setSelection(selectAll(model.order));
+        setSelection(selectAll(model.selectable));
+        setFolderSelection(selectAll([...subfolderIds]));
       }
-    } else if (event.key === "Escape" && selection.size > 0) {
+    } else if (event.key === "Escape" && selectedCount > 0) {
       clear();
-    } else if (event.key === "Delete" && selection.size > 0 && model) {
-      setRecycleIds(inOrder(model, selection));
+    } else if (event.key === "Delete" && selectedCount > 0) {
+      operations.ask({ kind: "recycle", selection: operands, onDone: clear });
     } else if (ctrl && (event.key === "+" || event.key === "=")) {
       resize(1);
     } else if (ctrl && event.key === "-") {
@@ -329,112 +470,143 @@ export function TimelineView({
   const [headerBar, setHeaderBar] = useState<HTMLElement | null>(null);
   useCompactActions(headerBar);
 
+  const button = "btn btn-ghost btn-collapsible";
   const header =
-    selection.size > 0 ? (
+    selectedCount > 0 ? (
       <header ref={setHeaderBar} className="page-header page-header-selecting">
         <button type="button" className="icon-btn" aria-label={t.clearSelection} title={t.clearSelection} onClick={clear}>
           <X size={20} strokeWidth={2} aria-hidden />
         </button>
         <div className="selection-title">
-          <span className="selection-count">{t.selected(selection.size)}</span>
+          <span className="selection-count">{t.selected(selectedCount)}</span>
           {selectionFrom && <span className="selection-from">{selectionFrom}</span>}
         </div>
         <div className="page-controls">
-          <AlbumPicker
-            itemIds={selectedIds}
-            suggestedName={suggestedName}
-            onAdded={clear}
-            trigger={(open, toggle) => (
-              <button type="button" className="btn btn-primary" aria-expanded={open} onClick={toggle}>
-                {t.addToAlbum}
-                <ChevronDown size={16} strokeWidth={2.25} aria-hidden />
+          {onlyItems && (
+            <>
+              <AlbumPicker
+                itemIds={selectedItems}
+                suggestedName={suggestedName}
+                onAdded={clear}
+                trigger={(open, toggle) => (
+                  <button type="button" className="btn btn-primary" aria-expanded={open} onClick={toggle}>
+                    {t.addToAlbum}
+                    <ChevronDown size={16} strokeWidth={2.25} aria-hidden />
+                  </button>
+                )}
+              />
+              <button
+                type="button"
+                className={button}
+                title={t.slideshow}
+                onClick={() => startSlideshow(selectedItems, null, false)}
+              >
+                <MonitorPlay size={18} strokeWidth={2} aria-hidden />
+                <span className="btn-label">{t.slideshow}</span>
               </button>
-            )}
-          />
-          <button
-            type="button"
-            className="btn btn-ghost btn-collapsible"
-            title={t.slideshow}
-            onClick={() => startSlideshow(selectedIds, null, false)}
-          >
-            <MonitorPlay size={18} strokeWidth={2} aria-hidden />
-            <span className="btn-label">{t.slideshow}</span>
-          </button>
-          {ownAlbum && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-collapsible"
-              title={t.removeFromAlbum}
-              onClick={() => {
-                const ids = selectedIds;
-                backend.removeFromAlbum(ownAlbum.id, ids).then(() => {
-                  toast.show({ message: t.removedFrom(ids.length, ownAlbum.name) });
-                  clear();
-                  library.itemsChanged();
-                  library.reloadAlbums();
-                }, fail);
-              }}
-            >
-              <BookMinus size={18} strokeWidth={2} aria-hidden />
-              <span className="btn-label">{t.removeFromAlbum}</span>
-            </button>
+              {ownAlbum && (
+                <button
+                  type="button"
+                  className={button}
+                  title={t.removeFromAlbum}
+                  onClick={() => {
+                    const ids = selectedItems;
+                    backend.removeFromAlbum(ownAlbum.id, ids).then(() => {
+                      toast.show({ message: t.removedFrom(ids.length, ownAlbum.name) });
+                      clear();
+                      library.itemsChanged();
+                      library.reloadAlbums();
+                    }, fail);
+                  }}
+                >
+                  <BookMinus size={18} strokeWidth={2} aria-hidden />
+                  <span className="btn-label">{t.removeFromAlbum}</span>
+                </button>
+              )}
+              <span className="page-controls-divider" aria-hidden />
+            </>
           )}
           <button
             type="button"
-            className="btn btn-ghost btn-collapsible"
+            className={button}
             title={t.copyTo}
-            onClick={() => {
-              backend.copyTo(selectedIds).then((report) => {
-                if (report) {
-                  const copied = t.copied(report.copied, report.destination);
-                  toast.show({
-                    message: report.failed > 0 ? `${copied} · ${t.copyFailed(report.failed)}` : copied,
-                    tone: report.failed > 0 ? "error" : "info",
-                  });
-                }
-              }, fail);
-            }}
+            onClick={() => operations.ask({ kind: "copy", selection: operands, onDone: clear })}
           >
             <Copy size={18} strokeWidth={2} aria-hidden />
             <span className="btn-label">{t.copyTo}</span>
           </button>
-          <button type="button" className="btn btn-ghost btn-collapsible" title={t.moveTo} onClick={() => move(selectedIds)}>
+          <button
+            type="button"
+            className={button}
+            title={t.moveTo}
+            onClick={() => operations.ask({ kind: "move", selection: operands, onDone: clear })}
+          >
             <FolderInput size={18} strokeWidth={2} aria-hidden />
             <span className="btn-label">{t.moveTo}</span>
           </button>
+          {selectedCount === 1 && (
+            <button type="button" className={button} title={t.renameEllipsis} onClick={renameOne}>
+              <PencilLine size={18} strokeWidth={2} aria-hidden />
+              <span className="btn-label">{t.renameEllipsis}</span>
+            </button>
+          )}
           <button
             type="button"
-            className="btn btn-ghost btn-collapsible"
-            title={t.showInExplorer}
-            onClick={() => {
-              const first = selectedIds[0];
-              if (first !== undefined) {
-                backend.revealInExplorer(first).catch(fail);
-              }
-            }}
-          >
-            <FolderOpen size={18} strokeWidth={2} aria-hidden />
-            <span className="btn-label">{t.showInExplorer}</span>
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={t.moveToRecycleBin}
+            className={button}
             title={t.moveToRecycleBin}
-            onClick={() => setRecycleIds(selectedIds)}
+            onClick={() => operations.ask({ kind: "recycle", selection: operands, onDone: clear })}
           >
-            <Trash size={19} strokeWidth={2} aria-hidden />
+            <Trash size={18} strokeWidth={2} aria-hidden />
+            <span className="btn-label">{t.moveToRecycleBin}</span>
           </button>
+          <Popover
+            open={moreOpen}
+            onClose={() => setMoreOpen(false)}
+            label={t.moreActions}
+            trigger={
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={t.moreActions}
+                title={t.moreActions}
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((value) => !value)}
+              >
+                <Ellipsis size={19} strokeWidth={2} aria-hidden />
+              </button>
+            }
+          >
+            <div role="menu" aria-label={t.moreActions}>
+              {folder === null && selectedKeys.length > 0 && (
+                <button type="button" role="menuitem" className="menu-item" onClick={() => showFirst("folders")}>
+                  <span className="menu-check">
+                    <FolderSearch size={16} strokeWidth={2} aria-hidden />
+                  </span>
+                  <span className="menu-label">{t.showInFolders}</span>
+                </button>
+              )}
+              <button type="button" role="menuitem" className="menu-item" onClick={() => showFirst("explorer")}>
+                <span className="menu-check">
+                  <FolderOpen size={16} strokeWidth={2} aria-hidden />
+                </span>
+                <span className="menu-label">{t.showInExplorer}</span>
+              </button>
+            </div>
+          </Popover>
         </div>
       </header>
     ) : (
       <header ref={setHeaderBar} className="page-header">
-        <div className="page-title">{title(model ? model.timeline.total : null)}</div>
+        <div className="page-title">
+          {title(model ? { items: model.timeline.total, files: model.timeline.files ?? 0 } : null)}
+        </div>
         <div className="page-controls">
+          {actions}
           {model && model.order.length > 0 && (
             <button
               type="button"
-              className="btn btn-ghost btn-collapsible"
+              className={button}
               title={t.slideshow}
               onClick={() => startSlideshow(model.order, null, false)}
             >
@@ -442,16 +614,17 @@ export function TimelineView({
               <span className="btn-label">{t.slideshow}</span>
             </button>
           )}
-          {fixedShow === undefined && <ShowControl />}
+          {fixedShow === undefined && (
+            <ShowControl value={showing} counts={model?.timeline.counts ?? null} itemsOnly={itemsOnly} />
+          )}
           <SortControl />
           <SizeControl />
         </div>
       </header>
     );
 
-  const memoryKey = `${viewKey}|${settings.sort}|${settings.order}|${showing}`;
   let body: ReactNode = null;
-  if (model && model.order.length > 0) {
+  if (model && (model.selectable.length > 0 || subfolders.length > 0)) {
     body = (
       <TimelineGrid
         key={memoryKey}
@@ -461,6 +634,9 @@ export function TimelineView({
         selection={selection}
         memoryKey={memoryKey}
         handlers={handlers}
+        folders={subfolders}
+        folderSelection={folderSelection}
+        whereOf={whereOf}
       />
     );
   } else if (model) {
@@ -495,22 +671,13 @@ export function TimelineView({
             setViewerId(id);
           }}
           onClose={() => setViewerId(null)}
-          onRecycle={(ids) => setRecycleIds(ids)}
+          onAsk={operations.ask}
           onAdded={() => undefined}
           onSlideshow={(id) => startSlideshow(model.order, id, true)}
         />
       )}
       {slideshow && <Slideshow entries={slideshow.entries} start={slideshow.start} onClose={endSlideshow} />}
-      {recycleIds && recycleIds.length > 0 && (
-        <ConfirmDialog
-          title={t.recycleQuestion(recycleIds.length)}
-          detail={t.recycleDetail(recycleIds.length)}
-          confirmLabel={t.moveToRecycleBin}
-          danger
-          onConfirm={() => recycle(recycleIds)}
-          onCancel={() => setRecycleIds(null)}
-        />
-      )}
+      {operations.dialogs}
     </section>
   );
 }

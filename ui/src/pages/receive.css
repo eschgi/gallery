@@ -274,10 +274,6 @@
 
 /* The help dialog */
 
-.dialog-wide {
-  width: min(600px, 100%);
-}
-
 .help-steps {
   display: flex;
   flex-direction: column;
