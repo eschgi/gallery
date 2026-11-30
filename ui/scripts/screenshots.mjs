@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Captures the key screens on the mock backend for review (the timeline, a day selected, the timeline by month, the
-// viewer, a slideshow, Albums, Files, the search window and its page of results, From phone, Settings and the first
-// start), in English and the timeline, Files and From phone in German and Italian, where longer words find a button
-// too narrow; and the phone's page, from its build (npm run build), with Gallery's answers stood in for:
+// Captures the key screens on the mock backend for review (the timeline and its menu Show, Gallery's menu on a
+// right-click, a day selected, the timeline by month, the viewer, a slideshow, Albums, Folders with a folder dragged
+// onto another and a long move, the search window and its page of results, From phone, Settings and the first start),
+// in English and the timeline, Folders and From phone in German and Italian, where longer words find a button too
+// narrow; and the phone's page, from its build (npm run build), with Gallery's answers stood in for:
 //
 //     node scripts/screenshots.mjs <folder>
 //
@@ -61,6 +62,19 @@ async function capture(page, name) {
   const file = path.join(outDirectory, `${name}.png`);
   await page.screenshot({ path: file });
   console.log(file);
+}
+
+/** The middle of what a locator finds, where the pointer goes to press or drop on it. */
+async function centre(locator) {
+  const box = await locator.boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** A folder of the page Folders' tree, by its name. */
+function treeRow(page, name) {
+  return page
+    .locator(".folder-tree-rows .folder-tree-row", { has: page.locator(".folder-tree-name", { hasText: new RegExp(`^${name}$`) }) })
+    .first();
 }
 
 async function openTimeline(page, query) {
@@ -136,6 +150,22 @@ async function main() {
     await openTimeline(page, "");
     await capture(page, "timeline");
 
+    // Show, open: each kind of file the library holds, with how many.
+    await page.getByRole("button", { name: /^Show: / }).click();
+    await page.waitForSelector('[role="menuitemradio"]');
+    await capture(page, "show");
+    await page.keyboard.press("Escape");
+
+    // Gallery's menu on a right-click, with Add to album open beside it; the click selected the photo.
+    const pressed = await centre(page.locator(".tile").nth(2));
+    await page.mouse.click(pressed.x, pressed.y, { button: "right" });
+    await page.waitForSelector(".context-menu[data-placed]");
+    await page.locator(".context-menu .context-item", { hasText: "Add to album" }).hover();
+    await page.waitForSelector(".context-submenu");
+    await capture(page, "menu");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+
     await page.locator(".daycheck").first().click();
     await page.locator(".page-header-selecting .btn-primary").click();
     await page.waitForSelector(".picker-popover");
@@ -153,7 +183,8 @@ async function main() {
     await page.getByRole("menuitemradio", { name: "Day" }).click();
     await page.waitForSelector(".day");
 
-    await page.locator(".tile-open").nth(3).click();
+    // A double-click opens; its first click selects, as in Explorer.
+    await page.locator(".tile-open").nth(3).dblclick();
     await page.waitForSelector(".viewer .details-sections");
     await page.waitForSelector(".viewer-original[data-loaded]");
     await capture(page, "viewer");
@@ -167,14 +198,53 @@ async function main() {
     await page.keyboard.press("Escape");
     await page.waitForSelector(".viewer");
     await page.keyboard.press("Escape");
+    await page.waitForSelector(".viewer", { state: "detached" });
+    await page.keyboard.press("Escape");
 
     await page.locator(".nav-row").nth(1).click();
     await page.waitForSelector(".album-card img");
     await capture(page, "albums");
 
+    // Folders, at a weekend's folder: its photos, then its files, a size smaller so that they show.
     await page.locator(".nav-row").nth(2).click();
-    await page.waitForSelector(".file-tile img");
-    await capture(page, "files");
+    await page.waitForSelector(".folder-tree");
+    await treeRow(page, "2026").locator(".folder-tree-chevron").click();
+    await treeRow(page, "2026-11 Alps weekend").locator(".folder-tree-pick").click();
+    await page.waitForSelector("#timeline .tile img");
+    const size = page.getByRole("slider", { name: "Thumbnail size" });
+    await size.focus();
+    await page.keyboard.press("ArrowLeft");
+    await size.blur();
+    await page.mouse.move(4, 4);
+    await capture(page, "folders");
+    await size.focus();
+    await page.keyboard.press("ArrowRight");
+    await size.blur();
+
+    // A subfolder dragged onto a folder of the tree, before it is let go; Esc cancels it.
+    await treeRow(page, "Pictures").locator(".folder-tree-pick").click();
+    const dragged = await centre(page.locator("#timeline .cell", { hasText: "Saved Pictures" }));
+    const target = await centre(treeRow(page, "Videos"));
+    await page.mouse.move(dragged.x, dragged.y);
+    await page.mouse.down();
+    await page.mouse.move(target.x, target.y, { steps: 12 });
+    await page.waitForSelector(".drag-ghost");
+    await capture(page, "drag");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+
+    // A folder moved to another drive: the card with how far it is, then Stop, which leaves it whole.
+    await page.locator("#timeline .cell-open", { hasText: "Camera Roll" }).click();
+    await page.getByRole("button", { name: /^Move to/ }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("radio", { name: /^Photos/ }).first().click();
+    await dialog.getByRole("button", { name: /^Move/ }).last().click();
+    await page.waitForFunction(() => /(?:^|\D)[2-9]\d\s?%/.test(document.querySelector(".transfer-card")?.textContent ?? ""));
+    await page.mouse.move(4, 4);
+    await capture(page, "transfer");
+    await page.locator(".transfer-card").getByRole("button", { name: "Stop" }).click();
+    await page.waitForSelector(".transfer-card", { state: "detached" });
+    await page.keyboard.press("Escape");
 
     await page.keyboard.press("Control+k");
     await page.waitForSelector(".palette");
@@ -191,7 +261,7 @@ async function main() {
     await page.waitForSelector(".delivery-thumb img");
     await capture(page, "from-phone");
 
-    await page.locator(".nav-row").last().click();
+    await page.locator(".nav-row", { hasText: "Settings" }).click();
     await page.locator("#settings-tab-library").click();
     await page.waitForSelector(".settings-card .folder-row");
     await capture(page, "settings");
@@ -202,8 +272,10 @@ async function main() {
     for (const language of ["de", "it"]) {
       await page.goto(`${base}?tick=0&receive=on&network=hotspot&lang=${language}`);
       await page.locator(".nav-row").nth(2).click();
-      await page.waitForSelector(".file-tile img");
-      await capture(page, `files-${language}`);
+      await page.waitForSelector(".folder-tree");
+      await treeRow(page, "Pictures").locator(".folder-tree-pick").click();
+      await page.waitForSelector("#timeline .cell");
+      await capture(page, `folders-${language}`);
       await page.locator(".nav-row").nth(3).click();
       await page.waitForSelector(".delivery-thumb img");
       await capture(page, `from-phone-${language}`);
