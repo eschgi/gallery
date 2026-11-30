@@ -73,7 +73,7 @@ function Appearance({ children }: { children: ReactNode }) {
 function Page({ route, query, onQuery }: { route: Route; query: string; onQuery(query: string): void }) {
   switch (route.page) {
     case "timeline":
-      return <TimelinePage />;
+      return <TimelinePage select={route.select} />;
     case "albums":
       return <AlbumsPage tab={route.tab} query={query} onQuery={onQuery} />;
     case "album":
@@ -228,10 +228,24 @@ function BootFailed({ backend, error, onRetry }: { backend: Backend; error: unkn
 
 type Boot = { system: SystemInfo; settings: Settings; attempt: number } | { error: unknown; attempt: number };
 
+/** No menu of the browser's: a right-click shows Gallery's own menu where it has one, else nothing; a field and text
+ * that can be selected keep the browser's, for Copy and Paste. */
+function noBrowserMenu(event: MouseEvent) {
+  const target = event.target;
+  if (target instanceof Element && target.closest("input, textarea, [contenteditable], .selectable")) {
+    return;
+  }
+  event.preventDefault();
+}
+
 export function App({ backend }: { backend: Backend }) {
   const [boot, setBoot] = useState<Boot | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => trackFirstPresses(), []);
+  useEffect(() => {
+    document.addEventListener("contextmenu", noBrowserMenu);
+    return () => document.removeEventListener("contextmenu", noBrowserMenu);
+  }, []);
   useEffect(() => {
     let current = true;
     Promise.all([backend.systemInfo(), backend.settings()]).then(

@@ -268,6 +268,29 @@ pub async fn copy_dropped(
     .await
 }
 
+/// Moves what was last dropped onto the window from Explorer into a folder of the library, by its id, as
+/// `copy_dropped` copies it: what the library knew keeps its rows, and a library folder stays where it is.
+#[tauri::command]
+pub async fn move_dropped(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folder_id: i64,
+    transfer: Option<u32>,
+) -> CommandResult<MoveReport> {
+    let paths = state.transfers.take_dropped();
+    if paths.is_empty() {
+        return Err(gallery_core::Error::NotFound("what was dropped".into()).into());
+    }
+    let transfers = state.transfers.clone();
+    with_library(&state, move |library| {
+        let destination = library.folder_path(folder_id)?;
+        transfers.run(&app, transfer, |watch| {
+            library.move_paths_to(&paths, &destination, watch)
+        })
+    })
+    .await
+}
+
 /// Stops a copy or a move the UI started with this `transfer` id: it stops between files, and keeps what it did.
 #[tauri::command]
 pub async fn stop_transfer(state: State<'_, AppState>, transfer: u32) -> CommandResult<()> {

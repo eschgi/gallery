@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MoveReport } from "../api/types";
 import { createI18n } from "../i18n/i18n";
-import { copyMessage, dropMessage, moveMessage, recycleMessage } from "./messages";
+import { copyMessage, dropMessage, dropMoveMessage, moveMessage, recycleMessage } from "./messages";
 
 const report = (changes: Partial<MoveReport>): MoveReport => ({
   moved: 0,
@@ -72,6 +72,15 @@ describe("what Copy to… and the Recycle Bin tell", () => {
     expect(dropMessage(en, { ...dropped, copied: 2, failed: 1 }, 3)).toBe(
       "Copied 2 of 3 to D:\\Photos\\Trips · 1 could not be copied",
     );
+  });
+
+  it("says what came of a drop from Explorer moved in", () => {
+    const destination = "D:\\Photos\\Trips";
+    expect(dropMoveMessage(en, report({ moved: 3, destination }), 3)).toBe(`Moved what you dropped to ${destination}`);
+    expect(dropMoveMessage(en, report({ moved: 1, alreadyThere: 1, failed: 1, destination }), 3)).toBe(
+      `Moved 1 of 3 to ${destination} · 1 already there · 1 could not be moved`,
+    );
+    expect(dropMoveMessage(en, report({ stopped: true, destination }), 3)).toBe("Stopped: everything is where it was");
   });
 
   it("says what went to the Recycle Bin", () => {

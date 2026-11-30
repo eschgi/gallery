@@ -2,7 +2,7 @@
 
 import { FolderPlus, LoaderCircle } from "lucide-react";
 import { useI18n } from "../i18n/i18n";
-import { errorText, useBackend, useIndexStatus, useLibrary, useToast } from "../state/app";
+import { errorText, useBackend, useIndexStatus, useLibrary, useToast, type FolderSelect } from "../state/app";
 import { TimelineView } from "../timeline/TimelineView";
 
 function EmptyLibrary() {
@@ -38,15 +38,17 @@ function EmptyLibrary() {
   );
 }
 
-export function TimelinePage() {
+export function TimelinePage({ select }: { select?: FolderSelect | undefined }) {
   const { t } = useI18n();
   const { folders } = useLibrary();
   const { status } = useIndexStatus();
   const indexing = status.state !== "idle" && folders.length > 0;
   return (
     <TimelineView
+      key={JSON.stringify(select ?? null)}
       album={null}
       viewKey="timeline"
+      initialSelection={select ?? null}
       backLabel={t.backToTimeline}
       title={(counted) => (
         <>

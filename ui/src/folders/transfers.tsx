@@ -151,7 +151,9 @@ export function TransferCard() {
   // What was dropped from Explorer goes unnamed.
   const title =
     shown.things === ""
-      ? t.transferCopyingDropped(shown.where)
+      ? shown.kind === "copy"
+        ? t.transferCopyingDropped(shown.where)
+        : t.transferMovingDropped(shown.where)
       : shown.kind === "copy"
         ? t.transferCopying(shown.things, shown.where)
         : t.transferMoving(shown.things, shown.where);

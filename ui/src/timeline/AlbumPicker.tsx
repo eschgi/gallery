@@ -37,7 +37,8 @@ function byChange(a: AlbumSummary, b: AlbumSummary): number {
   return (b.changedAt ?? "").localeCompare(a.changedAt ?? "");
 }
 
-function PickerContent({
+/** The picker's find field and list, for a popover or a menu's submenu. */
+export function AlbumPickerContent({
   itemIds,
   suggestedName,
   onAdded,
@@ -230,7 +231,7 @@ export function AlbumPicker({
       label={t.addToAlbum}
       trigger={trigger(open, () => setOpen((value) => !value))}
     >
-      <PickerContent itemIds={itemIds} suggestedName={suggestedName} onAdded={onAdded} close={() => setOpen(false)} />
+      <AlbumPickerContent itemIds={itemIds} suggestedName={suggestedName} onAdded={onAdded} close={() => setOpen(false)} />
     </Popover>
   );
 }

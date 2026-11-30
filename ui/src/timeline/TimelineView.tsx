@@ -1,15 +1,23 @@
 // A timeline with its top bar, its selection, its viewer and its slideshow: the home page, an album's page with the
 // album's items, a search's results, and on the page Folders a folder's own items and files below its subfolders.
 // One selection holds items, files that are no photo or video (by their keys, fileKey) and, on Folders, subfolders.
+// What a click, a press or a right-click on a tile does is decided here, as Settings › Clicks and selection says
+// (`clicks/clicks.ts`); a right-click's menu offers what the selection bar does, for the tile or all that is selected.
 
 import {
   BookMinus,
+  BookPlus,
   ChevronDown,
   Copy,
   Ellipsis,
+  ExternalLink,
+  Eye,
   FolderInput,
   FolderOpen,
   FolderSearch,
+  FolderTree,
+  Images,
+  Link,
   MonitorPlay,
   PencilLine,
   Trash,
@@ -17,9 +25,14 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AlbumRef, AlbumSummary, FolderNode, SearchFilter, ShowFilter, Target, TimelineEntry } from "../api/types";
+import { clickAct, HOLD_MS, holdAct, menuAct, spaceAct, type TileKind } from "../clicks/clicks";
+import { holdPress } from "../clicks/press";
+import { ContextMenu, type MenuEntry, type MenuPoint } from "../components/ContextMenu";
 import { Popover } from "../components/Popover";
 import { useDrag, type DragPayload, type DragPreview } from "../folders/drag";
+import { folderMenuEntries } from "../folders/folderMenu";
 import { useOperations } from "../folders/Operations";
+import { copyPaths, pathIn } from "../folders/paths";
 import { folderTree, whereText } from "../folders/tree";
 import { useI18n } from "../i18n/i18n";
 import { rowHeightFor } from "../layout/justified";
@@ -43,7 +56,7 @@ import {
   type Selection,
 } from "../state/selection";
 import { Viewer } from "../viewer/Viewer";
-import { AlbumPicker } from "./AlbumPicker";
+import { AlbumPicker, AlbumPickerContent } from "./AlbumPicker";
 import { ShowControl, SizeControl, SortControl } from "./HeaderControls";
 import {
   daysOf,
@@ -53,12 +66,13 @@ import {
   fileOf,
   inOrder,
   isFileKey,
+  kindOf,
   operandsOf,
   useTimelineModel,
   wholeMonthOf,
   type TimelineModel,
 } from "./model";
-import type { Pressed } from "./Cells";
+import type { Pressed, SelectMode } from "./Cells";
 import { TimelineGrid, type GridHandlers } from "./TimelineGrid";
 import "./timeline.css";
 
@@ -135,6 +149,11 @@ export interface Counted {
 
 const NO_FOLDERS: readonly FolderNode[] = [];
 
+/** What a tile shows, by what it is. */
+function kindOfTile(pressed: Pressed): TileKind {
+  return "folder" in pressed ? "folder" : isFileKey(pressed.key) ? "file" : "item";
+}
+
 /** What an album or a search shows of what Show says: photos, videos, or both. */
 function itemShow(show: ShowFilter): ShowFilter {
   return show === "photos" || show === "videos" ? show : "all";
@@ -206,6 +225,8 @@ export function TimelineView({
   const [viewerIndex, setViewerIndex] = useState(0);
   const [slideshow, setSlideshow] = useState<Playing | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  // Gallery's menu at a point, for the tile it was asked for on, or for all that is selected with it.
+  const [menu, setMenu] = useState<{ at: MenuPoint; pressed: Pressed } | null>(null);
   const modelRef = useRef(model);
   // What is selected, for a drag that starts on a tile (page Folders).
   const selectedRef = useRef({ selection, folderSelection });
@@ -299,6 +320,16 @@ export function TimelineView({
       setFolderSelection(new Set(folders));
     }
     const previews: DragPreview[] = folders.map(() => ({ kind: "folder" }) as const);
+    // The name of the one thing dragged, where the timeline knows it: a folder's, a file's.
+    const [onlyKey] = keys;
+    const name =
+      keys.length + folders.length !== 1
+        ? null
+        : folders.length === 1
+          ? (subfolders.find((each) => each.id === folders[0])?.name ?? null)
+          : onlyKey !== undefined && isFileKey(onlyKey)
+            ? (fileOf(current, onlyKey)?.[2] ?? null)
+            : null;
     for (const key of keys) {
       if (previews.length >= 3) {
         break;
@@ -318,6 +349,7 @@ export function TimelineView({
     return {
       selection: operandsOf(keys, folders),
       count: keys.length + folders.length,
+      name,
       previews: previews.slice(0, 3),
       from: [folder],
     };
@@ -326,59 +358,104 @@ export function TimelineView({
     dragged.current = draggedNow;
   });
 
+  // A Shift-click with nothing selected selects only what it is on: the last click is no anchor once all is cleared.
   const clear = useCallback(() => {
     setSelection(NOTHING_SELECTED);
     setFolderSelection(NOTHING_SELECTED);
-    lastClicked.current = null;
   }, []);
 
-  const handlers = useMemo<GridHandlers>(
-    () => ({
+  const clicks = settings.clicks;
+  const handlers = useMemo<GridHandlers>(() => {
+    /** Selects a tile alone, one more or one less, or all from the last one clicked to it. */
+    const select = (pressed: Pressed, mode: SelectMode) => {
+      if ("folder" in pressed) {
+        if (mode === "only") {
+          setSelection(NOTHING_SELECTED);
+          setFolderSelection(new Set([pressed.folder]));
+          lastClicked.current = null;
+        } else {
+          setFolderSelection((current) => toggleItem(current, pressed.folder));
+        }
+        return;
+      }
+      const current = modelRef.current;
+      if (!current) {
+        return;
+      }
+      const { key } = pressed;
+      const from = lastClicked.current;
+      if (mode === "only") {
+        setSelection(new Set([key]));
+        setFolderSelection(NOTHING_SELECTED);
+      } else {
+        setSelection((selected) =>
+          mode === "range" && from !== null && selected.size > 0
+            ? selectRange(selected, current.selectable, current.selectablePosition, from, key)
+            : toggleItem(selected, key),
+        );
+      }
+      lastClicked.current = key;
+    };
+    /** Opens a tile: an item in the viewer, a file in its own program, a subfolder on the page Folders. */
+    const open = (pressed: Pressed) => {
+      if ("folder" in pressed) {
+        openFolderRef.current?.(pressed.folder);
+      } else if (isFileKey(pressed.key)) {
+        backend.openFile(fileIdOf(pressed.key)).catch(fail);
+      } else {
+        setViewerIndex(modelRef.current?.position.get(pressed.key) ?? 0);
+        setViewerId(pressed.key);
+      }
+    };
+    const chosen = () => selectedRef.current;
+    const selecting = () => chosen().selection.size > 0 || chosen().folderSelection.size > 0;
+    /** The menu for a tile: selected alone first unless it is selected, as in Explorer; then for all that is. */
+    const menuFor = (pressed: Pressed, at: MenuPoint) => {
+      const isChosen = "folder" in pressed ? chosen().folderSelection.has(pressed.folder) : chosen().selection.has(pressed.key);
+      if (!isChosen) {
+        select(pressed, "only");
+      }
+      setMenu({ at, pressed });
+    };
+    return {
       onToggleGroup: (ids) => {
         setSelection((current) => toggleGroup(current, ids));
         lastClicked.current = ids[0] ?? null;
       },
-      onOpen: (id) => {
-        setViewerIndex(modelRef.current?.position.get(id) ?? 0);
-        setViewerId(id);
-      },
-      onSelect: (key, mode) => {
-        const current = modelRef.current;
-        if (!current) {
-          return;
-        }
-        const from = lastClicked.current;
-        if (mode === "only") {
-          setSelection(new Set([key]));
-          setFolderSelection(NOTHING_SELECTED);
+      onClickTile: (pressed, click) => {
+        const act = click.keyboard ? spaceAct(click) : clickAct(clicks, kindOfTile(pressed), click, selecting());
+        if (act === "open") {
+          open(pressed);
         } else {
-          setSelection((selected) =>
-            mode === "range" && from !== null
-              ? selectRange(selected, current.selectable, current.selectablePosition, from, key)
-              : toggleItem(selected, key),
+          select(pressed, act);
+        }
+      },
+      onOpenTile: open,
+      onCircle: (pressed, shift) => select(pressed, shift ? "range" : "toggle"),
+      onTileMenu: (pressed, at, way) => {
+        if (menuAct(clicks, way) === "toggle") {
+          select(pressed, "toggle");
+        } else {
+          menuFor(pressed, at);
+        }
+      },
+      onPress: (event, pressed) => {
+        const held = holdAct(clicks);
+        if (held) {
+          holdPress(event, HOLD_MS[clicks.holdTime], (at) =>
+            held === "toggle" ? select(pressed, "toggle") : menuFor(pressed, at),
           );
         }
-        lastClicked.current = key;
+        drag?.press(event, () => dragged.current(pressed));
       },
-      onOpenFile: (fileId) => {
-        backend.openFile(fileId).catch(fail);
-      },
-      onShowFile: (fileId, folderId) => navigate({ page: "folders", folder: folderId, select: { files: [fileId] } }),
-      onOpenFolder: (folderId) => openFolderRef.current?.(folderId),
-      onSelectFolder: (folderId, mode) => {
-        if (mode === "only") {
-          setSelection(NOTHING_SELECTED);
-          setFolderSelection(new Set([folderId]));
-          lastClicked.current = null;
-        } else {
-          setFolderSelection((current) => toggleItem(current, folderId));
+      onNothing: () => {
+        if (clicks.emptyClickClears) {
+          clear();
         }
       },
-      onClearSelection: clear,
-      onPress: drag ? (event, pressed) => drag.press(event, () => dragged.current(pressed)) : undefined,
-    }),
-    [backend, clear, drag, fail, navigate],
-  );
+      onShowFile: (fileId, folderId) => navigate({ page: "folders", folder: folderId, select: { files: [fileId] } }),
+    };
+  }, [backend, clear, clicks, drag, fail, navigate]);
 
   const selectedKeys = useMemo(() => (model ? inOrder(model, selection) : []), [model, selection]);
   const selectedItems = useMemo(() => selectedKeys.filter((key) => !isFileKey(key)), [selectedKeys]);
@@ -471,6 +548,46 @@ export function TimelineView({
     }
   };
 
+  /** Copy path: what is selected, a file's and a folder's from the tree, an item's asked for. */
+  const copySelectedPaths = () => {
+    if (!model) {
+      return;
+    }
+    const paths: (string | Promise<string>)[] = [];
+    for (const key of selectedKeys) {
+      if (isFileKey(key)) {
+        const file = fileOf(model, key);
+        const where = file ? tree.byId.get(file[6]) : undefined;
+        if (file && where) {
+          paths.push(pathIn(where.path, file[2]));
+        }
+      } else {
+        paths.push(backend.itemDetails(key).then((details) => details.path));
+      }
+    }
+    for (const id of selectedFolders) {
+      const node = tree.byId.get(id);
+      if (node) {
+        paths.push(node.path);
+      }
+    }
+    Promise.all(paths).then((all) => copyPaths(all, t, (shown) => toast.show(shown)), fail);
+  };
+
+  /** Remove from album, on an album of one's own: the items selected leave it. */
+  const removeFromOwnAlbum = () => {
+    if (!ownAlbum) {
+      return;
+    }
+    const ids = selectedItems;
+    backend.removeFromAlbum(ownAlbum.id, ids).then(() => {
+      toast.show({ message: t.removedFrom(ids.length, ownAlbum.name) });
+      clear();
+      library.itemsChanged();
+      library.reloadAlbums();
+    }, fail);
+  };
+
   // The keys of the timeline; the viewer has its own while it is open.
   const resize = useEffectEvent((step: number) => {
     const next = Math.min(5, Math.max(1, settings.thumbnailSize + step));
@@ -479,7 +596,7 @@ export function TimelineView({
     }
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (isTyping(event.target) || document.querySelector(".dialog-backdrop")) {
+    if (isTyping(event.target) || document.querySelector(".dialog-backdrop") || menu) {
       return;
     }
     const ctrl = event.ctrlKey || event.metaKey;
@@ -492,6 +609,10 @@ export function TimelineView({
       clear();
     } else if (event.key === "Delete" && selectedCount > 0) {
       operations.ask({ kind: "recycle", selection: operands, onDone: clear });
+    } else if (event.key === "F2" && selectedCount === 1) {
+      renameOne();
+    } else if (ctrl && event.shiftKey && (event.key === "c" || event.key === "C") && selectedCount > 0) {
+      copySelectedPaths();
     } else if (ctrl && (event.key === "+" || event.key === "=")) {
       resize(1);
     } else if (ctrl && event.key === "-") {
@@ -580,20 +701,7 @@ export function TimelineView({
                 <span className="btn-label">{t.slideshow}</span>
               </button>
               {ownAlbum && (
-                <button
-                  type="button"
-                  className={button}
-                  title={t.removeFromAlbum}
-                  onClick={() => {
-                    const ids = selectedItems;
-                    backend.removeFromAlbum(ownAlbum.id, ids).then(() => {
-                      toast.show({ message: t.removedFrom(ids.length, ownAlbum.name) });
-                      clear();
-                      library.itemsChanged();
-                      library.reloadAlbums();
-                    }, fail);
-                  }}
-                >
+                <button type="button" className={button} title={t.removeFromAlbum} onClick={removeFromOwnAlbum}>
                   <BookMinus size={18} strokeWidth={2} aria-hidden />
                   <span className="btn-label">{t.removeFromAlbum}</span>
                 </button>
@@ -698,6 +806,168 @@ export function TimelineView({
       </header>
     );
 
+  /** What the menu offers for what it was asked for on: a subfolder, a file, an item, or several at once. */
+  const tileMenu = (): { label: string; title: string | null; entries: MenuEntry[] } | null => {
+    if (!menu || !model) {
+      return null;
+    }
+    const total = selectedKeys.length + selectedFolders.length;
+    const [key] = selectedKeys;
+    const [folderId] = selectedFolders;
+    const tail: MenuEntry[] = [
+      {
+        label: t.copyTo,
+        icon: <Copy size={16} strokeWidth={2} />,
+        run: () => operations.ask({ kind: "copy", selection: operands, onDone: clear }),
+      },
+      {
+        label: t.moveTo,
+        icon: <FolderInput size={16} strokeWidth={2} />,
+        run: () => operations.ask({ kind: "move", selection: operands, onDone: clear }),
+      },
+      ...(total === 1
+        ? ([
+            { label: t.renameEllipsis, icon: <PencilLine size={16} strokeWidth={2} />, keys: "F2", run: renameOne },
+            {
+              label: t.copyPath,
+              icon: <Link size={16} strokeWidth={2} />,
+              keys: t.keyNames.copyPath,
+              run: copySelectedPaths,
+            },
+          ] satisfies MenuEntry[])
+        : []),
+      "divider",
+      {
+        label: t.moveToRecycleBin,
+        icon: <Trash size={16} strokeWidth={2} />,
+        keys: t.keyNames.delete,
+        run: () => operations.ask({ kind: "recycle", selection: operands, onDone: clear }),
+      },
+    ];
+    const inAlbums = (ids: readonly number[]): MenuEntry[] => [
+      {
+        label: t.addToAlbum,
+        icon: <BookPlus size={16} strokeWidth={2} />,
+        submenu: (close) => (
+          <AlbumPickerContent itemIds={ids} suggestedName={suggestedName} onAdded={clear} close={close} />
+        ),
+      },
+      ...(ownAlbum
+        ? [{ label: t.removeFromAlbum, icon: <BookMinus size={16} strokeWidth={2} />, run: removeFromOwnAlbum }]
+        : []),
+    ];
+    const inFolders: MenuEntry = {
+      label: t.showInFolders,
+      icon: <FolderTree size={16} strokeWidth={2} />,
+      run: () => showFirst("folders"),
+    };
+    const inExplorer: MenuEntry = {
+      label: t.showInExplorer,
+      icon: <FolderSearch size={16} strokeWidth={2} />,
+      run: () => showFirst("explorer"),
+    };
+    if (total === 1 && folderId !== undefined) {
+      const node = subfolders.find((each) => each.id === folderId);
+      return node
+        ? {
+            label: node.name,
+            title: null,
+            entries: folderMenuEntries(t, node, operations, {
+              open: () => onOpenFolder?.(node.id),
+              reveal: () => void backend.revealFolder(node.id).catch(fail),
+              copyPath: () => copyPaths([node.path], t, (shown) => toast.show(shown)),
+              onDone: clear,
+            }),
+          }
+        : null;
+    }
+    if (total === 1 && key !== undefined && isFileKey(key)) {
+      const file = fileOf(model, key);
+      return file
+        ? {
+            label: file[2],
+            title: null,
+            entries: [
+              {
+                label: t.open,
+                icon: <ExternalLink size={16} strokeWidth={2} />,
+                keys: t.keyNames.enter,
+                strong: true,
+                run: () => void backend.openFile(file[0]).catch(fail),
+              },
+              ...(folder === null ? [inFolders] : []),
+              inExplorer,
+              "divider",
+              ...tail,
+            ],
+          }
+        : null;
+    }
+    if (total === 1 && key !== undefined) {
+      const entry = entryOf(model, key);
+      return {
+        label: t.fileKinds[entry && kindOf(entry) === "video" ? "video" : "photo"],
+        title: null,
+        entries: [
+          {
+            label: t.open,
+            icon: <Eye size={16} strokeWidth={2} />,
+            keys: t.keyNames.enter,
+            strong: true,
+            run: () => {
+              setViewerIndex(model.position.get(key) ?? 0);
+              setViewerId(key);
+            },
+          },
+          {
+            label: t.slideshowFromHere,
+            icon: <MonitorPlay size={16} strokeWidth={2} />,
+            run: () => startSlideshow(model.order, key, false),
+          },
+          {
+            label: t.openInDefaultApp,
+            icon: <ExternalLink size={16} strokeWidth={2} />,
+            run: () => void backend.openInDefaultApp(key).catch(fail),
+          },
+          "divider",
+          ...inAlbums([key]),
+          folder === null
+            ? inFolders
+            : {
+                label: t.showInTimeline,
+                icon: <Images size={16} strokeWidth={2} />,
+                run: () => navigate({ page: "timeline", select: { items: [key] } }),
+              },
+          inExplorer,
+          "divider",
+          ...tail,
+        ],
+      };
+    }
+    if (total === 0) {
+      return null;
+    }
+    return {
+      label: t.selected(total),
+      title: t.selected(total),
+      entries: [
+        ...(onlyItems
+          ? [
+              {
+                label: t.slideshowOfThese,
+                icon: <MonitorPlay size={16} strokeWidth={2} />,
+                run: () => startSlideshow(selectedItems, null, false),
+              },
+              ...inAlbums(selectedItems),
+              "divider" as const,
+            ]
+          : []),
+        ...tail,
+      ],
+    };
+  };
+  const menuShown = tileMenu();
+
   let body: ReactNode = null;
   if (model && (model.selectable.length > 0 || subfolders.length > 0)) {
     body = (
@@ -712,6 +982,7 @@ export function TimelineView({
         folders={subfolders}
         folderSelection={folderSelection}
         whereOf={whereOf}
+        circles={settings.clicks.circles}
       />
     );
   } else if (model) {
@@ -752,6 +1023,15 @@ export function TimelineView({
         />
       )}
       {slideshow && <Slideshow entries={slideshow.entries} start={slideshow.start} onClose={endSlideshow} />}
+      {menu && menuShown && (
+        <ContextMenu
+          at={menu.at}
+          label={menuShown.label}
+          title={menuShown.title}
+          entries={menuShown.entries}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {operations.dialogs}
     </section>
   );

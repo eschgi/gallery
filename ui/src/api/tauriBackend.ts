@@ -85,6 +85,7 @@ export const tauriBackend: Backend = {
   moveTo: (selection, destination, transfer) =>
     invoke("move_to", { selection, destination: destination ?? null, transfer: transfer ?? null }),
   copyDropped: (folderId, transfer) => invoke("copy_dropped", { folderId, transfer: transfer ?? null }),
+  moveDropped: (folderId, transfer) => invoke("move_dropped", { folderId, transfer: transfer ?? null }),
   stopTransfer: (transfer) => invoke("stop_transfer", { transfer }),
   moveToRecycleBin: (selection) => invoke("move_to_recycle_bin", { selection }),
   rename: (target, name) => invoke("rename", { target, name }),

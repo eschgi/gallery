@@ -82,7 +82,9 @@ fn defaults() -> Map<String, Value> {
 mod tests {
     use super::*;
     use crate::db::{Db, Kind};
-    use crate::model::{GroupBy, SortField};
+    use crate::model::{
+        ClickPreset, ClickSettings, DragMode, GroupBy, HoldAction, SortField, TileClick, TouchHold, WhileSelected,
+    };
 
     #[test]
     fn defaults_until_changed() {
@@ -139,6 +141,56 @@ mod tests {
             .execute("update setting set value = '\"week\"' where key = 'groupBy'", [])
             .unwrap();
         assert_eq!(load(&connection).unwrap().group_by, GroupBy::Day);
+    }
+
+    #[test]
+    fn keeps_the_clicks_and_goes_back_to_explorer_for_clicks_it_cannot_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("library.sqlite"), Kind::Library).unwrap();
+        let connection = db.get().unwrap();
+        let explorer = ClickSettings::default();
+        assert_eq!(load(&connection).unwrap().clicks, explorer);
+        assert_eq!(
+            (explorer.photo_click, explorer.press_and_hold, explorer.drag),
+            (TileClick::Select, HoldAction::Nothing, DragMode::Move)
+        );
+        let phone = ClickSettings {
+            preset: ClickPreset::Phone,
+            photo_click: TileClick::Open,
+            file_click: TileClick::Open,
+            folder_click: TileClick::Open,
+            while_selected: WhileSelected::Add,
+            press_and_hold: HoldAction::Select,
+            tap: TileClick::Open,
+            touch_hold: TouchHold::Select,
+            ..ClickSettings::default()
+        };
+        let patch = SettingsPatch {
+            clicks: Some(phone.clone()),
+            ..SettingsPatch::default()
+        };
+        assert_eq!(update(&connection, &patch).unwrap().clicks, phone);
+        assert_eq!(load(&connection).unwrap().clicks, phone);
+
+        // A choice missing takes its default; one this version does not know takes them all back to Explorer.
+        connection
+            .execute(
+                "update setting set value = '{\"preset\":\"own\",\"tap\":\"open\"}' where key = 'clicks'",
+                [],
+            )
+            .unwrap();
+        let clicks = load(&connection).unwrap().clicks;
+        assert_eq!(
+            (clicks.preset, clicks.tap, clicks.drag),
+            (ClickPreset::Own, TileClick::Open, DragMode::Move)
+        );
+        connection
+            .execute(
+                "update setting set value = '{\"preset\":\"own\",\"drag\":\"link\"}' where key = 'clicks'",
+                [],
+            )
+            .unwrap();
+        assert_eq!(load(&connection).unwrap().clicks, explorer);
     }
 
     #[test]

@@ -4,6 +4,8 @@
 
 import type {
   DeviceKind,
+  DragMode,
+  DropMode,
   ErrorCode,
   FileKind,
   GroupBy,
@@ -152,6 +154,11 @@ export function makeEn(f: Formatter) {
     removeFromAlbum: "Remove from album",
     renameEllipsis: "Rename…",
     moreActions: "More",
+    // Gallery's menu on a tile or a folder, and the keys it names
+    pathsCopied: (count: number) => (one(count) ? "Copied the path" : `Copied ${n(count)} paths`),
+    pathsNotCopied: "The path could not be copied",
+    slideshowFromHere: "Slideshow from here",
+    slideshowOfThese: "Slideshow of these",
 
     // Where Copy to… and Move to… go, renaming, and a new folder
     copyWhatTo: (itemCount: number, fileCount: number, folderCount: number) =>
@@ -215,12 +222,14 @@ export function makeEn(f: Formatter) {
     moveStoppedWhole: (count: number): string =>
       one(count) ? "Stopped: the folder is where it was, whole" : "Stopped: the folders are where they were, whole",
     droppedIn: (destination: string) => `Copied what you dropped to ${destination}`,
+    droppedMovedIn: (destination: string) => `Moved what you dropped to ${destination}`,
     // A copy or a move as it goes, in its card at the bottom of the window.
     transferWhat: (itemCount: number, fileCount: number, folderCount: number) =>
       itemCount + fileCount + folderCount === 0 ? "nothing" : what(itemCount, fileCount, folderCount),
     transferCopying: (things: string, where: string) => `Copying ${things} to ${where}`,
     transferMoving: (things: string, where: string) => `Moving ${things} to ${where}`,
     transferCopyingDropped: (where: string) => `Copying what you dropped to ${where}`,
+    transferMovingDropped: (where: string) => `Moving what you dropped to ${where}`,
     transferBytes: (done: string, total: string) => `${done} of ${total}`,
     transferPreparing: "Getting ready…",
     transferAnotherDrive: (name: string) =>
@@ -231,12 +240,29 @@ export function makeEn(f: Formatter) {
     // Dragging what is selected, or a tile, onto a folder.
     dragMoveTo: (name: string) => `Move to ${name}`,
     dragCopyTo: (name: string) => `Copy to ${name}`,
-    dragCopyHint: "Ctrl: copy instead",
-    dragMoveHint: "Without Ctrl: move",
+    dragAskTo: (name: string) => `Move or copy to ${name}`,
+    /** What a key does while dragging, set to move, copy or ask: held (the key that changes it), or not. */
+    dragHint: (mode: DragMode, held: "ctrl" | "shift" | null): string | null => {
+      if (held === "ctrl") {
+        return mode === "ask" ? "Without Ctrl: ask" : "Without Ctrl: move";
+      }
+      if (held === "shift") {
+        return mode === "ask" ? "Without Shift: ask" : "Without Shift: copy";
+      }
+      return mode === "move" ? "Ctrl: copy instead" : mode === "copy" ? "Shift: move instead" : "Ctrl: copy · Shift: move";
+    },
     dragIntoItself: "A folder cannot go into itself",
     dragAlreadyHere: "Already here",
     dragOntoFolder: "Onto a folder in the tree, or a folder's tile",
-    dropOntoFolder: "Onto a folder, to copy it there",
+    dropOntoFolder: (mode: DropMode): string =>
+      mode === "copy"
+        ? "Onto a folder, to copy it there"
+        : mode === "move"
+          ? "Onto a folder, to move it there"
+          : "Onto a folder: Gallery asks what to do",
+    // A drop that asks
+    dragAskTitle: (things: string, where: string) => `${things} into ${where}`,
+    dropAskTitle: (where: string) => `What you dropped, into ${where}`,
     recycleWhatQuestion: (itemCount: number, fileCount: number, folderCount: number) =>
       itemCount + fileCount + folderCount === 1
         ? itemCount === 1
@@ -337,7 +363,17 @@ export function makeEn(f: Formatter) {
     frameSaved: (name: string) => `Saved as ${name}, beside the video`,
     volume: "Volume",
     keyboardShortcuts: "Keyboard shortcuts",
-    keyNames: { space: "Space", shift: "Shift", esc: "Esc", enter: "Enter", tab: "Tab", ctrlEnter: "Ctrl Enter", backspace: "Backspace" },
+    keyNames: {
+      space: "Space",
+      shift: "Shift",
+      esc: "Esc",
+      enter: "Enter",
+      tab: "Tab",
+      ctrlEnter: "Ctrl Enter",
+      backspace: "Backspace",
+      delete: "Del",
+      copyPath: "Ctrl+Shift+C",
+    },
     keys: {
       playPause: "Play or pause",
       seekShort: "5 seconds back or forward",
@@ -538,6 +574,92 @@ export function makeEn(f: Formatter) {
     accents: { blue: "Blue", violet: "Violet", teal: "Teal", lime: "Lime", amber: "Amber", rose: "Rose" },
     language: "Language",
     languageNote: "The app’s words. Dates and numbers follow Windows’ regional format.",
+    // Settings › Clicks and selection
+    clicksTitle: "Clicks and selection",
+    clicksNote: "How a click, a press and a drag work on photos, files and folders, everywhere in Gallery.",
+    clickPresets: { explorer: "As in Explorer", phone: "As on a phone", own: "My own" },
+    clickPresetDetails: {
+      explorer: "One click selects, a double-click opens, Ctrl + click adds one more.",
+      phone: "One click opens. Press and hold selects, and then a click adds one more.",
+      own: "Each choice as you like it, for photos, files and folders apart.",
+    },
+    clickGroups: { clicking: "Clicking a tile", dragging: "Dragging", touch: "On a touchscreen" },
+    clickRows: {
+      photoClick: { label: "One click on a photo or a video", detail: "In the timeline, an album, the search and Folders" },
+      fileClick: { label: "One click on another file", detail: "A PDF, a document, music, an archive" },
+      folderClick: { label: "One click on a folder", detail: "A subfolder’s tile on the page Folders" },
+      whileSelected: { label: "One click while something is selected", detail: "Once one is selected, the next click" },
+      pressAndHold: { label: "Press and hold", detail: "The mouse button held down on a tile" },
+      holdTime: { label: "How long to hold", detail: "Before a press counts as held" },
+      rightClick: { label: "Right-click", detail: "On a tile" },
+      circles: { label: "The circle on each tile", detail: "A click on it adds or takes away one" },
+      emptyClickClears: { label: "A click where there is nothing", detail: "Clears the selection" },
+      drag: { label: "Dragging onto a folder", detail: "A tile, or a folder of the tree" },
+      fromExplorer: { label: "Dropped from Explorer", detail: "Files and folders from outside Gallery" },
+      tap: { label: "A tap", detail: "With a finger or a pen" },
+      touchHold: { label: "Touch and hold", detail: "A finger held on a tile" },
+    },
+    clickOptions: {
+      selectIt: "Selects it",
+      openIt: "Opens it",
+      selectOnly: "Selects only it",
+      addOrTakeAway: "Adds or takes away",
+      stillOpens: "Still opens",
+      openMenu: "Opens the menu",
+      nothing: "Nothing",
+      short: "Short",
+      normal: "Normal",
+      long: "Long",
+      underPointer: "Under the pointer",
+      always: "Always",
+      never: "Never",
+      moveCtrlCopies: "Moves · Ctrl copies",
+      copyShiftMoves: "Copies · Shift moves",
+      askEachTime: "Asks each time",
+      copyIn: "Copies it in",
+      moveIn: "Moves it in",
+    },
+    clicksFixed:
+      "Whatever is set, a double-click opens, Ctrl + click adds or takes away one, Shift + click selects all between, Enter opens what has the focus and Space selects it. How quick a double-click is, Windows sets.",
+    // What is set, in a line: which kinds one click opens (`kinds`, listed, `count` of the three), what a press held
+    // does, and what a click does once something is selected.
+    clicksOpen: (kinds: string, count: number) =>
+      count >= 3
+        ? "One click opens"
+        : count <= 0
+          ? "One click selects, a double-click opens"
+          : `One click opens ${kinds} and selects the rest`,
+    clickKinds: { photos: "photos and videos", files: "other files", folders: "folders" },
+    clicksHold: { select: "press and hold selects", menu: "press and hold opens the menu" },
+    clicksThen: { add: "then a click adds", open: "a click still opens" },
+    tryIt: "Try it",
+    tryNames: { alps: "Alps.jpg", lake: "Lake.jpg", tickets: "Tickets.pdf", trips: "Trips" },
+    tryWays: {
+      click: "Click",
+      doubleClick: "Double-click",
+      ctrlClick: "Ctrl + click",
+      shiftClick: "Shift + click",
+      circle: "The circle",
+      hold: "Press and hold",
+      rightClick: "Right-click",
+      tap: "A tap",
+      touchHold: "Touch and hold",
+      key: "The keyboard",
+      nothing: "A click where there is nothing",
+    },
+    tryDid: {
+      opensPhoto: (name: string) => `${name} opens in the viewer`,
+      opensFile: (name: string) => `${name} opens in its own program`,
+      opensFolder: (name: string) => `the folder ${name} opens`,
+      selected: (name: string) => `selected ${name}`,
+      selectedOnly: (name: string) => `selected only ${name}`,
+      added: (name: string) => `added ${name}`,
+      tookAway: (name: string) => `took away ${name}`,
+      range: "selected all between",
+      menu: "Gallery’s menu opens",
+      cleared: "nothing is selected now",
+      kept: "the selection stays",
+    },
     sameAsWindows: "Same as Windows",
     about: "About",
     version: (version: string) => `Gallery ${version}`,

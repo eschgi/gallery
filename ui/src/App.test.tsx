@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMockBackend, type MockBackend } from "./api/mock";
 import { App } from "./App";
+import { EXPLORER_CLICKS, PHONE_CLICKS } from "./clicks/clicks";
 
 /** The tiles of the page shown: its grid, not the tree beside it. */
 function grid() {
@@ -148,6 +149,178 @@ describe("the timeline", () => {
     expect(screen.getByRole("menuitemradio", { name: "Month" })).toBeDisabled();
     expect(screen.getByRole("menuitemradio", { name: "Month" })).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByRole("heading", { name: "November 2026" })).not.toBeInTheDocument();
+  });
+});
+
+describe("clicks", () => {
+  it("opens Gallery's menu with a right-click, for the tile or for all that is selected", async () => {
+    const user = userEvent.setup();
+    start();
+    const tiles = await screen.findAllByRole("button", { name: /^(Photo|Video) of / });
+    await user.pointer({ keys: "[MouseRight]", target: tiles[0]! });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "OpenEnter",
+      "Slideshow from here",
+      "Open in the default app",
+      "Add to album",
+      "Show in Folders",
+      "Show in Explorer",
+      "Copy to…",
+      "Move to…",
+      "Rename…F2",
+      "Copy pathCtrl+Shift+C",
+      "Move to the Recycle BinDel",
+    ]);
+    // The right-click selected the tile, as in Explorer.
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await user.click(within(menu).getByRole("menuitem", { name: /^Rename/ }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Rename" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    // On one of several selected, it is for all of them; Esc closes it and keeps them.
+    await user.keyboard("{Control>}");
+    await user.click(tiles[1]!);
+    await user.keyboard("{/Control}");
+    await user.pointer({ keys: "[MouseRight]", target: tiles[1]! });
+    const several = await screen.findByRole("menu", { name: "2 selected" });
+    expect(within(several).getByRole("menuitem", { name: "Slideshow of these" })).toBeInTheDocument();
+    expect(within(several).queryByRole("menuitem", { name: /^Rename/ })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+  });
+
+  it("renames with F2 and copies the path with Ctrl+Shift+C", async () => {
+    const user = userEvent.setup();
+    start();
+    const tiles = await screen.findAllByRole("button", { name: /^(Photo|Video) of / });
+    await user.click(tiles[0]!);
+    await user.keyboard("{F2}");
+    expect(await screen.findByRole("dialog", { name: "Rename" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.keyboard("{Control>}{Shift>}C{/Shift}{/Control}");
+    expect(await screen.findByText("Copied the path")).toBeInTheDocument();
+    // The item's own path, as the backend gives it.
+    expect(await navigator.clipboard.readText()).toMatch(/^[A-Z]:\\.+\\[^\\]+\.\w+$/);
+  });
+
+  it("goes as on a phone when set so: a click opens, a press held selects, and then a click adds", async () => {
+    const user = userEvent.setup();
+    start({ settings: { clicks: PHONE_CLICKS } });
+    const tiles = await screen.findAllByRole("button", { name: /^(Photo|Video) of / });
+    await user.click(tiles[0]!);
+    expect(await screen.findByRole("button", { name: "Open in the default app" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Open in the default app" })).not.toBeInTheDocument());
+
+    await user.pointer({ keys: "[MouseLeft>]", target: tiles[1]! });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 650)));
+    await user.pointer({ keys: "[/MouseLeft]", target: tiles[1]! });
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open in the default app" })).not.toBeInTheDocument();
+    await user.click(tiles[2]!);
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await user.click(tiles[1]!);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+  });
+
+  it("is set in Settings, where Try it does what is set", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    const card = (await screen.findByRole("heading", { name: "Clicks and selection" })).closest("section")!;
+    const inCard = within(card as HTMLElement);
+    expect(inCard.getByRole("radio", { name: /^As in Explorer/ })).toHaveAttribute("aria-checked", "true");
+    await user.click(inCard.getByRole("button", { name: "Alps.jpg" }));
+    expect(inCard.getByRole("status")).toHaveTextContent("Click: selected Alps.jpg");
+    await user.dblClick(inCard.getByRole("button", { name: "Tickets.pdf" }));
+    expect(inCard.getByRole("status")).toHaveTextContent("Double-click: Tickets.pdf opens in its own program");
+
+    await user.click(inCard.getByRole("radio", { name: /^As on a phone/ }));
+    expect(inCard.getByRole("radio", { name: /^As on a phone/ })).toHaveAttribute("aria-checked", "true");
+    await user.click(inCard.getByRole("button", { name: "Trips" }));
+    expect(inCard.getByRole("status")).toHaveTextContent("Click: the folder Trips opens");
+
+    // Any choice of one's own makes the preset My own.
+    const rightClick = inCard.getByRole("group", { name: "Right-click" });
+    await user.click(within(rightClick).getByRole("button", { name: "Selects it" }));
+    expect(inCard.getByRole("radio", { name: /^My own/ })).toHaveAttribute("aria-checked", "true");
+    await user.pointer({ keys: "[MouseRight]", target: inCard.getByRole("button", { name: "Lake.jpg" }) });
+    expect(inCard.getByRole("status")).toHaveTextContent("Right-click: added Lake.jpg");
+    expect(inCard.queryByRole("group", { name: "How long to hold" })).toBeInTheDocument();
+    await waitFor(async () => expect((await mock.settings()).clicks).toEqual({ ...PHONE_CLICKS, preset: "own", rightClick: "select" }));
+  });
+
+  it("asks what a drop does when set to, and moves in what Explorer drops when set to", async () => {
+    const user = userEvent.setup();
+    const mock = start({ settings: { clicks: { ...EXPLORER_CLICKS, preset: "own", drag: "ask", fromExplorer: "move" } } });
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.click(within(tree).getByRole("button", { name: /^Pictures/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
+    const row = (name: string) =>
+      within(tree)
+        .getByRole("button", { name: new RegExp(`^${name}`) })
+        .closest<HTMLElement>(".folder-tree-row")!;
+    const before = document.elementFromPoint;
+    let under: Element | null = null;
+    document.elementFromPoint = () => under;
+    try {
+      const tile = grid().getByRole("button", { name: /^Saved Pictures/ });
+      under = row("Videos");
+      await user.pointer([
+        { keys: "[MouseLeft>]", target: tile, coords: { clientX: 10, clientY: 10 } },
+        { target: row("Videos"), coords: { clientX: 60, clientY: 40 } },
+        { keys: "[/MouseLeft]", target: row("Videos"), coords: { clientX: 60, clientY: 40 } },
+      ]);
+      const asking = await screen.findByRole("menu", { name: "Saved Pictures into Videos" });
+      expect(within(asking).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        "Move here",
+        "Copy here",
+        "Cancel",
+      ]);
+      await user.click(within(asking).getByRole("menuitem", { name: "Copy here" }));
+      expect(await screen.findByText("Copied 1 folder to C:\\Users\\Anna\\Videos")).toBeInTheDocument();
+      expect(grid().getByRole("button", { name: /^Saved Pictures/ })).toBeInTheDocument();
+
+      under = row("Screenshots");
+      act(() => mock.explorerDrop([{ name: "Packing list.txt", sizeBytes: 120 }], { x: 5, y: 5 }));
+      expect(
+        await screen.findByText("Moved what you dropped to C:\\Users\\Anna\\Pictures\\Screenshots"),
+      ).toBeInTheDocument();
+    } finally {
+      document.elementFromPoint = before;
+    }
+  });
+
+  it("offers a folder's menu in the tree, by a right-click or its ⋯", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.pointer({ keys: "[MouseRight]", target: within(tree).getByRole("button", { name: /^Screenshots/ }) });
+    const menu = await screen.findByRole("menu", { name: "Screenshots" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "OpenEnter",
+      "New folder in it",
+      "Show in Explorer",
+      "Copy to…",
+      "Move to…",
+      "Rename…F2",
+      "Copy pathCtrl+Shift+C",
+      "Move to the Recycle BinDel",
+    ]);
+    await user.click(within(menu).getByRole("menuitem", { name: "New folder in it" }));
+    expect(await screen.findByRole("dialog", { name: "New folder in Screenshots" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(within(tree).getByRole("button", { name: "More for Pictures" }));
+    const root = await screen.findByRole("menu", { name: "Pictures" });
+    expect(within(root).getByRole("menuitem", { name: "Remove from the library…" })).toBeInTheDocument();
+    expect(within(root).queryByRole("menuitem", { name: "Move to…" })).not.toBeInTheDocument();
   });
 });
 

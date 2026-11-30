@@ -113,21 +113,36 @@ the repository; what was decided is written down here.
   folders*, both on; *Start*. Browsing starts at once while indexing runs. Beside them, a mosaic of horizons drawn in
   the theme's colours: the app has no photos of the user's yet, and ships none.
 - **Folders**: the library folders and every folder in them as a tree on the left (*Folders*), each with how many items
-  and files it holds itself, those on the way to the folder shown open, and *Add a folder* below. A folder's ⋯ offers
-  *New folder in it*, *Rename…*, *Move to…* and *Move to the Recycle Bin*, a library folder's *New folder in it* and
-  *Remove from the library…*, which asks first. Beside the tree the folder chosen: where it is (*Photos › 2026 › 2026-11
-  Alps weekend*, each step a way back up) with what it holds (*2 folders, 9 items and 2 files*), *New folder*, *Show in
-  Explorer*, the sort and the size; its subfolders as tiles (*Camera Roll · 963 items*, a click selects one, a
-  double-click opens it), then its photos, videos and other files as the timeline shows a day, all of them. The
-  selection holds subfolders too, with the same bar. *Show in Folders*, from the timeline, the viewer, the search or
-  From phone, opens the folder with what it showed selected and in view. A folder with nothing in it says *Nothing in
-  this folder*. What is selected, a tile pressed, or a folder's row in the tree, dragged onto a folder (a row of the
-  tree, a subfolder's tile, or the folder shown) moves there, and with Ctrl it is copied, as in Explorer. Beside the
-  pointer go its thumbnails with how many, and what a drop does: *Move to Trips* (*Ctrl: copy instead*), *Copy to
-  Trips*, *A folder cannot go into itself*, *Already here*, or *Onto a folder in the tree, or a folder's tile*; the
+  and files it holds itself, those on the way to the folder shown open, and *Add a folder* below. A folder's menu (a
+  right-click on its row, the menu key, or its ⋯) offers *Open*, *New folder in it*, *Show in Explorer*, *Copy to…*,
+  *Move to…*, *Rename…*, *Copy path* and *Move to the Recycle Bin*; a library folder's *Open*, *New folder in it*, *Show
+  in Explorer*, *Copy path* and *Remove from the library…*, which asks first. Beside the tree the folder chosen: where
+  it is (*Photos › 2026 › 2026-11 Alps weekend*, each step a way back up) with what it holds (*2 folders, 9 items and 2
+  files*), *New folder*, *Show in Explorer*, the sort and the size; its subfolders as tiles (*Camera Roll · 963 items*,
+  which a click selects and a double-click opens, unless *Clicks and selection* says otherwise), then its photos, videos
+  and other files as the timeline shows a day, all of them. The selection holds subfolders too, with the same bar. *Show
+  in Folders*, from the timeline, the viewer, the search or From phone, opens the folder with what it showed selected
+  and in view. A folder with nothing in it says *Nothing in this folder*. What is selected, a tile pressed, or a
+  folder's row in the tree, dragged onto a folder (a row of the tree, a subfolder's tile, or the folder shown) moves
+  there, as in Explorer; with Ctrl it is copied and with Shift moved, whatever is set. Set to *Copies · Shift moves* a
+  drag copies; set to *Asks each time*, a menu where it is dropped asks: *Saved Pictures into Videos*, *Move here* (in
+  bold), *Copy here*, *Cancel*. Beside the pointer go its thumbnails with how many, and what a drop does: *Move to
+  Trips* (*Ctrl: copy instead*), *Copy to Trips* (*Shift: move instead*), *Move or copy to Trips* (*Ctrl: copy · Shift:
+  move*), *A folder cannot go into itself*, *Already here*, or *Onto a folder in the tree, or a folder's tile*; the
   folder under it is marked in the accent. Held over a closed folder of the tree for a moment, it opens; near the edge
   of the tree or the grid, they scroll; Esc cancels. A library folder is not dragged. Files and folders dragged from
-  Explorer onto a folder are copied in (*Copy to Screenshots*, then *Copied what you dropped to …*).
+  Explorer onto a folder are copied in (*Copy to Screenshots*, then *Copied what you dropped to …*), moved in (*Moved
+  what you dropped to …*), or a menu asks, as *Dropped from Explorer* says.
+- **Gallery's menu**, at the pointer: a right-click on a tile (unless set to select), the menu key or Shift+F10, a press
+  held or a finger held where set so. It is for the tile, which it selects alone first unless it is selected, or for all
+  that is selected with it, as in Explorer. For a photo or a video: *Open* (in bold, with *Enter*), *Slideshow from
+  here*, *Open in the default app*, *Add to album ›* (the picker beside it), *Show in Folders* (on the page Folders
+  *Show in the timeline*), *Show in Explorer*, *Copy to…*, *Move to…*, *Rename…* (*F2*), *Copy path* (*Ctrl+Shift+C*)
+  and *Move to the Recycle Bin* (*Del*); for another file *Open*, *Show in Folders*, *Show in Explorer* and the same
+  operations; for a subfolder the folder's menu; for several, under *3 selected*, *Slideshow of these* and *Add to album
+  ›* while only photos and videos are selected, *Copy to…*, *Move to…* and *Move to the Recycle Bin*. Up and Down go
+  through it, Right opens the submenu; a press elsewhere, Esc or a scroll closes it. The browser's own menu shows
+  nowhere but in a field and in text that can be selected.
 - **A copy or a move that takes long** (to another drive, or many bytes) shows a card at the bottom of the window once
   it has taken more than a moment: *Moving Camera Roll to Photos*, how far in percent, *Stop*, a bar, *181 of 963 files
   · 1.3 GB of 6.9 GB · less than a minute left*, and for a folder going to another drive *Another drive: all of it is
@@ -164,7 +179,22 @@ the repository; what was decided is written down here.
   phone on the same network?* At the end *8 files sent*, where they are, *setup.exe is a program, so it waits on ANNA-PC
   until someone there keeps it*, and *Send more*. After the page closed, the files to choose again (*Choose them
   again*, *Leave them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
-- **Settings**: *Folders* (each library folder with its name, its path, what it holds and its state, and ⋯ with *Open
+- **Settings**: *Clicks and selection* first, as wide as both columns: *How a click, a press and a drag work on photos,
+  files and folders, everywhere in Gallery.* Three presets as cards, *As in Explorer* (the default), *As on a phone* and
+  *My own*; beside them every choice behind them, each a segmented control: under *Clicking a tile* one click on a photo
+  or a video, on another file and on a folder (*Selects it* or *Opens it*), one click while something is selected
+  (*Selects only it*, *Adds or takes away*, *Still opens*), *Press and hold* (*Selects it*, *Opens the menu*, *Nothing*)
+  and, unless *Nothing*, *How long to hold* (*Short* 0.3 s, *Normal* 0.5 s, *Long* 0.8 s), *Right-click* (*Opens the
+  menu*, *Selects it*), *The circle on each tile* (*Under the pointer*, *Always*, *Never*) and *A click where there is
+  nothing* (a switch, *Clears the selection*); under *Dragging* *Dragging onto a folder* (*Moves · Ctrl copies*, *Copies
+  · Shift moves*, *Asks each time*) and *Dropped from Explorer* (*Copies it in*, *Moves it in*, *Asks each time*); under
+  *On a touchscreen* *A tap* (*Selects it*, *Opens it*) and *Touch and hold* (*Selects it*, *Opens the menu*). A choice
+  changed makes the preset *My own*, or the preset it now matches. Below them what holds whatever is set: a double-click
+  opens, Ctrl + click adds or takes away one, Shift + click selects all between, Enter opens and Space selects. Under
+  the presets *Try it*: what is set in a line (*One click selects, a double-click opens*), four tiles (*Alps.jpg* and
+  *Lake.jpg*, drawn, *Tickets.pdf* and *Trips*) that do what is set, and what happened (*Press and hold: selected
+  Lake.jpg*). Then
+  *Folders* (each library folder with its name, its path, what it holds and its state, and ⋯ with *Open
   in Folders*, *Read it again* and *Remove*; *Add a folder*; that what a phone sends shows too, its folders under From
   phone; *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the two folders what a phone
   sends goes into, *Photos and videos* and *Everything else*, each with *Open the folder* and *Change…*; *Receive from
@@ -184,12 +214,17 @@ the repository; what was decided is written down here.
 | Input | Does |
 | --- | --- |
 | Click a day's circle (a month's, grouped by month) | selects the whole day or month, or deselects it when all of it is selected; a dash shows one partly selected |
-| Click an item, a file's tile or a subfolder's | selects it alone, as in Explorer; nothing opens |
-| Ctrl-click, or a tile's circle | selects or deselects it, keeping the rest; the circle shows on hover, and on every tile while something is selected |
+| Click an item, a file's tile or a subfolder's | selects it alone, as in Explorer; or opens it, or adds it while something is selected, as *Clicks and selection* says |
+| Ctrl-click, or a tile's circle | selects or deselects it, keeping the rest; the circle shows on hover, and on every tile while something is selected (or always, or never, as set) |
 | Shift-click | selects every item between the last one clicked and this one |
 | Double-click, or Enter | opens it: an item in the viewer, a file in its own program, a subfolder on the page Folders |
-| Click where there is nothing | clears the selection |
-| Drag onto a folder (Folders) | moves what is selected, or the tile dragged, into it; with Ctrl copies it; Esc cancels |
+| Space | selects the tile that has the focus; with Ctrl one more or one less, with Shift a range |
+| Right-click, the menu key, Shift+F10 | Gallery's menu for the tile, or for all that is selected with it; a right-click selects instead where set so |
+| Press and hold, touch and hold | as set: selects the tile, or opens Gallery's menu; the mouse's does nothing by default |
+| Click where there is nothing | clears the selection, unless set otherwise |
+| Drag onto a folder (Folders) | moves what is selected, or the tile dragged, into it, copies it, or asks, as set; Ctrl copies and Shift moves; Esc cancels |
+| F2 | renames the one item, file or folder selected |
+| Ctrl+Shift+C | copies the paths of what is selected, one a line (*Strg+Umschalt+C*, *Ctrl+Maiusc+C*) |
 | Ctrl+A, Esc | selects everything shown, files and subfolders too; clears the selection (in the viewer: back to the timeline) |
 | Ctrl+B | collapses the sidebar to a rail of icons, and opens it again (*Strg B* in German) |
 | Ctrl+K | goes to *Search albums* (the German UI writes *Strg K*, as German keyboards do); in its list ↑ ↓ choose, Enter opens, Esc closes |
@@ -276,6 +311,10 @@ in every language, though Italian writes its weekdays and months small inside a 
 | *waits for you*, *Keep…*, *Delete* | *wartet auf Sie*, *Behalten…*, *Löschen* | *ti aspetta*, *Tieni…*, *Elimina* | a program a phone sent, held until it is kept (into the files folder) or deleted (into the Recycle Bin) |
 | *Arrivals*, delivery | *Angekommen*, Lieferung | *Arrivi*, consegna | what arrived this week; the files a phone chose at once |
 | *Copy to…* | *Kopieren nach…* | *Copia in…* | copies the selection into a folder |
+| *Move here*, *Copy here* | *Hierher verschieben*, *Hierher kopieren* | *Sposta qui*, *Copia qui* | the choices where a folder is chosen, and where a drop asks |
+| *Copy path* | *Pfad kopieren* | *Copia il percorso* | puts the paths of what is selected on the clipboard |
+| *Clicks and selection*, *As in Explorer*, *As on a phone*, *My own* | *Klicken und Auswählen*, *Wie im Explorer*, *Wie auf dem Handy*, *Eigene* | *Clic e selezione*, *Come in Esplora file*, *Come sul telefono*, *Personalizzate* | how a click, a press and a drag work, in Settings, and its presets |
+| *Press and hold*, *Touch and hold*, *Try it* | *Gedrückt halten*, *Berühren und halten*, *Ausprobieren* | *Tenere premuto*, *Tocca e tieni premuto*, *Prova* | a press held with the mouse, a finger held; the tiles in Settings that do what is set |
 | *Move to…* | *Verschieben nach…* | *Sposta in…* | moves the selection's files and folders into a folder, as Explorer's *Move to* |
 | *Stop* | *Stoppen* | *Interrompi* | ends a long copy or move between files, keeping what is done |
 | *Move to the Recycle Bin* | *In den Papierkorb verschieben* | *Sposta nel Cestino* | delete: the file can be put back from the Recycle Bin |

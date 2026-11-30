@@ -15,7 +15,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
-import type { FolderNode, GroupBy, TimelineEntry } from "../api/types";
+import type { Circles, FolderNode, GroupBy, TimelineEntry } from "../api/types";
 import { useI18n } from "../i18n/i18n";
 import {
   cellFor,
@@ -29,10 +29,9 @@ import {
 } from "../layout/justified";
 import { useBackend, useNavigation } from "../state/app";
 import { groupState, selectedCount, type Selection } from "../state/selection";
-import { countsHere } from "../components/doubleClick";
 import { useDropTarget } from "../folders/drag";
 import { useFoldersOnTheWay } from "../folders/transfers";
-import { FileTile, FolderTile, ItemCell, noTextSelection, opener, selectModeOf, type CellHandlers } from "./Cells";
+import { FileTile, FolderTile, ItemCell, noTextSelection, tileEvents, type CellHandlers } from "./Cells";
 import { entryAt, fileKey, kindOf, type TimelineModel } from "./model";
 import { Scrubber } from "./Scrubber";
 
@@ -46,8 +45,8 @@ const FALLBACK_HEIGHT = 840;
 export interface GridHandlers extends CellHandlers {
   /** A day's or a month's circle, with its items' ids and its files' keys. */
   onToggleGroup(ids: readonly number[]): void;
-  /** A click where there is nothing. */
-  onClearSelection(): void;
+  /** A press where there is nothing: it clears the selection, as set. */
+  onNothing(): void;
 }
 
 interface TileProps {
@@ -61,7 +60,7 @@ interface TileProps {
   handlers: GridHandlers;
 }
 
-/** A photo or a video in a day's row: a click selects it, a double-click or Enter opens it in the viewer. */
+/** A photo or a video in a day's row: a double-click, or Enter, opens it in the viewer. */
 const Tile = memo(function Tile({ entry, day, top, left, width, height, selected, handlers }: TileProps) {
   const backend = useBackend();
   const { t, f } = useI18n();
@@ -69,14 +68,6 @@ const Tile = memo(function Tile({ entry, day, top, left, width, height, selected
   const [id, , kindCode, durationMs, minuteOfDay, stamp] = entry;
   const kind = kindOf(entry);
   const time = f.minuteOfDay(minuteOfDay);
-  const select = (event: MouseEvent) => {
-    if (countsHere(event)) {
-      handlers.onSelect(id, selectModeOf(event));
-    }
-  };
-  const check = (event: MouseEvent) => {
-    handlers.onSelect(id, event.shiftKey ? "range" : "toggle");
-  };
   return (
     <div
       className="tile"
@@ -89,10 +80,7 @@ const Tile = memo(function Tile({ entry, day, top, left, width, height, selected
         className="tile-open"
         aria-label={t.itemLabel(kind, day ? f.day(day) : null, time)}
         aria-pressed={selected}
-        onClick={select}
-        onMouseDown={noTextSelection}
-        onPointerDown={(event) => handlers.onPress?.(event, { key: id })}
-        {...opener(() => handlers.onOpen(id))}
+        {...tileEvents(handlers, { key: id })}
       >
         {!failed && (
           <img
@@ -115,7 +103,7 @@ const Tile = memo(function Tile({ entry, day, top, left, width, height, selected
         className="tile-check"
         aria-pressed={selected}
         aria-label={selected ? t.deselectItem(kind, time) : t.selectItem(kind, time)}
-        onClick={check}
+        onClick={(event: MouseEvent) => handlers.onCircle({ key: id }, event.shiftKey)}
         onMouseDown={noTextSelection}
       >
         <Check size={14} strokeWidth={3} aria-hidden />
@@ -292,6 +280,7 @@ export function TimelineGrid({
   folders = NO_FOLDERS,
   folderSelection = NO_KEYS,
   whereOf = null,
+  circles,
 }: {
   model: TimelineModel;
   rowHeight: number;
@@ -306,6 +295,8 @@ export function TimelineGrid({
   folderSelection?: ReadonlySet<number>;
   /** Where a file is, by its folder's id, below its tile; null where the page shows one folder. */
   whereOf?: ((folderId: number) => string) | null;
+  /** When the circle on each tile shows. */
+  circles: Circles;
 }) {
   const { scrollMemory } = useNavigation();
   const { t } = useI18n();
@@ -450,18 +441,23 @@ export function TimelineGrid({
   // On the page Folders: the folder under what is dragged, and those on their way to another drive.
   const dropTarget = useDropTarget();
   const onItsWay = useFoldersOnTheWay();
-  // A press where there is nothing clears the selection, as in Explorer; not one on the scroll bar.
+  // A press where there is nothing clears the selection, as in Explorer, when set so; not one on the scroll bar.
   const clearOnNothing = (event: PointerEvent<HTMLDivElement>) => {
     const element = event.currentTarget;
     const scrollBar = element.offsetWidth - element.clientWidth;
     const onScrollBar = scrollBar > 0 && event.clientX > element.getBoundingClientRect().right - scrollBar;
     if (event.target === element && event.button === 0 && !onScrollBar) {
-      handlers.onClearSelection();
+      handlers.onNothing();
     }
   };
 
   return (
-    <div className="timeline-body" data-grouped={grouped || undefined} data-selecting={selecting || undefined}>
+    <div
+      className="timeline-body"
+      data-grouped={grouped || undefined}
+      data-selecting={selecting || undefined}
+      data-circles={circles}
+    >
       <div className="timeline-scroll" id="timeline" ref={scroller} onScroll={onScroll} onPointerDown={clearOnNothing}>
         <div className="timeline-canvas" ref={canvas} style={{ height: layout.height }} onPointerDown={clearOnNothing}>
           {blocks.map((block) => {

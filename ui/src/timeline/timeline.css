@@ -210,6 +210,22 @@
   opacity: 1;
 }
 
+/* The circles as set: on every tile always, or never; under the pointer and while something is selected otherwise. */
+.timeline-body[data-circles="always"] .tile-check,
+.timeline-body[data-circles="always"] .cell-check,
+.timeline-body[data-circles="always"] .tile:not([data-selected]) .tile-open::after {
+  opacity: 1;
+}
+
+.timeline-body[data-circles="never"] .tile-check,
+.timeline-body[data-circles="never"] .cell-check {
+  display: none;
+}
+
+.timeline-body[data-circles="never"] .tile-open::after {
+  opacity: 0;
+}
+
 .tile-video {
   position: absolute;
   top: 8px;

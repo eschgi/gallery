@@ -112,6 +112,7 @@ pub fn run() {
             commands::copy_to,
             commands::move_to,
             commands::copy_dropped,
+            commands::move_dropped,
             commands::stop_transfer,
             commands::move_to_recycle_bin,
             commands::rename,
@@ -436,7 +437,8 @@ fn make_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } if keeps_running(&handle) => api.prevent_close(),
-        // Files and folders dropped from Explorer: the UI says which folder they go into (`copy_dropped`).
+        // Files and folders dropped from Explorer: the UI says which folder they go into and whether they are copied
+        // there or moved (`copy_dropped`, `move_dropped`).
         WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
             if let Some(state) = handle.try_state::<AppState>() {
                 state.transfers.dropped(paths.clone());

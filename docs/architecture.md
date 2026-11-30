@@ -100,7 +100,9 @@ sessions).
   at a time. A stop removes the file half copied, and a folder copied, or moved to another drive, only in part goes
   again, so that the original stays whole; what was done before stays (`CopyReport::stopped`, `MoveReport::stopped`). A
   move on the same drive is a rename, done at once. `copy_paths_to` copies files and folders from anywhere, those
-  dropped from Explorer, into a folder of the library the same way, numbered where a name is taken.
+  dropped from Explorer, into a folder of the library the same way, numbered where a name is taken; `move_paths_to`
+  moves them in instead, as the setting *Dropped from Explorer* says: what the library knew keeps its rows (an item its
+  albums, a folder its album), and a library folder, or a folder that holds one, stays where it is.
 
 ### The date taken
 
@@ -189,8 +191,9 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   *Show*), `item_details`, `albums` (one's own and those from folders), `create_album`, `add_to_album`,
   `remove_from_album`, `rename_album`, `delete_album`, `hide_folder_album`, `folders` (every folder of the library, for
   the page *Folders* and *Copy to…*), `copy_to` and `move_to` (a selection of items, files and folders, and a folder or
-  none, which asks with the system's picker, and a `transfer` id the UI follows), `copy_dropped` (what was last dropped
-  onto the window from Explorer, into a folder by its id: the paths are the window's, never the WebView's),
+  none, which asks with the system's picker, and a `transfer` id the UI follows), `copy_dropped` and `move_dropped`
+  (what was last dropped onto the window from Explorer, into a folder by its id: the paths are the window's, never the
+  WebView's),
   `stop_transfer`, `move_to_recycle_bin`, `rename`, `create_folder`, `reveal_in_explorer`,
   `reveal_file`, `reveal_folder`, `open_in_default_app`, `open_file`, `library_folders`, `pick_folder`,
   `add_library_folders`, `remove_library_folder`, `rescan_library_folder`, `count_folder`, `index_status`,
@@ -202,7 +205,8 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   most; `library-changed`, which says whether items, albums or library folders changed, so that the UI fetches them
   again and keeps its place; `video-progress`, a video being converted for the WebView, at most once a percent;
   `transfer-progress`, how far a copy or a move the UI follows is, by its id, at most every 120 ms and at its end. The
-  window's own drop of files from Explorer (`WindowEvent::DragDrop`) keeps their paths for `copy_dropped`, and reaches
+  window's own drop of files from Explorer (`WindowEvent::DragDrop`) keeps their paths for `copy_dropped` or
+  `move_dropped`, and reaches
   the UI as `tauri://drag-enter`, `-over`, `-drop` and `-leave` with where the pointer is.
 - **Protocols.** `thumb` (`http://thumb.localhost/<id>?size=grid|preview&v=<stamp>` on Windows) serves thumbnails out of
   `thumbnails.sqlite`, made then and there when one is missing, cached by the WebView for good as the stamp changes with
@@ -229,14 +233,23 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   the scrubber are right from the start.
 - Only the rows near the viewport are in the page (virtualized); their items are fetched a month at a time and cached.
 - **Selecting.** A day's circle (a month's, grouped by month) selects or deselects the whole day or month, its files
-  too, a half-selected one shows a dash. A tile goes as in Explorer: a click selects it alone (an item, a file, a
-  subfolder), Ctrl-click or its circle (on hover, and on every tile while something is selected) one more or one less,
-  Shift-click a range; a double-click or Enter opens it; Ctrl+A selects everything shown, and Esc or a press where there
-  is nothing clears. A double-click counts only where both of its clicks were (`ui/src/components/doubleClick.ts`), so
-  that one whose first click opened something does nothing to what then lies under the pointer, nor zooms the viewer.
-  While something is selected, the top bar carries the selection's actions. One selection holds items by their ids and
-  files by their ids made negative (`fileKey`), and on the page *Folders* the subfolders apart; the viewer and the
-  slideshow go through the items alone.
+  too, a half-selected one shows a dash. A tile (an item, a file, a subfolder) goes as the setting `clicks` says
+  (`ClickSettings`, Settings › *Clicks and selection*), by default as in Explorer: a click selects it alone, Ctrl-click
+  or its circle (on hover, and on every tile while something is selected) one more or one less, Shift-click a range; a
+  double-click or Enter opens it; Ctrl+A selects everything shown, and Esc or a press where there is nothing clears. Set
+  otherwise, one click opens a photo, a file or a folder, a click while something is selected adds or still opens, the
+  mouse held (`ui/src/clicks/press.ts`) selects or opens Gallery's menu, a right-click selects, the circles show always
+  or never, a press where there is nothing keeps the selection, and a tap and a finger held (the system's long press, a
+  `contextmenu`) go as set for the touchscreen; Ctrl, Shift, the double-click, Enter and Space stay as they are. The
+  decision is one pure module, `ui/src/clicks/clicks.ts`: each tile tells what was done to it (`tileEvents`,
+  `ui/src/timeline/Cells.tsx`) and the view decides, as do the four tiles of *Try it*. A right-click, the menu key or
+  Shift+F10 opens Gallery's own menu (`ui/src/components/ContextMenu.tsx`) for the tile, selected alone first unless it
+  is selected, or for all that is selected with it; the browser's own menu shows only in a field and in text that can be
+  selected. A double-click counts only where both of its clicks were (`ui/src/components/doubleClick.ts`), so that one
+  whose first click opened something does nothing to what then lies under the pointer, nor zooms the viewer. While
+  something is selected, the top bar carries the selection's actions. One selection holds items by their ids and files
+  by their ids made negative (`fileKey`), and on the page *Folders* the subfolders apart; the viewer and the slideshow
+  go through the items alone.
 - **Sorting.** Date taken (the default), date modified, date added, name and file size, newest or oldest first. The
   dates group into days, or into months (the setting `groupBy`); name and size show one grid.
 - **Show and files.** *Show* (`ShowFilter`) is photos and videos (`all`, the first), photos, videos, one kind of the

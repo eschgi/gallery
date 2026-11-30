@@ -22,13 +22,15 @@ paths:
   albums and its date added, and the scan of both folders confirms it. A library folder itself is neither moved, renamed
   nor recycled: Settings removes it. A copy and a move go through a `Transfer` (`src/transfer.rs`, `*_watched`):
   measured first, told how far after each chunk and file, stopped between them; a stop leaves no file half copied and no
-  folder in part. A file's bytes go through `platform::copy_file_watched` (`CopyFileExW` on Windows, which brings the
-  Mark of the Web along), never a copy of Gallery's own there. `move_to_recycle_bin` is the `trash` crate, on a thread
-  of its own: it sets COM up apartment-threaded and panics on a thread that has it multithreaded, as one that asked for
-  the network names has. Receiving (`src/receive/finish.rs`) puts what a phone sends as new files renamed without ever
-  replacing one: photos and videos into the upload folder, programs, scripts and shortcuts (`files::HELD_EXTENSIONS`)
-  into `<data>\receiving\held` until `keep_received` moves one into the files folder or `discard_received` to the
-  Recycle Bin, every other file into the files folder; all but photos and videos marked from elsewhere,
+  folder in part; what is dropped from Explorer is `copy_paths_to` or `move_paths_to`, the latter keeping the rows of
+  what the library knew and leaving a library folder where it is. A file's bytes go through
+  `platform::copy_file_watched` (`CopyFileExW` on Windows, which brings the Mark of the Web along), never a copy of
+  Gallery's own there. `move_to_recycle_bin` is the `trash` crate, on a thread of its own: it sets COM up
+  apartment-threaded and panics on a thread that has it multithreaded, as one that asked for the network names has.
+  Receiving (`src/receive/finish.rs`) puts what a phone sends as new files renamed without ever replacing one: photos
+  and videos into the upload folder, programs, scripts and shortcuts (`files::HELD_EXTENSIONS`) into
+  `<data>\receiving\held` until `keep_received` moves one into the files folder or `discard_received` to the Recycle
+  Bin, every other file into the files folder; all but photos and videos marked from elsewhere,
   `platform::mark_from_elsewhere`. `save_video_frame` (`src/frame.rs`) writes a new JPEG beside the video, `create_new`
   under a free name. Converted videos go into `videos\` in the data folder alone (`src/video/cache.rs`).
 - Videos (`src/video/`): the core tells a video's codecs (`bmff::read_tracks`, and Media Foundation on Windows) and

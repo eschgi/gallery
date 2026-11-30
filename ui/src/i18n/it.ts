@@ -149,6 +149,10 @@ export function makeIt(f: Formatter): Dictionary {
     showWhereInFolders: (where) => `Mostra in Cartelle: ${where}`,
     renameEllipsis: "Rinomina…",
     moreActions: "Altro",
+    pathsCopied: (count) => (one(count) ? "Percorso copiato" : `${n(count)} percorsi copiati`),
+    pathsNotCopied: "Impossibile copiare il percorso",
+    slideshowFromHere: "Presentazione da qui",
+    slideshowOfThese: "Presentazione di questi",
 
     copyWhatTo: (itemCount, fileCount, folderCount) => `Copia ${what(itemCount, fileCount, folderCount)} in`,
     moveWhatTo: (itemCount, fileCount, folderCount) => `Sposta ${what(itemCount, fileCount, folderCount)} in`,
@@ -217,11 +221,13 @@ export function makeIt(f: Formatter): Dictionary {
     moveStoppedWhole: (count) =>
       one(count) ? "Interrotto: la cartella è dov’era, intera" : "Interrotto: le cartelle sono dov’erano, intere",
     droppedIn: (destination) => `Copiato in ${destination} ciò che hai trascinato`,
+    droppedMovedIn: (destination) => `Spostato in ${destination} ciò che hai trascinato`,
     transferWhat: (itemCount, fileCount, folderCount) =>
       itemCount + fileCount + folderCount === 0 ? "niente" : what(itemCount, fileCount, folderCount),
     transferCopying: (things, where) => `Copia di ${things} in ${where}`,
     transferMoving: (things, where) => `Spostamento di ${things} in ${where}`,
     transferCopyingDropped: (where) => `Copia in ${where} di ciò che hai trascinato`,
+    transferMovingDropped: (where) => `Spostamento in ${where} di ciò che hai trascinato`,
     transferBytes: (done, total) => `${done} di ${total}`,
     transferPreparing: "Preparazione…",
     transferAnotherDrive: (name) => `Un’altra unità: prima si copia tutto, e solo dopo ${name} lascia il suo posto.`,
@@ -230,12 +236,27 @@ export function makeIt(f: Formatter): Dictionary {
     transferOnTheWay: (percent) => `In corso · ${percent}`,
     dragMoveTo: (name) => `Sposta in ${name}`,
     dragCopyTo: (name) => `Copia in ${name}`,
-    dragCopyHint: "Ctrl: copia invece",
-    dragMoveHint: "Senza Ctrl: sposta",
+    dragAskTo: (name) => `Sposta o copia in ${name}`,
+    dragHint: (mode, held) => {
+      if (held === "ctrl") {
+        return mode === "ask" ? "Senza Ctrl: chiedi" : "Senza Ctrl: sposta";
+      }
+      if (held === "shift") {
+        return mode === "ask" ? "Senza Maiusc: chiedi" : "Senza Maiusc: copia";
+      }
+      return mode === "move" ? "Ctrl: copia invece" : mode === "copy" ? "Maiusc: sposta invece" : "Ctrl: copia · Maiusc: sposta";
+    },
     dragIntoItself: "Una cartella non può andare dentro sé stessa",
     dragAlreadyHere: "Già qui",
     dragOntoFolder: "Su una cartella dell’albero o sul riquadro di una cartella",
-    dropOntoFolder: "Su una cartella, per copiarlo lì",
+    dropOntoFolder: (mode) =>
+      mode === "copy"
+        ? "Su una cartella, per copiarlo lì"
+        : mode === "move"
+          ? "Su una cartella, per spostarlo lì"
+          : "Su una cartella: Gallery chiede cosa fare",
+    dragAskTitle: (things, where) => `${things} in ${where}`,
+    dropAskTitle: (where) => `Ciò che hai trascinato, in ${where}`,
     recycleWhatQuestion: (itemCount, fileCount, folderCount) =>
       itemCount + fileCount + folderCount === 1
         ? itemCount === 1
@@ -336,7 +357,17 @@ export function makeIt(f: Formatter): Dictionary {
     frameSaved: (name) => `Salvato come ${name}, accanto al video`,
     volume: "Volume",
     keyboardShortcuts: "Tasti di scelta rapida",
-    keyNames: { space: "Spazio", shift: "Maiusc", esc: "Esc", enter: "Invio", tab: "Tab", ctrlEnter: "Ctrl Invio", backspace: "Backspace" },
+    keyNames: {
+      space: "Spazio",
+      shift: "Maiusc",
+      esc: "Esc",
+      enter: "Invio",
+      tab: "Tab",
+      ctrlEnter: "Ctrl Invio",
+      backspace: "Backspace",
+      delete: "Canc",
+      copyPath: "Ctrl+Maiusc+C",
+    },
     keys: {
       playPause: "Riproduci o metti in pausa",
       seekShort: "5 secondi indietro o avanti",
@@ -526,6 +557,95 @@ export function makeIt(f: Formatter): Dictionary {
     },
     language: "Lingua",
     languageNote: "Le parole dell’app. Date e numeri seguono il formato regionale di Windows.",
+    clicksTitle: "Clic e selezione",
+    clicksNote: "Come funzionano un clic, una pressione e un trascinamento su foto, file e cartelle, ovunque in Gallery.",
+    clickPresets: { explorer: "Come in Esplora file", phone: "Come sul telefono", own: "Personalizzate" },
+    clickPresetDetails: {
+      explorer: "Un clic seleziona, un doppio clic apre, Ctrl + clic ne aggiunge un altro.",
+      phone: "Un clic apre. Tenere premuto seleziona, e poi un clic ne aggiunge un altro.",
+      own: "Ogni scelta come preferisci, per foto, file e cartelle separatamente.",
+    },
+    clickGroups: { clicking: "Clic su un riquadro", dragging: "Trascinamento", touch: "Su un touchscreen" },
+    clickRows: {
+      photoClick: {
+        label: "Un clic su una foto o un video",
+        detail: "Nella cronologia, in un album, nella ricerca e in Cartelle",
+      },
+      fileClick: { label: "Un clic su un altro file", detail: "Un PDF, un documento, musica, un archivio" },
+      folderClick: { label: "Un clic su una cartella", detail: "Il riquadro di una sottocartella nella pagina Cartelle" },
+      whileSelected: {
+        label: "Un clic mentre qualcosa è selezionato",
+        detail: "Quando uno è selezionato, il clic successivo",
+      },
+      pressAndHold: { label: "Tenere premuto", detail: "Il pulsante del mouse tenuto premuto su un riquadro" },
+      holdTime: { label: "Per quanto tenere premuto", detail: "Prima che una pressione conti come tenuta" },
+      rightClick: { label: "Clic destro", detail: "Su un riquadro" },
+      circles: { label: "Il cerchio su ogni riquadro", detail: "Un clic lì ne aggiunge o ne toglie uno" },
+      emptyClickClears: { label: "Un clic dove non c’è nulla", detail: "Annulla la selezione" },
+      drag: { label: "Trascinare su una cartella", detail: "Un riquadro o una cartella dell’albero" },
+      fromExplorer: { label: "Rilasciato da Esplora file", detail: "File e cartelle da fuori Gallery" },
+      tap: { label: "Un tocco", detail: "Con un dito o una penna" },
+      touchHold: { label: "Tocca e tieni premuto", detail: "Un dito tenuto su un riquadro" },
+    },
+    clickOptions: {
+      selectIt: "Lo seleziona",
+      openIt: "Lo apre",
+      selectOnly: "Seleziona solo quello",
+      addOrTakeAway: "Aggiunge o toglie",
+      stillOpens: "Apre comunque",
+      openMenu: "Apre il menu",
+      nothing: "Niente",
+      short: "Breve",
+      normal: "Normale",
+      long: "Lungo",
+      underPointer: "Sotto il puntatore",
+      always: "Sempre",
+      never: "Mai",
+      moveCtrlCopies: "Sposta · Ctrl copia",
+      copyShiftMoves: "Copia · Maiusc sposta",
+      askEachTime: "Chiede ogni volta",
+      copyIn: "Lo copia dentro",
+      moveIn: "Lo sposta dentro",
+    },
+    clicksFixed:
+      "Qualunque cosa sia impostata, un doppio clic apre, Ctrl + clic ne aggiunge o ne toglie uno, Maiusc + clic seleziona tutto ciò che sta in mezzo, Invio apre ciò che ha lo stato attivo e la barra spaziatrice lo seleziona. Quanto è rapido un doppio clic, lo decide Windows.",
+    clicksOpen: (kinds, count) =>
+      count >= 3
+        ? "Un clic apre"
+        : count <= 0
+          ? "Un clic seleziona, un doppio clic apre"
+          : `Un clic apre ${kinds} e seleziona il resto`,
+    clickKinds: { photos: "foto e video", files: "altri file", folders: "cartelle" },
+    clicksHold: { select: "tenere premuto seleziona", menu: "tenere premuto apre il menu" },
+    clicksThen: { add: "poi un clic aggiunge", open: "un clic apre comunque" },
+    tryIt: "Prova",
+    tryNames: { alps: "Alpi.jpg", lake: "Lago.jpg", tickets: "Biglietti.pdf", trips: "Viaggi" },
+    tryWays: {
+      click: "Clic",
+      doubleClick: "Doppio clic",
+      ctrlClick: "Ctrl + clic",
+      shiftClick: "Maiusc + clic",
+      circle: "Il cerchio",
+      hold: "Tenere premuto",
+      rightClick: "Clic destro",
+      tap: "Un tocco",
+      touchHold: "Tocca e tieni premuto",
+      key: "La tastiera",
+      nothing: "Un clic dove non c’è nulla",
+    },
+    tryDid: {
+      opensPhoto: (name) => `${name} si apre nel visualizzatore`,
+      opensFile: (name) => `${name} si apre nel suo programma`,
+      opensFolder: (name) => `si apre la cartella ${name}`,
+      selected: (name) => `selezionato ${name}`,
+      selectedOnly: (name) => `selezionato solo ${name}`,
+      added: (name) => `aggiunto ${name}`,
+      tookAway: (name) => `tolto ${name}`,
+      range: "selezionato tutto ciò che sta in mezzo",
+      menu: "si apre il menu di Gallery",
+      cleared: "ora non è selezionato nulla",
+      kept: "la selezione resta",
+    },
     sameAsWindows: "Come Windows",
     about: "Informazioni",
     version: (version) => `Gallery ${version}`,

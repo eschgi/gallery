@@ -443,3 +443,283 @@
 .folder-row + .folder-row {
   margin-top: 8px;
 }
+
+/* Clicks and selection: a card as wide as both columns, above them; the presets and Try it beside the choices. */
+.settings-wide {
+  max-width: 1120px;
+  padding: 24px 28px 0;
+}
+
+.settings-wide .settings-card {
+  display: flex;
+  margin-bottom: 0;
+}
+
+.clicks-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clicks-head .settings-note {
+  margin-top: 0;
+}
+
+.clicks-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.clicks-side {
+  flex: 0 1 380px;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.clicks-choices {
+  flex: 1 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.clicks-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clicks-preset {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 3px 12px;
+  width: 100%;
+  padding: 11px 14px 12px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+}
+
+.clicks-preset:hover {
+  background: var(--surface-3);
+}
+
+.clicks-preset[aria-checked="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.clicks-preset .radio {
+  grid-row: span 2;
+  margin-top: 1px;
+}
+
+.clicks-preset[aria-checked="true"] .radio {
+  box-shadow: inset 0 0 0 5px var(--accent);
+}
+
+.clicks-preset-name {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.clicks-preset-detail {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.clicks-group {
+  margin: 14px 0 4px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-3);
+}
+
+.clicks-group:first-child {
+  margin-top: 0;
+}
+
+.clicks-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 44px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+}
+
+.clicks-row-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.clicks-row-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clicks-row-detail {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.clicks-segmented {
+  flex: none;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.clicks-segmented button {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.clicks-fixed {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Try it: four tiles that do what is set. */
+.try-it {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.try-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.try-head h3 {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.try-summary {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.try-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.try-tile {
+  position: relative;
+  border-radius: 10px;
+}
+
+.try-tile:hover {
+  background: var(--surface-3);
+}
+
+.try-tile[data-selected] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.try-open {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 5px;
+  border-radius: 10px;
+  color: var(--text);
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.try-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.try-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 68px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.try-preview svg[viewBox="0 0 120 80"] {
+  width: 100%;
+  height: 100%;
+}
+
+.try-name {
+  display: block;
+  margin-top: 5px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.try-check {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.9);
+  color: transparent;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.try-tile:hover .try-check,
+.try-tiles[data-selecting] .try-check,
+.try-tiles[data-circles="always"] .try-check,
+.try-check:focus-visible {
+  opacity: 1;
+}
+
+.try-tile[data-selected] .try-check {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+  opacity: 1;
+}
+
+.try-tiles[data-circles="never"] .try-check {
+  display: none;
+}
+
+.try-note {
+  min-height: 18px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}

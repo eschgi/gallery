@@ -141,6 +141,10 @@ export function makeDe(f: Formatter): Dictionary {
     showWhereInFolders: (where) => `Unter Ordner zeigen: ${where}`,
     renameEllipsis: "Umbenennen…",
     moreActions: "Mehr",
+    pathsCopied: (count) => (one(count) ? "Pfad kopiert" : `${n(count)} Pfade kopiert`),
+    pathsNotCopied: "Der Pfad konnte nicht kopiert werden",
+    slideshowFromHere: "Diashow ab hier",
+    slideshowOfThese: "Diashow mit diesen",
 
     copyWhatTo: (itemCount, fileCount, folderCount) => `${what(itemCount, fileCount, folderCount)} kopieren nach`,
     moveWhatTo: (itemCount, fileCount, folderCount) => `${what(itemCount, fileCount, folderCount)} verschieben nach`,
@@ -202,11 +206,13 @@ export function makeDe(f: Formatter): Dictionary {
     moveStoppedWhole: (count) =>
       one(count) ? "Gestoppt: Der Ordner ist vollständig, wo er war" : "Gestoppt: Die Ordner sind vollständig, wo sie waren",
     droppedIn: (destination) => `Was Sie abgelegt haben, wurde nach ${destination} kopiert`,
+    droppedMovedIn: (destination) => `Was Sie abgelegt haben, wurde nach ${destination} verschoben`,
     transferWhat: (itemCount, fileCount, folderCount) =>
       itemCount + fileCount + folderCount === 0 ? "nichts" : what(itemCount, fileCount, folderCount),
     transferCopying: (things, where) => `${things} wird nach ${where} kopiert`,
     transferMoving: (things, where) => `${things} wird nach ${where} verschoben`,
     transferCopyingDropped: (where) => `Was Sie abgelegt haben, wird nach ${where} kopiert`,
+    transferMovingDropped: (where) => `Was Sie abgelegt haben, wird nach ${where} verschoben`,
     transferBytes: (done, total) => `${done} von ${total}`,
     transferPreparing: "Wird vorbereitet…",
     transferAnotherDrive: (name) =>
@@ -216,12 +222,31 @@ export function makeDe(f: Formatter): Dictionary {
     transferOnTheWay: (percent) => `Unterwegs · ${percent}`,
     dragMoveTo: (name) => `Nach ${name} verschieben`,
     dragCopyTo: (name) => `Nach ${name} kopieren`,
-    dragCopyHint: "Strg: stattdessen kopieren",
-    dragMoveHint: "Ohne Strg: verschieben",
+    dragAskTo: (name) => `Nach ${name} verschieben oder kopieren`,
+    dragHint: (mode, held) => {
+      if (held === "ctrl") {
+        return mode === "ask" ? "Ohne Strg: fragen" : "Ohne Strg: verschieben";
+      }
+      if (held === "shift") {
+        return mode === "ask" ? "Ohne Umschalt: fragen" : "Ohne Umschalt: kopieren";
+      }
+      return mode === "move"
+        ? "Strg: stattdessen kopieren"
+        : mode === "copy"
+          ? "Umschalt: stattdessen verschieben"
+          : "Strg: kopieren · Umschalt: verschieben";
+    },
     dragIntoItself: "Ein Ordner kann nicht in sich selbst",
     dragAlreadyHere: "Schon hier",
     dragOntoFolder: "Auf einen Ordner im Baum oder die Kachel eines Ordners",
-    dropOntoFolder: "Auf einen Ordner, um es dorthin zu kopieren",
+    dropOntoFolder: (mode) =>
+      mode === "copy"
+        ? "Auf einen Ordner, um es dorthin zu kopieren"
+        : mode === "move"
+          ? "Auf einen Ordner, um es dorthin zu verschieben"
+          : "Auf einen Ordner: Gallery fragt, was geschehen soll",
+    dragAskTitle: (things, where) => `${things} nach ${where}`,
+    dropAskTitle: (where) => `Was Sie abgelegt haben, nach ${where}`,
     recycleWhatQuestion: (itemCount, fileCount, folderCount) =>
       itemCount + fileCount + folderCount === 1
         ? itemCount === 1
@@ -317,7 +342,17 @@ export function makeDe(f: Formatter): Dictionary {
     frameSaved: (name) => `Als ${name} neben dem Video gespeichert`,
     volume: "Lautstärke",
     keyboardShortcuts: "Tastenkombinationen",
-    keyNames: { space: "Leertaste", shift: "Umschalt", esc: "Esc", enter: "Eingabe", tab: "Tab", ctrlEnter: "Strg Eingabe", backspace: "Rücktaste" },
+    keyNames: {
+      space: "Leertaste",
+      shift: "Umschalt",
+      esc: "Esc",
+      enter: "Eingabe",
+      tab: "Tab",
+      ctrlEnter: "Strg Eingabe",
+      backspace: "Rücktaste",
+      delete: "Entf",
+      copyPath: "Strg+Umschalt+C",
+    },
     keys: {
       playPause: "Wiedergabe oder Pause",
       seekShort: "5 Sekunden zurück oder vor",
@@ -509,6 +544,95 @@ export function makeDe(f: Formatter): Dictionary {
     },
     language: "Sprache",
     languageNote: "Die Wörter der App. Datum und Zahlen folgen dem Regionalformat von Windows.",
+    clicksTitle: "Klicken und Auswählen",
+    clicksNote: "Wie ein Klick, ein Drücken und ein Ziehen auf Fotos, Dateien und Ordnern wirken, überall in Gallery.",
+    clickPresets: { explorer: "Wie im Explorer", phone: "Wie auf dem Handy", own: "Eigene" },
+    clickPresetDetails: {
+      explorer: "Ein Klick wählt aus, ein Doppelklick öffnet, Strg + Klick wählt eines dazu.",
+      phone: "Ein Klick öffnet. Gedrückt halten wählt aus, danach wählt ein Klick eines dazu.",
+      own: "Jede Einstellung nach Ihrem Wunsch, für Fotos, Dateien und Ordner getrennt.",
+    },
+    clickGroups: { clicking: "Klick auf eine Kachel", dragging: "Ziehen", touch: "Auf einem Touchscreen" },
+    clickRows: {
+      photoClick: {
+        label: "Ein Klick auf ein Foto oder Video",
+        detail: "In der Zeitachse, einem Album, der Suche und unter Ordner",
+      },
+      fileClick: { label: "Ein Klick auf eine andere Datei", detail: "Ein PDF, ein Dokument, Musik, ein Archiv" },
+      folderClick: { label: "Ein Klick auf einen Ordner", detail: "Die Kachel eines Unterordners unter Ordner" },
+      whileSelected: {
+        label: "Ein Klick, während etwas ausgewählt ist",
+        detail: "Ist eines ausgewählt, der nächste Klick",
+      },
+      pressAndHold: { label: "Gedrückt halten", detail: "Die Maustaste auf einer Kachel gedrückt gehalten" },
+      holdTime: { label: "Wie lange halten", detail: "Bis ein Drücken als gehalten gilt" },
+      rightClick: { label: "Rechtsklick", detail: "Auf eine Kachel" },
+      circles: { label: "Der Kreis auf jeder Kachel", detail: "Ein Klick darauf wählt eines dazu oder ab" },
+      emptyClickClears: { label: "Ein Klick, wo nichts ist", detail: "Hebt die Auswahl auf" },
+      drag: { label: "Auf einen Ordner ziehen", detail: "Eine Kachel oder einen Ordner des Baums" },
+      fromExplorer: { label: "Aus dem Explorer abgelegt", detail: "Dateien und Ordner von außerhalb von Gallery" },
+      tap: { label: "Tippen", detail: "Mit dem Finger oder einem Stift" },
+      touchHold: { label: "Berühren und halten", detail: "Ein Finger auf einer Kachel gehalten" },
+    },
+    clickOptions: {
+      selectIt: "Wählt es aus",
+      openIt: "Öffnet es",
+      selectOnly: "Wählt nur es aus",
+      addOrTakeAway: "Wählt dazu oder ab",
+      stillOpens: "Öffnet trotzdem",
+      openMenu: "Öffnet das Menü",
+      nothing: "Nichts",
+      short: "Kurz",
+      normal: "Normal",
+      long: "Lang",
+      underPointer: "Unter dem Zeiger",
+      always: "Immer",
+      never: "Nie",
+      moveCtrlCopies: "Verschiebt · Strg kopiert",
+      copyShiftMoves: "Kopiert · Umschalt verschiebt",
+      askEachTime: "Fragt jedes Mal",
+      copyIn: "Kopiert es hinein",
+      moveIn: "Verschiebt es hinein",
+    },
+    clicksFixed:
+      "Was auch eingestellt ist: Ein Doppelklick öffnet, Strg + Klick wählt eines dazu oder ab, Umschalt + Klick wählt alles dazwischen aus, die Eingabetaste öffnet, was den Fokus hat, und die Leertaste wählt es aus. Wie schnell ein Doppelklick ist, legt Windows fest.",
+    clicksOpen: (kinds, count) =>
+      count >= 3
+        ? "Ein Klick öffnet"
+        : count <= 0
+          ? "Ein Klick wählt aus, ein Doppelklick öffnet"
+          : `Ein Klick öffnet ${kinds} und wählt den Rest aus`,
+    clickKinds: { photos: "Fotos und Videos", files: "andere Dateien", folders: "Ordner" },
+    clicksHold: { select: "gedrückt halten wählt aus", menu: "gedrückt halten öffnet das Menü" },
+    clicksThen: { add: "danach wählt ein Klick dazu", open: "ein Klick öffnet trotzdem" },
+    tryIt: "Ausprobieren",
+    tryNames: { alps: "Alpen.jpg", lake: "See.jpg", tickets: "Tickets.pdf", trips: "Reisen" },
+    tryWays: {
+      click: "Klick",
+      doubleClick: "Doppelklick",
+      ctrlClick: "Strg + Klick",
+      shiftClick: "Umschalt + Klick",
+      circle: "Der Kreis",
+      hold: "Gedrückt halten",
+      rightClick: "Rechtsklick",
+      tap: "Tippen",
+      touchHold: "Berühren und halten",
+      key: "Die Tastatur",
+      nothing: "Ein Klick, wo nichts ist",
+    },
+    tryDid: {
+      opensPhoto: (name) => `${name} öffnet sich in der Ansicht`,
+      opensFile: (name) => `${name} öffnet sich in seinem Programm`,
+      opensFolder: (name) => `der Ordner ${name} öffnet sich`,
+      selected: (name) => `${name} ausgewählt`,
+      selectedOnly: (name) => `nur ${name} ausgewählt`,
+      added: (name) => `${name} dazu ausgewählt`,
+      tookAway: (name) => `${name} abgewählt`,
+      range: "alles dazwischen ausgewählt",
+      menu: "das Menü von Gallery öffnet sich",
+      cleared: "jetzt ist nichts ausgewählt",
+      kept: "die Auswahl bleibt",
+    },
     sameAsWindows: "Wie Windows",
     about: "Info",
     version: (version) => `Gallery ${version}`,

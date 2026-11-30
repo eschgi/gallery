@@ -274,7 +274,8 @@ export function useIndexStatus(): { status: IndexStatus; set(status: IndexStatus
 export type AlbumsTab = "all" | "own" | "folders";
 
 export type Route =
-  | { page: "timeline" }
+  /** The timeline; with these selected and in sight. */
+  | { page: "timeline"; select?: FolderSelect }
   | { page: "albums"; tab: AlbumsTab }
   | { page: "album"; album: AlbumRef }
   /** A folder of the library, the first library folder's without one; with these selected and in sight. */

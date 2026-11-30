@@ -1,15 +1,16 @@
 // Drag and drop on the page Folders. What is selected, or the tile pressed, or a folder's row in the tree, dragged onto
-// a folder (a row of the tree, a subfolder's tile, or the folder shown) moves there; with Ctrl it is copied. Beside the
-// pointer: what goes, how many, and what a drop does there. A folder never goes into itself or below it, a library
-// folder stays where it is (it cannot be dragged), and dropped where it already is, nothing happens. Held over a closed
+// a folder (a row of the tree, a subfolder's tile, or the folder shown) moves there, is copied there, or a menu asks
+// which, as Settings › Clicks and selection says; with Ctrl it is copied and with Shift moved, whatever is set. Beside
+// the pointer: what goes, how many, and what a drop does there. A folder never goes into itself or below it, a library
+// folder stays where it is (it cannot be dragged), and moved where it already is, nothing happens. Held over a closed
 // folder of the tree for a moment, it opens; near the edge of the tree or of the grid they scroll; Esc cancels. Files
-// and folders dragged from Explorer are copied into the folder they are dropped on.
+// and folders dragged from Explorer are copied or moved into the folder they are dropped on, or a menu asks, as set.
 //
 // Dragging is the pointer's, not the browser's: the WebView's own drag and drop is the window's on Windows, which
 // gives Gallery the files dragged from Explorer. Its state is a small store, so that only the ghost follows the pointer
 // and the page draws again only when the folder under it changes.
 
-import { Ban, Folder, Plus } from "lucide-react";
+import { Ban, Copy, Folder, FolderInput, Plus } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -23,10 +24,13 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { ExplorerDrag } from "../api/backend";
-import type { FileKind, FolderNode, Selection } from "../api/types";
+import type { ClickSettings, DragMode, DropMode, FileKind, FolderNode, Selection } from "../api/types";
+import { dragAct, EXPLORER_CLICKS } from "../clicks/clicks";
+import { ContextMenu, type MenuPoint } from "../components/ContextMenu";
 import { FileKindIcon } from "../files/kinds";
 import { useI18n } from "../i18n/i18n";
-import { useBackend } from "../state/app";
+import { swallowClick } from "../clicks/press";
+import { useBackend, useSettings } from "../state/app";
 import { EMPTY_TREE, isWithin, type FolderTree } from "./tree";
 import "./folders.css";
 
@@ -48,21 +52,29 @@ export interface DragPayload {
   selection: Selection;
   /** How many items, files and folders. */
   count: number;
+  /** The name of the one thing dragged; null for several. */
+  name: string | null;
   /** Up to three, for the ghost. */
   previews: readonly DragPreview[];
   /** The folder each comes from: where a drop changes nothing. */
   from: readonly number[];
 }
 
-/** What a drop onto the folder under the pointer would do. */
-export type Verdict = "move" | "copy" | "itself" | "here";
+/** What a drop onto the folder under the pointer would do: move, copy, ask which, or nothing. */
+export type Verdict = "move" | "copy" | "ask" | "itself" | "here";
+
+/** The keys held while dragging. */
+interface Keys {
+  ctrl: boolean;
+  shift: boolean;
+}
 
 /** Where a folder is dropped on: a row of the tree, a subfolder's tile, or the folder shown (`data-drop-place`). */
 export type DropPlace = "tree" | "tile" | "shown";
 
 interface DragState {
-  /** What is dragged in Gallery, where the pointer is, and whether Ctrl is down. */
-  inApp: { payload: DragPayload; x: number; y: number; copy: boolean } | null;
+  /** What is dragged in Gallery, where the pointer is, and the keys held. */
+  inApp: { payload: DragPayload; x: number; y: number; keys: Keys } | null;
   /** Files and folders dragged from Explorer over the window. */
   explorer: { x: number; y: number; count: number } | null;
   /** The folder under the pointer, where, and what a drop onto it does. */
@@ -71,15 +83,32 @@ interface DragState {
 
 const IDLE: DragState = { inApp: null, explorer: null, target: null };
 
-/** What a drop onto a folder does: a folder never goes into itself, and moved where it is, nothing happens. */
-export function verdictOf(payload: DragPayload, target: FolderNode, tree: FolderTree, copy: boolean): Verdict {
+/** What a drop onto a folder does, set to move, copy or ask: a folder never goes into itself, and dropped where it is
+ * other than to copy, nothing happens. */
+export function verdictOf(
+  payload: DragPayload,
+  target: FolderNode,
+  tree: FolderTree,
+  act: "move" | "copy" | "ask",
+): Verdict {
   if ((payload.selection.folders ?? []).some((folder) => isWithin(tree, target.id, folder))) {
     return "itself";
   }
-  if (!copy && payload.from.length > 0 && payload.from.every((parent) => parent === target.id)) {
+  if (act !== "copy" && payload.from.length > 0 && payload.from.every((parent) => parent === target.id)) {
     return "here";
   }
-  return copy ? "copy" : "move";
+  return act;
+}
+
+/** Which key held changes what a drop does, as set: Ctrl to copy, Shift to move; null when none does. */
+function keyHeld(mode: DragMode, keys: Keys): "ctrl" | "shift" | null {
+  if (keys.ctrl) {
+    return mode === "copy" ? null : "ctrl";
+  }
+  if (keys.shift) {
+    return mode === "move" ? null : "shift";
+  }
+  return null;
 }
 
 class DragStore {
@@ -118,7 +147,7 @@ export function useDropTarget(): { id: number; place: DropPlace; ok: boolean } |
   const store = useContext(DragContext)?.store ?? NO_STORE;
   const key = useSyncExternalStore(store.subscribe, () => {
     const { target } = store.state;
-    const ok = target?.verdict === "move" || target?.verdict === "copy";
+    const ok = target?.verdict === "move" || target?.verdict === "copy" || target?.verdict === "ask";
     return target ? `${target.folder.id}:${target.place}:${ok ? 1 : 0}` : "";
   });
   return useMemo(() => {
@@ -151,41 +180,40 @@ function scrollerAt(x: number, y: number): HTMLElement | null {
   return document.elementFromPoint(x, y)?.closest<HTMLElement>(".folder-tree-rows, .timeline-scroll") ?? null;
 }
 
-function swallow(event: MouseEvent) {
-  event.stopPropagation();
-  event.preventDefault();
-}
-
-/** Swallows the click a drag ends with, so that it selects nothing. */
-function swallowClick() {
-  window.addEventListener("click", swallow, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
-}
-
 /** What the page gives the drag: its folders, and what a drop does. */
 interface Page {
   tree: FolderTree;
+  /** Dropped onto a folder: copied there, or moved. */
   onDrop(payload: DragPayload, target: FolderNode, copy: boolean): void;
-  onDropFromExplorer(target: FolderNode, count: number): void;
+  /** Dropped from Explorer onto a folder, `count` of them: copied in, or moved. */
+  onDropFromExplorer(target: FolderNode, count: number, move: boolean): void;
   /** The pointer has rested on a closed folder of the tree: it opens, to go further down. */
   onRest(folder: FolderNode): void;
+}
+
+/** What the drag reads of the page as the pointer moves: its page, the settings, and where a drop that asks goes. */
+interface Aim {
+  page: Page;
+  clicks: ClickSettings;
+  drop(payload: DragPayload, target: FolderNode, act: "move" | "copy" | "ask", at: MenuPoint): void;
+  dropFromExplorer(target: FolderNode, count: number, act: DropMode, at: MenuPoint): void;
 }
 
 interface Controller extends Drag {
   /** Files and folders from Explorer over the window, as the backend tells. */
   explorerDrag(drag: ExplorerDrag): void;
   /** The page as it is now, which a drag reads as the pointer moves. */
-  setPage(page: Page): void;
+  setAim(aim: Aim): void;
 }
 
 function createController(): Controller {
   const store = new DragStore();
-  const current: { current: Page } = {
+  const current: { current: Aim } = {
     current: {
-      tree: EMPTY_TREE,
-      onDrop: () => undefined,
-      onDropFromExplorer: () => undefined,
-      onRest: () => undefined,
+      page: { tree: EMPTY_TREE, onDrop: () => undefined, onDropFromExplorer: () => undefined, onRest: () => undefined },
+      clicks: EXPLORER_CLICKS,
+      drop: () => undefined,
+      dropFromExplorer: () => undefined,
     },
   };
   let dwellTimer: ReturnType<typeof setTimeout> | undefined;
@@ -195,12 +223,13 @@ function createController(): Controller {
   const aim = (x: number, y: number) => {
     pointer = { x, y };
     const { inApp } = store.state;
-    const at = folderAt(x, y, current.current.tree);
+    const { page, clicks } = current.current;
+    const at = folderAt(x, y, page.tree);
     const folder = at?.folder ?? null;
     const verdict: Verdict | null = folder
       ? inApp
-        ? verdictOf(inApp.payload, folder, current.current.tree, inApp.copy)
-        : "copy"
+        ? verdictOf(inApp.payload, folder, page.tree, dragAct(clicks, inApp.keys))
+        : clicks.fromExplorer
       : null;
     const before = store.state.target;
     if (before?.folder.id !== folder?.id || before?.place !== at?.place || before?.verdict !== verdict) {
@@ -209,7 +238,7 @@ function createController(): Controller {
       // A closed folder of the tree with folders in it opens once the pointer rests on it.
       const row = at && document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop-closed]");
       if (folder && row) {
-        dwellTimer = setTimeout(() => current.current.onRest(folder), OPEN_AFTER_MS);
+        dwellTimer = setTimeout(() => current.current.page.onRest(folder), OPEN_AFTER_MS);
       }
     }
     const verdictNow = store.state.target?.verdict;
@@ -258,7 +287,7 @@ function createController(): Controller {
       change("keyup", key);
     };
     function move(moved: PointerEvent) {
-      const copy = moved.ctrlKey || moved.metaKey;
+      const keys = { ctrl: moved.ctrlKey || moved.metaKey, shift: moved.shiftKey };
       if (!started) {
         if (Math.hypot(moved.clientX - start.x, moved.clientY - start.y) < DRAG_AFTER_PX) {
           return;
@@ -269,12 +298,12 @@ function createController(): Controller {
           return;
         }
         started = true;
-        store.set({ inApp: { payload: dragged, x: moved.clientX, y: moved.clientY, copy } });
+        store.set({ inApp: { payload: dragged, x: moved.clientX, y: moved.clientY, keys } });
         scrollFrame = requestAnimationFrame(scroll);
       }
       const { inApp } = store.state;
       if (inApp) {
-        store.set({ inApp: { ...inApp, x: moved.clientX, y: moved.clientY, copy } });
+        store.set({ inApp: { ...inApp, x: moved.clientX, y: moved.clientY, keys } });
         aim(moved.clientX, moved.clientY);
       }
     }
@@ -289,9 +318,9 @@ function createController(): Controller {
         end();
         return;
       }
-      const copy = pressed.ctrlKey || pressed.metaKey;
-      if (copy !== inApp.copy) {
-        store.set({ inApp: { ...inApp, copy } });
+      const keys = { ctrl: pressed.ctrlKey || pressed.metaKey, shift: pressed.shiftKey };
+      if (keys.ctrl !== inApp.keys.ctrl || keys.shift !== inApp.keys.shift) {
+        store.set({ inApp: { ...inApp, keys } });
         aim(inApp.x, inApp.y);
       }
     }
@@ -303,8 +332,8 @@ function createController(): Controller {
       swallowClick();
       const { inApp, target } = store.state;
       end();
-      if (inApp && target && (target.verdict === "move" || target.verdict === "copy")) {
-        current.current.onDrop(inApp.payload, target.folder, target.verdict === "copy");
+      if (inApp && target && (target.verdict === "move" || target.verdict === "copy" || target.verdict === "ask")) {
+        current.current.drop(inApp.payload, target.folder, target.verdict, { x: inApp.x, y: inApp.y });
       }
     }
     function cancel() {
@@ -326,10 +355,11 @@ function createController(): Controller {
     }
     const total = count || store.state.explorer?.count || 0;
     if (kind === "drop") {
-      const folder = folderAt(x, y, current.current.tree)?.folder ?? store.state.target?.folder ?? null;
+      const { page, clicks } = current.current;
+      const folder = folderAt(x, y, page.tree)?.folder ?? store.state.target?.folder ?? null;
       end();
       if (folder) {
-        current.current.onDropFromExplorer(folder, total);
+        current.current.dropFromExplorer(folder, total, clicks.fromExplorer, { x, y });
       }
       return;
     }
@@ -344,29 +374,82 @@ function createController(): Controller {
     store,
     press,
     explorerDrag,
-    setPage: (page) => {
-      current.current = page;
+    setAim: (next) => {
+      current.current = next;
     },
   };
 }
 
+/** A drop that asks: what goes where, and what each choice does. */
+interface Asking {
+  at: MenuPoint;
+  title: string;
+  run(copy: boolean): void;
+}
+
 export function DragProvider({ children, ...page }: Page & { children: ReactNode }) {
   const backend = useBackend();
+  const { t } = useI18n();
+  const { settings } = useSettings();
   const [controller] = useState(createController);
+  const [asking, setAsking] = useState<Asking | null>(null);
   useLayoutEffect(() => {
-    controller.setPage(page);
+    controller.setAim({
+      page,
+      clicks: settings.clicks,
+      drop: (payload, target, act, at) => {
+        if (act === "ask") {
+          const what =
+            payload.name ??
+            t.transferWhat(
+              payload.selection.items?.length ?? 0,
+              payload.selection.files?.length ?? 0,
+              payload.selection.folders?.length ?? 0,
+            );
+          setAsking({ at, title: t.dragAskTitle(what, target.name), run: (copy) => page.onDrop(payload, target, copy) });
+        } else {
+          page.onDrop(payload, target, act === "copy");
+        }
+      },
+      dropFromExplorer: (target, count, act, at) => {
+        if (act === "ask") {
+          setAsking({ at, title: t.dropAskTitle(target.name), run: (copy) => page.onDropFromExplorer(target, count, !copy) });
+        } else {
+          page.onDropFromExplorer(target, count, act === "move");
+        }
+      },
+    });
   });
   useEffect(() => backend.onExplorerDrag(controller.explorerDrag), [backend, controller]);
   return (
     <DragContext.Provider value={controller}>
       {children}
-      <DragGhost store={controller.store} />
+      <DragGhost store={controller.store} clicks={settings.clicks} />
+      {asking && (
+        <ContextMenu
+          at={asking.at}
+          label={asking.title}
+          title={asking.title}
+          entries={[
+            {
+              label: t.moveHere,
+              icon: <FolderInput size={16} strokeWidth={2} />,
+              strong: true,
+              run: () => asking.run(false),
+            },
+            { label: t.copyHere, icon: <Copy size={16} strokeWidth={2} />, run: () => asking.run(true) },
+            "divider",
+            { label: t.cancel, icon: null },
+          ]}
+          onClose={() => setAsking(null)}
+        />
+      )}
     </DragContext.Provider>
   );
 }
 
 /** Beside the pointer: what goes, how many, and what a drop does there. */
-function DragGhost({ store }: { store: DragStore }) {
+function DragGhost({ store, clicks }: { store: DragStore; clicks: ClickSettings }) {
   const { t, f } = useI18n();
   const state = useSyncExternalStore(store.subscribe, () => store.state);
   const { inApp, explorer, target } = state;
@@ -379,20 +462,19 @@ function DragGhost({ store }: { store: DragStore }) {
   let hint: string | null = null;
   let mark: "copy" | "no" | null = null;
   if (!target) {
-    label = inApp ? t.dragOntoFolder : t.dropOntoFolder;
+    label = inApp ? t.dragOntoFolder : t.dropOntoFolder(clicks.fromExplorer);
   } else if (target.verdict === "itself") {
     label = t.dragIntoItself;
     mark = "no";
   } else if (target.verdict === "here") {
     label = t.dragAlreadyHere;
     mark = "no";
-  } else if (target.verdict === "copy") {
-    label = t.dragCopyTo(name);
-    hint = inApp ? t.dragMoveHint : null;
-    mark = "copy";
   } else {
-    label = t.dragMoveTo(name);
-    hint = t.dragCopyHint;
+    label =
+      target.verdict === "copy" ? t.dragCopyTo(name) : target.verdict === "ask" ? t.dragAskTo(name) : t.dragMoveTo(name);
+    mark = target.verdict === "copy" ? "copy" : null;
+    // What a key held does, or what letting go of it does; Explorer does not tell the keys.
+    hint = inApp ? t.dragHint(clicks.drag, keyHeld(clicks.drag, inApp.keys)) : null;
   }
   const previews = inApp?.payload.previews ?? [];
   const count = inApp?.payload.count ?? explorer?.count ?? 0;

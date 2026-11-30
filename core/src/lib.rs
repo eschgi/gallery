@@ -295,6 +295,31 @@ impl Inner {
         Ok(paths)
     }
 
+    /// The item (`true`) or the other file (`false`) a path is in the library, by its id; `None` for a path the library
+    /// does not know.
+    fn row_at(&self, path: &Path) -> Result<Option<(bool, i64)>> {
+        let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+            return Ok(None);
+        };
+        let Some((library_folder, relative_dir)) = self.place_of(folder)? else {
+            return Ok(None);
+        };
+        let relative_path = folders::join(&relative_dir, &name.to_string_lossy());
+        let connection = self.library.get()?;
+        for (table, item) in [("item", true), ("file", false)] {
+            let id: Option<i64> = connection
+                .prepare_cached(&format!(
+                    "select id from {table} where library_folder_id = ?1 and relative_path = ?2"
+                ))?
+                .query_row(params![library_folder.id, relative_path], |row| row.get(0))
+                .optional()?;
+            if let Some(id) = id {
+                return Ok(Some((item, id)));
+            }
+        }
+        Ok(None)
+    }
+
     /// Takes items out of the library, with their thumbnails.
     fn remove_items(&self, ids: &[i64]) -> Result<()> {
         if ids.is_empty() {
@@ -1404,6 +1429,112 @@ impl Library {
             })
             .collect();
         self.copy_sources(&sources, &destination, transfer, &mut report);
+        Ok(report)
+    }
+
+    /// Moves files and folders from anywhere, as dropped from Explorer, into a folder as `move_to` does: a name taken
+    /// gets a number and nothing is replaced. What the library knows keeps its rows, an item its albums and a folder
+    /// its album; a library folder, and a folder that holds one, stays where it is. Told to stop, it stops between
+    /// them: what moved stays moved, and the rest stays where it was, a folder whole.
+    pub fn move_paths_to(&self, paths: &[PathBuf], destination: &Path, transfer: &Transfer) -> Result<MoveReport> {
+        let destination = self.copy_destination(destination)?;
+        let place = self.inner.place_of(&destination)?;
+        let mut report = MoveReport {
+            moved: 0,
+            failed: 0,
+            already_there: 0,
+            in_library: place.is_some(),
+            destination: destination.to_string_lossy().into_owned(),
+            stopped: false,
+        };
+        let library_folders = folders::all(&*self.inner.library.get()?)?;
+        let measures: Vec<Measure> = paths.iter().map(|path| Measure::of(path)).collect();
+        transfer.expect(measures.iter().fold(Measure::default(), |all, one| all.plus(*one)));
+        let mut items: Vec<(i64, PathBuf, PathBuf)> = Vec::new();
+        let mut files: Vec<(i64, PathBuf, PathBuf)> = Vec::new();
+        let mut queued: Vec<PathBuf> = Vec::new();
+        {
+            // As in `move_to_watched`: not in the middle of the indexer's step.
+            let _files = self.inner.indexer.hold_files();
+            for (path, measure) in paths.iter().zip(measures) {
+                if transfer.stopped() {
+                    report.stopped = true;
+                    break;
+                }
+                let folder = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir());
+                if path
+                    .parent()
+                    .is_some_and(|parent| folders::key(parent) == folders::key(&destination))
+                {
+                    report.already_there += 1;
+                } else if library_folders
+                    .iter()
+                    .any(|library_folder| folders::contains(path, &library_folder.path))
+                {
+                    // A library folder itself stays where it is: Settings removes it.
+                    report.failed += 1;
+                } else {
+                    let row = if folder { None } else { self.inner.row_at(path)? };
+                    let from = if folder { self.inner.place_of(path)? } else { None };
+                    let moved = if folder {
+                        operations::move_folder(path, &destination, transfer)
+                    } else {
+                        operations::move_file(path, &destination, transfer)
+                    };
+                    match moved {
+                        Ok(target) => {
+                            report.moved += 1;
+                            match row {
+                                Some((true, id)) => items.push((id, path.clone(), target.clone())),
+                                Some((false, id)) => files.push((id, path.clone(), target.clone())),
+                                None => {}
+                            }
+                            if let Some((library_folder, relative)) = from.filter(|(_, relative)| !relative.is_empty())
+                            {
+                                let target_place = self.inner.place_of(&target)?;
+                                if let Err(error) =
+                                    self.inner
+                                        .record_folder_move(&library_folder, &relative, target_place.as_ref())
+                                {
+                                    log::error!(
+                                        "the library could not follow the moved folder {}: {error}",
+                                        path.display()
+                                    );
+                                }
+                            }
+                            queued.push(path.clone());
+                            queued.push(target);
+                        }
+                        Err(error) if transfer::is_stop(&error) => {
+                            report.stopped = true;
+                            break;
+                        }
+                        Err(error) => {
+                            log::warn!(
+                                "could not move {} to {}: {error}",
+                                path.display(),
+                                destination.display()
+                            );
+                            report.failed += 1;
+                        }
+                    }
+                }
+                transfer.settle(measure);
+            }
+            // The files have moved: a database that cannot follow is put right by the scan below.
+            if let Err(error) = self.inner.record_moves(&items, place.as_ref()) {
+                log::error!("the library could not follow {} moved items: {error}", items.len());
+            }
+            if let Err(error) = self.inner.record_file_moves(&files, place.as_ref()) {
+                log::error!("the library could not follow {} moved files: {error}", files.len());
+            }
+        }
+        if !queued.is_empty() {
+            // Both ends are scanned: what came from outside the library joins it, and what left a folder of it goes.
+            self.inner.indexer.queue_paths(queued);
+            self.inner.changed(true, true, true);
+            self.files_changed();
+        }
         Ok(report)
     }
 

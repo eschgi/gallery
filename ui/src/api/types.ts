@@ -219,9 +219,51 @@ export interface Settings {
   videoMuted: boolean;
   /** What was searched for lately, the latest first (at most 5). */
   recentSearches: string[];
+  /** How a click, a press and a drag work on photos, files and folders. */
+  clicks: ClickSettings;
 }
 
 export type SettingsPatch = Partial<Settings>;
+
+/** Where the click settings came from: a preset, or the user's own choices. */
+export type ClickPreset = "explorer" | "phone" | "own";
+/** What one click, or a tap, on a tile does. */
+export type TileClick = "select" | "open";
+/** What one click does while something is selected: selects only it, adds it or takes it away, or opens it. */
+export type WhileSelected = "only" | "add" | "open";
+export type HoldAction = "select" | "menu" | "nothing";
+/** How long a press is held before it counts: 0.3, 0.5 or 0.8 seconds. */
+export type HoldTime = "short" | "normal" | "long";
+export type RightClick = "menu" | "select";
+/** When the circle on each tile shows: under the pointer (and on every tile while something is selected), always, never. */
+export type Circles = "hover" | "always" | "never";
+/** What a drag onto a folder does: moves (Ctrl copies), copies (Shift moves), or asks. */
+export type DragMode = "move" | "copy" | "ask";
+/** What files and folders dropped from Explorer do. */
+export type DropMode = "copy" | "move" | "ask";
+export type TouchHold = "select" | "menu";
+
+/** How clicks, presses and drags work on the tiles of every page: a preset, and every choice behind it. */
+export interface ClickSettings {
+  preset: ClickPreset;
+  /** One click, with nothing selected, on a photo or a video, on another file, and on a folder. */
+  photoClick: TileClick;
+  fileClick: TileClick;
+  folderClick: TileClick;
+  whileSelected: WhileSelected;
+  /** The mouse button held down on a tile, and for how long. */
+  pressAndHold: HoldAction;
+  holdTime: HoldTime;
+  rightClick: RightClick;
+  circles: Circles;
+  /** Whether a click where there is nothing clears the selection. */
+  emptyClickClears: boolean;
+  drag: DragMode;
+  fromExplorer: DropMode;
+  /** A tap, and a finger held, on a touchscreen. */
+  tap: TileClick;
+  touchHold: TouchHold;
+}
 
 /** What Windows lacks to decode a video: an extension from the Microsoft Store, or its media features (Windows N). */
 export type MissingCodec = "hevc" | "av1" | "vp9" | "mpeg2" | "mediaFeaturePack";

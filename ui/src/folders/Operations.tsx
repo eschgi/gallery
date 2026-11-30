@@ -12,7 +12,7 @@ import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { splitName } from "../files/kinds";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useLibrary, useToast } from "../state/app";
-import { copyMessage, dropMessage, moveMessage, recycleMessage } from "./messages";
+import { copyMessage, dropMessage, dropMoveMessage, moveMessage, recycleMessage } from "./messages";
 import { useTransfers } from "./transfers";
 import { countsOf, folderTree, isWithin, validName, whereText, type FolderTree } from "./tree";
 import "./folders.css";
@@ -27,8 +27,8 @@ export interface Operations {
   ask(question: Question): void;
   /** Copies or moves at once into a folder of the library, as a drop onto it does. */
   transfer(kind: "copy" | "move", selection: Selection, destination: FolderNode, onDone?: () => void): void;
-  /** Copies what was dropped from Explorer into a folder of the library; `count` is how many Explorer gave. */
-  copyDropped(destination: FolderNode, count: number): void;
+  /** Copies or moves what was dropped from Explorer into a folder of the library; `count` is how many Explorer gave. */
+  dropped(destination: FolderNode, count: number, move: boolean): void;
   /** The dialog asking, if one is: the page shows it. */
   dialogs: ReactNode;
 }
@@ -98,27 +98,34 @@ export function useOperations(): Operations {
       }, failed);
     }
   };
-  const copyDropped = (destination: FolderNode, count: number) => {
+  const dropped = (destination: FolderNode, count: number, move: boolean) => {
     const id = transfers.begin({
-      kind: "copy",
+      kind: move ? "move" : "copy",
       things: "",
       where: placeOf(destination.path),
       folders: [],
       note: null,
     });
-    backend.copyDropped(destination.id, id).then(
-      (report) => {
-        transfers.end(id);
-        toast.show({ message: dropMessage(t, report, count), tone: report.failed > 0 ? "error" : "info" });
-        if (report.copied > 0) {
-          changed();
-        }
-      },
-      (error: unknown) => {
-        transfers.end(id);
-        fail(error);
-      },
-    );
+    const told = (message: string, failed: number, done: number) => {
+      transfers.end(id);
+      toast.show({ message, tone: failed > 0 ? "error" : "info" });
+      if (done > 0) {
+        changed();
+      }
+    };
+    const failed = (error: unknown) => {
+      transfers.end(id);
+      fail(error);
+    };
+    if (move) {
+      backend
+        .moveDropped(destination.id, id)
+        .then((report) => told(dropMoveMessage(t, report, count), report.failed, report.moved), failed);
+    } else {
+      backend
+        .copyDropped(destination.id, id)
+        .then((report) => told(dropMessage(t, report, count), report.failed, report.copied), failed);
+    }
   };
 
   let dialogs: ReactNode = null;
@@ -193,7 +200,7 @@ export function useOperations(): Operations {
   return {
     ask: setQuestion,
     transfer: (kind, selection, destination, onDone) => transfer(kind, selection, destination.path, onDone),
-    copyDropped,
+    dropped,
     dialogs,
   };
 }

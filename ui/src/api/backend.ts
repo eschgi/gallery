@@ -76,6 +76,8 @@ export interface Backend {
   moveTo(selection: Selection, destination?: string | null, transfer?: number): Promise<MoveReport | null>;
   /** Copies what was last dropped onto the window from Explorer into a folder of the library. */
   copyDropped(folderId: number, transfer?: number): Promise<CopyReport>;
+  /** Moves what was last dropped onto the window from Explorer into a folder of the library. */
+  moveDropped(folderId: number, transfer?: number): Promise<MoveReport>;
   /** Stops a copy or a move started with this transfer id: it stops between files and keeps what it did. */
   stopTransfer(transfer: number): Promise<void>;
   /** Moves items, files and folders to the Recycle Bin; returns how many went. */

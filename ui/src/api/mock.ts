@@ -11,6 +11,7 @@ import type { Backend, ExplorerDrag, ThumbnailSize } from "./backend";
 import { generateLibrary, type MockFolder, type MockItem, type MockLanguage, type MockLibrary } from "./mockLibrary";
 import { createMockFiles, fileKindOf, namesFor, type MockFile } from "./mockFiles";
 import { createMockReceiving } from "./mockReceive";
+import { EXPLORER_CLICKS } from "../clicks/clicks";
 import { validName } from "../folders/tree";
 import type {
   AlbumLink,
@@ -418,6 +419,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     videoVolume: 100,
     videoMuted: false,
     recentSearches: [],
+    clicks: EXPLORER_CLICKS,
     ...options.settings,
   };
 
@@ -1264,6 +1266,49 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   const explorerListeners = new Set<(drag: ExplorerDrag) => void>();
   /** What was last dropped from Explorer (a browser's own drag of files, or `explorerDrop`). */
   let lastDrop: { name: string; sizeBytes: number }[] = [];
+  /** Puts what was last dropped into a folder, as a copy or a move from outside the library does. */
+  const placeDropped = <T>(
+    folderId: number,
+    transfer: number | undefined,
+    done: (count: number, destination: string) => T,
+    stopped: (destination: string) => T,
+  ): Promise<T> => {
+    const target = folders.get(folderId);
+    const dropped = lastDrop;
+    lastDrop = [];
+    if (!target || dropped.length === 0) {
+      return answer(() => fail("notFound", "nothing was dropped"));
+    }
+    const measure = {
+      files: dropped.length,
+      bytes: dropped.reduce((sum, each) => sum + each.sizeBytes, 0),
+    };
+    return transferring<T>(
+      transfer,
+      measure,
+      true,
+      () => {
+        const now = new Date().toISOString();
+        for (const each of dropped) {
+          files.place(
+            {
+              kind: fileKindOf(each.name),
+              sizeBytes: each.sizeBytes,
+              addedAt: now,
+              modifiedAt: now,
+              stamp: 1,
+              device: null,
+            },
+            freeName(target.path, each.name),
+            target.path,
+          );
+        }
+        changedEverything();
+        return done(dropped.length, target.path);
+      },
+      () => stopped(target.path),
+    );
+  };
   const transferring = <T>(
     transfer: number | undefined,
     measure: { files: number; bytes: number },
@@ -1710,43 +1755,28 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
           stopped: true,
         }),
       ),
-    copyDropped: (folderId: number, transfer?: number) => {
-      const target = folders.get(folderId);
-      const dropped = lastDrop;
-      lastDrop = [];
-      if (!target || dropped.length === 0) {
-        return answer(() => fail("notFound", "nothing was dropped"));
-      }
-      const measure = {
-        files: dropped.length,
-        bytes: dropped.reduce((sum, each) => sum + each.sizeBytes, 0),
-      };
-      return transferring<CopyReport>(
+    copyDropped: (folderId: number, transfer?: number) =>
+      placeDropped<CopyReport>(
+        folderId,
         transfer,
-        measure,
-        true,
-        () => {
-          const now = new Date().toISOString();
-          for (const each of dropped) {
-            files.place(
-              {
-                kind: fileKindOf(each.name),
-                sizeBytes: each.sizeBytes,
-                addedAt: now,
-                modifiedAt: now,
-                stamp: 1,
-                device: null,
-              },
-              freeName(target.path, each.name),
-              target.path,
-            );
-          }
-          changedEverything();
-          return { copied: dropped.length, failed: 0, destination: target.path, stopped: false };
-        },
-        () => ({ copied: 0, failed: 0, destination: target.path, stopped: true }),
-      );
-    },
+        (count, destination) => ({ copied: count, failed: 0, destination, stopped: false }),
+        (destination) => ({ copied: 0, failed: 0, destination, stopped: true }),
+      ),
+    // What is dropped comes from outside the mock's library: moved in, it arrives as a copy would.
+    moveDropped: (folderId: number, transfer?: number) =>
+      placeDropped<MoveReport>(
+        folderId,
+        transfer,
+        (count, destination) => ({
+          moved: count,
+          failed: 0,
+          alreadyThere: 0,
+          inLibrary: true,
+          destination,
+          stopped: false,
+        }),
+        (destination) => ({ moved: 0, failed: 0, alreadyThere: 0, inLibrary: true, destination, stopped: true }),
+      ),
     stopTransfer: (transfer: number) =>
       answer(() => {
         stoppedTransfers.add(transfer);

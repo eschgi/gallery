@@ -1,20 +1,25 @@
 // The page Folders: the library folders and every folder in them as a tree, and the folder chosen as the timeline
 // shows a day (its subfolders first, then its photos and videos and its other files, by day or in one grid), with the
-// same selection and operations. A folder's ⋯ in the tree makes a folder in it, renames, moves or recycles it; a
-// library folder's leaves the library. What is selected, a tile or a folder of the tree, dragged onto a folder moves
-// there, with Ctrl it is copied; what is dragged from Explorer is copied in (`folders/drag.tsx`).
+// same selection and operations. A folder's menu in the tree (a right-click, the menu key, or its ⋯) opens it, makes a
+// folder in it, copies, moves, renames or recycles it; a library folder's leaves the library. What is selected, a tile
+// or a folder of the tree, dragged onto a folder moves there, is copied, or a menu asks, as set; what is dragged from
+// Explorer is copied or moved in (`folders/drag.tsx`).
 
-import { ChevronRight, Ellipsis, Folder, FolderOpen, FolderPlus, FolderSearch, PencilLine, Plus, Trash } from "lucide-react";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { ChevronRight, Ellipsis, Folder, FolderOpen, FolderPlus, FolderSearch, Plus } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
 import type { FolderNode } from "../api/types";
+import { HOLD_MS } from "../clicks/clicks";
+import { holdPress } from "../clicks/press";
+import { ContextMenu, menuPointOf, type MenuPoint } from "../components/ContextMenu";
 import { ConfirmDialog } from "../components/Dialog";
-import { Popover } from "../components/Popover";
 import { DragProvider, useDrag, useDropTarget } from "../folders/drag";
+import { folderMenuEntries } from "../folders/folderMenu";
 import { useOperations, type Operations } from "../folders/Operations";
+import { copyPaths } from "../folders/paths";
 import { useFoldersOnTheWay } from "../folders/transfers";
 import { crumbsOf, folderTree, type FolderTree } from "../folders/tree";
 import { useI18n } from "../i18n/i18n";
-import { errorText, useBackend, useLibrary, useNavigation, useToast, type FolderSelect } from "../state/app";
+import { errorText, useBackend, useLibrary, useNavigation, useSettings, useToast, type FolderSelect } from "../state/app";
 import { TimelineView } from "../timeline/TimelineView";
 import "./folders.css";
 
@@ -69,7 +74,7 @@ export function FoldersPage({ folder, select }: { folder: number | null; select:
     <DragProvider
       tree={tree}
       onDrop={(payload, target, copy) => operations.transfer(copy ? "copy" : "move", payload.selection, target)}
-      onDropFromExplorer={(target, count) => operations.copyDropped(target, count)}
+      onDropFromExplorer={(target, count, move) => operations.dropped(target, count, move)}
       onRest={(target) => unfold(target.id, true)}
     >
       <div className="folders-page">
@@ -207,11 +212,15 @@ function FolderTreeNav({
   onUnfold(id: number, unfolded: boolean): void;
   onOpen(id: number): void;
 }) {
+  const backend = useBackend();
   const { t, f } = useI18n();
+  const toast = useToast();
+  const { settings } = useSettings();
   const drag = useDrag();
   const dropTarget = useDropTarget();
   const onItsWay = useFoldersOnTheWay();
-  const [menuFor, setMenuFor] = useState<number | null>(null);
+  // A folder's menu, at a point: its row's right-click, the menu key on it, a press held, or its ⋯.
+  const [menu, setMenu] = useState<{ node: FolderNode; at: MenuPoint } | null>(null);
   const [removing, setRemoving] = useState<FolderNode | null>(null);
   const onTheWay = useMemo(() => new Set(crumbsOf(tree, current.id).map((node) => node.id)), [tree, current.id]);
   // A library folder and the way to the folder shown stand open, unless closed; any other, once opened.
@@ -229,11 +238,6 @@ function FolderTreeNav({
     }
   };
   walk(tree.children.get(null) ?? [], 0);
-
-  const act = (run: () => void) => {
-    setMenuFor(null);
-    run();
-  };
 
   return (
     <nav className="folder-tree" aria-label={t.foldersTitle}>
@@ -279,7 +283,22 @@ function FolderTreeNav({
                 aria-current={node.id === current.id ? "location" : undefined}
                 title={node.path}
                 onClick={() => onOpen(node.id)}
-                onPointerDown={(event) =>
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  const keyboard = event.button !== 2 && event.clientX === 0 && event.clientY === 0;
+                  setMenu({ node, at: keyboard ? menuPointOf(event.currentTarget) : { x: event.clientX, y: event.clientY } });
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+                    event.preventDefault();
+                    setMenu({ node, at: menuPointOf(event.currentTarget) });
+                  }
+                }}
+                onPointerDown={(event) => {
+                  // Held, as set: a row is not selected, so a press held that would select opens nothing.
+                  if (settings.clicks.pressAndHold === "menu") {
+                    holdPress(event, HOLD_MS[settings.clicks.holdTime], (at) => setMenu({ node, at }));
+                  }
                   // A library folder stays where it is: Settings removes it.
                   drag?.press(event, () =>
                     root || node.parentId === null
@@ -287,11 +306,12 @@ function FolderTreeNav({
                       : {
                           selection: { folders: [node.id] },
                           count: 1,
+                          name: node.name,
                           previews: [{ kind: "folder" }],
                           from: [node.parentId],
                         },
-                  )
-                }
+                  );
+                }}
               >
                 <Folder size={16} strokeWidth={2} aria-hidden />
                 <span className="folder-tree-name">{node.name}</span>
@@ -303,83 +323,43 @@ function FolderTreeNav({
                   count > 0 && <span className="folder-tree-count">{f.number(count)}</span>
                 )}
               </button>
-              <Popover
-                open={menuFor === node.id}
-                onClose={() => setMenuFor(null)}
-                align="end"
-                label={t.moreFor(node.name)}
-                trigger={
-                  <button
-                    type="button"
-                    className="folder-tree-more"
-                    aria-label={t.moreFor(node.name)}
-                    title={t.moreFor(node.name)}
-                    aria-haspopup="menu"
-                    aria-expanded={menuFor === node.id}
-                    onClick={() => setMenuFor(menuFor === node.id ? null : node.id)}
-                  >
-                    <Ellipsis size={16} strokeWidth={2} aria-hidden />
-                  </button>
-                }
+              <button
+                type="button"
+                className="folder-tree-more"
+                aria-label={t.moreFor(node.name)}
+                title={t.moreFor(node.name)}
+                aria-haspopup="menu"
+                aria-expanded={menu?.node.id === node.id}
+                onClick={(event) => {
+                  const box = event.currentTarget.getBoundingClientRect();
+                  setMenu(menu?.node.id === node.id ? null : { node, at: { x: box.left, y: box.bottom } });
+                }}
               >
-                <div role="menu" aria-label={node.name}>
-                  <TreeAction
-                    icon={<FolderPlus size={16} strokeWidth={2} aria-hidden />}
-                    label={t.newFolderInIt}
-                    onPick={() => act(() => operations.ask({ kind: "newFolder", parent: node }))}
-                  />
-                  {!root && (
-                    <>
-                      <TreeAction
-                        icon={<PencilLine size={16} strokeWidth={2} aria-hidden />}
-                        label={t.renameEllipsis}
-                        onPick={() =>
-                          act(() =>
-                            operations.ask({ kind: "rename", target: { kind: "folder", id: node.id }, name: node.name }),
-                          )
-                        }
-                      />
-                      <TreeAction
-                        icon={<FolderOpen size={16} strokeWidth={2} aria-hidden />}
-                        label={t.moveTo}
-                        onPick={() => act(() => operations.ask({ kind: "move", selection: { folders: [node.id] } }))}
-                      />
-                      <div className="menu-divider" />
-                      <TreeAction
-                        icon={<Trash size={16} strokeWidth={2} aria-hidden />}
-                        label={t.moveToRecycleBin}
-                        onPick={() => act(() => operations.ask({ kind: "recycle", selection: { folders: [node.id] } }))}
-                      />
-                    </>
-                  )}
-                  {root && (
-                    <>
-                      <div className="menu-divider" />
-                      <TreeAction
-                        icon={<Trash size={16} strokeWidth={2} aria-hidden />}
-                        label={t.removeFromLibrary}
-                        onPick={() => act(() => setRemoving(node))}
-                      />
-                    </>
-                  )}
-                </div>
-              </Popover>
+                <Ellipsis size={16} strokeWidth={2} aria-hidden />
+              </button>
             </div>
           );
         })}
         <AddFolderButton />
       </div>
+      {menu && (
+        <ContextMenu
+          at={menu.at}
+          label={menu.node.name}
+          entries={folderMenuEntries(t, menu.node, operations, {
+            open: () => onOpen(menu.node.id),
+            reveal: () =>
+              void backend
+                .revealFolder(menu.node.id)
+                .catch((error: unknown) => toast.show({ message: errorText(t, error), tone: "error" })),
+            copyPath: () => copyPaths([menu.node.path], t, (shown) => toast.show(shown)),
+            removeFromLibrary: () => setRemoving(menu.node),
+          })}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {removing && <RemoveLibraryFolder folder={removing} onDone={() => setRemoving(null)} />}
     </nav>
-  );
-}
-
-function TreeAction({ icon, label, onPick }: { icon: ReactNode; label: string; onPick(): void }) {
-  return (
-    <button type="button" role="menuitem" className="menu-item" onClick={onPick}>
-      <span className="menu-check">{icon}</span>
-      <span className="menu-label">{label}</span>
-    </button>
   );
 }
 

@@ -9,7 +9,7 @@ use std::path::Path;
 use common::{Exif, TestLibrary, id_of, other_files, timeline_ids, write_jpeg};
 use gallery_core::{
     AlbumRef, ErrorCode, FileKind, Library, Selection, SettingsPatch, ShowFilter, SortField, SortOrder, Target,
-    TimelineQuery,
+    TimelineQuery, Transfer,
 };
 
 fn no_watching(test: &TestLibrary) {
@@ -326,7 +326,7 @@ fn files_and_folders_are_made_moved_renamed_copied_and_recycled() {
 fn what_is_dropped_from_explorer_is_copied_in_and_a_stop_keeps_what_came() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use gallery_core::{Transfer, TransferProgress};
+    use gallery_core::TransferProgress;
 
     let test = TestLibrary::new();
     no_watching(&test);
@@ -404,6 +404,87 @@ fn what_is_dropped_from_explorer_is_copied_in_and_a_stop_keeps_what_came() {
     assert_eq!((report.copied, report.stopped), (1, true));
     assert!(backup.join("Packing list.txt").is_file());
     assert!(!backup.join("Wedding Laura").exists());
+}
+
+#[test]
+fn what_is_dropped_from_explorer_is_moved_in_and_what_the_library_knew_keeps_its_rows() {
+    let test = TestLibrary::new();
+    no_watching(&test);
+    let root = test.folder("Pictures");
+    let rome_path = root.join("Trips").join("Rome");
+    photo(&rome_path.join("IMG_1.jpg"), "2025:06:01 10:00:00");
+    fs::write(rome_path.join("Tickets.pdf"), b"%PDF-1.7").unwrap();
+    fs::create_dir_all(root.join("Sorted")).unwrap();
+    fs::write(root.join("Sorted").join("Packing list.txt"), b"socks").unwrap();
+    let desktop = test.folder("Desktop");
+    fs::write(desktop.join("Packing list.txt"), b"boots").unwrap();
+    fs::create_dir_all(desktop.join("Wedding Laura")).unwrap();
+    photo(&desktop.join("Wedding Laura").join("IMG_2.jpg"), "2026:06:20 15:00:00");
+    test.library.start();
+    test.library.add_library_folders(std::slice::from_ref(&root)).unwrap();
+    test.wait_until_idle();
+    let library = &test.library;
+    let sorted = root.join("Sorted");
+    let photo_id = id_of(library, "IMG_1.jpg");
+    let album = library.create_album("Rome", &[photo_id]).unwrap();
+    let rome = folder_id(library, &rome_path);
+    let tickets = file_id(library, "Tickets.pdf");
+
+    // From the desktop: moved in, a name taken there numbered, and nothing left behind.
+    let transfer = Transfer::unwatched();
+    let dropped = [desktop.join("Packing list.txt"), desktop.join("Wedding Laura")];
+    let report = library.move_paths_to(&dropped, &sorted, &transfer).unwrap();
+    assert_eq!((report.moved, report.failed, report.in_library), (2, 0, true));
+    assert_eq!(fs::read(sorted.join("Packing list.txt")).unwrap(), b"socks");
+    assert_eq!(fs::read(sorted.join("Packing list (2).txt")).unwrap(), b"boots");
+    assert!(sorted.join("Wedding Laura").join("IMG_2.jpg").is_file());
+    assert!(!desktop.join("Packing list.txt").exists() && !desktop.join("Wedding Laura").exists());
+    test.wait_until_idle();
+    let (items, files) = shown(library, ShowFilter::Everything);
+    assert_eq!(items, 2);
+    assert!(files.contains(&"Packing list (2).txt".to_string()));
+
+    // From the library itself: a photo keeps its row and its album, a folder its row and its album, a file its row.
+    let report = library
+        .move_paths_to(
+            &[rome_path.join("IMG_1.jpg"), rome_path.join("Tickets.pdf")],
+            &sorted,
+            &transfer,
+        )
+        .unwrap();
+    assert_eq!(report.moved, 2);
+    assert_eq!(id_of(library, "IMG_1.jpg"), photo_id);
+    assert_eq!(file_id(library, "Tickets.pdf"), tickets);
+    let in_album = library
+        .timeline(&TimelineQuery {
+            album: Some(album.album),
+            ..TimelineQuery::default()
+        })
+        .unwrap()
+        .total;
+    assert_eq!(in_album, 1);
+    let report = library
+        .move_paths_to(std::slice::from_ref(&rome_path), &sorted, &transfer)
+        .unwrap();
+    assert_eq!(report.moved, 1);
+    assert_eq!(folder_id(library, &sorted.join("Rome")), rome);
+    test.wait_until_idle();
+    assert_eq!(id_of(library, "IMG_1.jpg"), photo_id);
+
+    // Already there, a library folder, and a folder holding one stay where they are.
+    let report = library
+        .move_paths_to(
+            &[
+                sorted.join("Packing list.txt"),
+                root.clone(),
+                test.dir.path().to_path_buf(),
+            ],
+            &sorted,
+            &transfer,
+        )
+        .unwrap();
+    assert_eq!((report.moved, report.already_there, report.failed), (0, 1, 2));
+    assert!(root.join("Sorted").join("Packing list.txt").is_file());
 }
 
 #[test]

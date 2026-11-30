@@ -366,6 +366,169 @@ pub struct Settings {
     pub video_muted: bool,
     /// What was searched for lately, the latest first (at most 5), for the search to offer again.
     pub recent_searches: Vec<String>,
+    /// How a click, a press and a drag work on photos, files and folders.
+    pub clicks: ClickSettings,
+}
+
+/// How clicks, presses and drags work on the tiles of every page: a preset, and every choice behind it. The UI reads
+/// it; the core keeps it, as one setting: a choice missing takes its default, and one this version cannot read takes
+/// them all back to the default, as in Explorer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClickSettings {
+    /// What the choices below came from: a preset, or the user's own.
+    pub preset: ClickPreset,
+    /// One click, with nothing selected, on a photo or a video, on another file, and on a folder.
+    pub photo_click: TileClick,
+    pub file_click: TileClick,
+    pub folder_click: TileClick,
+    /// One click while something is selected.
+    pub while_selected: WhileSelected,
+    /// The mouse button held down on a tile, and for how long.
+    pub press_and_hold: HoldAction,
+    pub hold_time: HoldTime,
+    pub right_click: RightClick,
+    /// The circle on each tile, which adds or takes away one.
+    pub circles: Circles,
+    /// Whether a click where there is nothing clears the selection.
+    pub empty_click_clears: bool,
+    /// What a drag onto a folder does, and what is dropped from Explorer.
+    pub drag: DragMode,
+    pub from_explorer: DropMode,
+    /// A tap, and a finger held, on a touchscreen.
+    pub tap: TileClick,
+    pub touch_hold: TouchHold,
+}
+
+impl Default for ClickSettings {
+    /// As in Explorer: one click selects, a double-click opens.
+    fn default() -> Self {
+        Self {
+            preset: ClickPreset::Explorer,
+            photo_click: TileClick::Select,
+            file_click: TileClick::Select,
+            folder_click: TileClick::Select,
+            while_selected: WhileSelected::Only,
+            press_and_hold: HoldAction::Nothing,
+            hold_time: HoldTime::Normal,
+            right_click: RightClick::Menu,
+            circles: Circles::Hover,
+            empty_click_clears: true,
+            drag: DragMode::Move,
+            from_explorer: DropMode::Copy,
+            tap: TileClick::Select,
+            touch_hold: TouchHold::Menu,
+        }
+    }
+}
+
+/// Where the click settings came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ClickPreset {
+    /// One click selects, a double-click opens.
+    #[default]
+    Explorer,
+    /// One click opens; press and hold selects, and then a click adds one more.
+    Phone,
+    /// The user's own choices.
+    Own,
+}
+
+/// What one click on a tile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum TileClick {
+    #[default]
+    Select,
+    Open,
+}
+
+/// What one click does while something is selected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum WhileSelected {
+    /// Selects only the tile clicked, as in Explorer.
+    #[default]
+    Only,
+    /// Adds the tile, or takes it away, as on a phone.
+    Add,
+    /// Opens it, as with nothing selected.
+    Open,
+}
+
+/// What pressing and holding on a tile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum HoldAction {
+    Select,
+    Menu,
+    #[default]
+    Nothing,
+}
+
+/// How long a press is held before it counts: 0.3, 0.5 or 0.8 seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum HoldTime {
+    Short,
+    #[default]
+    Normal,
+    Long,
+}
+
+/// What a right-click on a tile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum RightClick {
+    /// Gallery's own menu.
+    #[default]
+    Menu,
+    /// Adds the tile, or takes it away.
+    Select,
+}
+
+/// When the circle on each tile shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Circles {
+    /// Under the pointer, and on every tile while something is selected.
+    #[default]
+    Hover,
+    Always,
+    Never,
+}
+
+/// What a drag onto a folder does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum DragMode {
+    /// Moves it; with Ctrl it copies, as in Explorer.
+    #[default]
+    Move,
+    /// Copies it; with Shift it moves.
+    Copy,
+    /// Asks: Move here, or Copy here.
+    Ask,
+}
+
+/// What files and folders dropped from Explorer do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum DropMode {
+    #[default]
+    Copy,
+    Move,
+    Ask,
+}
+
+/// What a finger held on a tile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum TouchHold {
+    Select,
+    #[default]
+    Menu,
 }
 
 impl Default for Settings {
@@ -394,6 +557,7 @@ impl Default for Settings {
             video_volume: 100,
             video_muted: false,
             recent_searches: Vec::new(),
+            clicks: ClickSettings::default(),
         }
     }
 }
@@ -425,6 +589,7 @@ pub struct SettingsPatch {
     pub video_volume: Option<u8>,
     pub video_muted: Option<bool>,
     pub recent_searches: Option<Vec<String>>,
+    pub clicks: Option<ClickSettings>,
 }
 
 /// What the indexer is doing.

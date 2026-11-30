@@ -69,6 +69,26 @@ export function dropMessage(t: Dictionary, report: CopyReport, count: number): s
   return report.failed > 0 ? `${done} · ${t.copyFailed(report.failed)}` : done;
 }
 
+/** What a move of what was dropped from Explorer did, of how many Explorer gave. */
+export function dropMoveMessage(t: Dictionary, report: MoveReport, count: number): string {
+  if (report.stopped) {
+    return t.moveStopped(report.moved, count, report.destination);
+  }
+  if (report.moved === 0) {
+    return report.failed > 0 ? t.moveFailed(report.failed) : t.alreadyIn(report.destination);
+  }
+  const parts = [
+    report.moved === count ? t.droppedMovedIn(report.destination) : t.movedOf(report.moved, count, report.destination),
+  ];
+  if (report.alreadyThere > 0) {
+    parts.push(t.movedAlreadyThere(report.alreadyThere));
+  }
+  if (report.failed > 0) {
+    parts.push(t.moveFailed(report.failed));
+  }
+  return parts.join(" · ");
+}
+
 export function recycleMessage(t: Dictionary, done: number, asked: Asked): string {
   const total = totalOf(asked);
   return done === total ? t.recycledWhat(asked.items, asked.files, asked.folders) : t.recycledOf(done, total);

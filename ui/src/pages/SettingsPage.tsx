@@ -1,5 +1,5 @@
-// Settings: the library's folders and how they are followed, receiving from a phone, what closing the window does, the
-// thumbnails, the look, the language and the version.
+// Settings: how clicks and selecting work (ClicksSettings.tsx), the library's folders and how they are followed,
+// receiving from a phone, what closing the window does, the thumbnails, the look, the language and the version.
 
 import { Check, Ellipsis, Folder, FolderPlus, FolderTree, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -18,6 +18,7 @@ import { LANGUAGES, resolveLanguage, type Language } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useLibrary, useNavigation, useSettings, useSystem, useToast } from "../state/app";
 import { useReceive } from "../state/receive";
+import { ClicksCard } from "./ClicksSettings";
 import { ACCENTS, asAccent, asThemeChoice, isDarkTheme, paintedTheme, THEME_CHOICES, usePrefersDark } from "../theme/theme";
 import "./settings.css";
 
@@ -402,6 +403,9 @@ export function SettingsPage() {
         </div>
       </header>
       <div className="settings-scroll">
+        <div className="settings-wide">
+          <ClicksCard />
+        </div>
         <div className="settings-grid">
           <Card title={t.foldersTitle} note={t.libraryNote}>
             <div className="folder-list">
