@@ -28,11 +28,10 @@ paths:
   Gallery's own there. `move_to_recycle_bin` is the `trash` crate, on a thread of its own: it sets COM up
   apartment-threaded and panics on a thread that has it multithreaded, as one that asked for the network names has.
   Receiving (`src/receive/finish.rs`) puts what a phone sends as new files renamed without ever replacing one: photos
-  and videos into the upload folder, programs, scripts and shortcuts (`files::HELD_EXTENSIONS`) into
-  `<data>\receiving\held` until `keep_received` moves one into the files folder or `discard_received` to the Recycle
-  Bin, every other file into the files folder; all but photos and videos marked from elsewhere,
-  `platform::mark_from_elsewhere`. `save_video_frame` (`src/frame.rs`) writes a new JPEG beside the video, `create_new`
-  under a free name. Converted videos go into `videos\` in the data folder alone (`src/video/cache.rs`).
+  and videos into the upload folder, every other file into the files folder, programs, scripts and shortcuts as well;
+  all but photos and videos marked from elsewhere, `platform::mark_from_elsewhere`. `save_video_frame` (`src/frame.rs`)
+  writes a new JPEG beside the video, `create_new` under a free name. Converted videos go into `videos\` in the data
+  folder alone (`src/video/cache.rs`).
 - Videos (`src/video/`): the core tells a video's codecs (`bmff::read_tracks`, and Media Foundation on Windows) and
   whether the system decodes it; the WebView decides what it plays as it is (`canPlayType` in the UI). Converting is
   `platform::convert_video` behind `video::Preparations`, one at a time, which takes the converter as a function so
@@ -67,6 +66,8 @@ paths:
   elsewhere with the same size and modified time keeping its row. Hidden and system files that are no item, `Thumbs.db`
   and `desktop.ini` are left out. The files folder is a library folder of its own, added once at start and when
   receiving starts; `received.json` keeps a week of what arrived for the protocol's answers, and the status leaves out
-  what is no longer there (`ReceivedList::gone`, looked at again every few seconds or after `look_again`).
+  what is no longer there (`ReceivedList::gone`, looked at again every few seconds, and at once, with the page told,
+  through `Inner::received_may_be_gone`: after Gallery's own operations, and after a scan that found files gone, as a
+  deletion in Explorer makes one).
 - The search (`src/search.rs`) folds words as names sort (`names::fold`) and runs its items' part in the timeline's own
   query (`TimelineQuery::search`): filters in SQL, words in Rust. It reads no language; the UI turns words into filters.

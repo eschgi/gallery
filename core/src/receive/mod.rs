@@ -3,10 +3,10 @@
 //! While receiving is on, a small HTTP server (`server`) answers on all the PC's addresses: the phone's page, which the
 //! phone's browser opens from a QR code, and the tus protocol (`tus`) Uppy sends the files with, in pieces a phone
 //! resumes after a lost connection. Behind the protocol, Gallery decides who may send (`sessions`) and where a file
-//! goes once complete (`finish`): a photo or a video into the upload folder, a library folder; a program, a script or a
-//! shortcut into `<data>\receiving\held` until the user keeps it; any other file into the files folder. The uploads on
-//! their way wait in their store (`store`), and what arrived is listed for a week (`received`). Everything but the
-//! files themselves lives in `<data>\receiving`.
+//! goes once complete (`finish`): a photo or a video into the upload folder, a library folder; any other file into the
+//! files folder, programs, scripts and shortcuts too, marked as from elsewhere. The uploads on their way wait in their
+//! store (`store`), and what arrived is listed for a week (`received`). Everything but the files themselves lives in
+//! `<data>\receiving`.
 
 pub(crate) mod finish;
 pub(crate) mod names;
@@ -87,12 +87,11 @@ pub(crate) struct Destination {
     partial_dir: PathBuf,
 }
 
-/// The three places a file goes to.
+/// The two places a file goes to.
 #[derive(Debug, Clone)]
 pub(crate) struct Places {
     pub(crate) library: Destination,
     pub(crate) files: Destination,
-    pub(crate) held: Destination,
 }
 
 impl Places {
@@ -100,17 +99,14 @@ impl Places {
         match place {
             ReceivedPlace::Library => &self.library,
             ReceivedPlace::Files => &self.files,
-            ReceivedPlace::Held => &self.held,
         }
     }
 }
 
-/// Where a file of this name goes.
+/// Where a file of this name goes: a photo or a video into the upload folder, any other file into the files folder.
 pub(crate) fn place_for(name: &str) -> ReceivedPlace {
     if files::kind_of(name).is_some() {
         ReceivedPlace::Library
-    } else if files::is_held(name) {
-        ReceivedPlace::Held
     } else {
         ReceivedPlace::Files
     }
@@ -376,12 +372,11 @@ impl tus::Hooks for ReceiverHooks {
             lock(&shared.progress).remove(&record.id);
             if !finished.duplicate {
                 if record.place != ReceivedPlace::Library {
-                    // As a browser marks a download: Windows asks before it runs, Office opens it protected.
+                    // As a browser marks a download: Windows asks before it runs a program, Office opens a document
+                    // protected.
                     platform::mark_from_elsewhere(&finished.path);
                 }
-                if record.place != ReceivedPlace::Held
-                    && let Some(inner) = shared.library.upgrade()
-                {
+                if let Some(inner) = shared.library.upgrade() {
                     // Indexed at once, without waiting for the watcher: both folders are library folders.
                     inner.indexer.queue_paths(vec![finished.path.clone()]);
                 }
@@ -464,6 +459,11 @@ pub(crate) struct Receiving {
 }
 
 impl Receiving {
+    /// Where programs, scripts and shortcuts a phone sent once waited to be kept: `Library::release_held` empties it.
+    pub(crate) fn former_held_dir(&self) -> PathBuf {
+        self.dir.join("held")
+    }
+
     pub(crate) fn new(data_dir: &Path) -> Receiving {
         Receiving {
             dir: data_dir.join("receiving"),
@@ -543,8 +543,6 @@ impl Receiving {
         let persisted = self.persisted().map_err(other)?;
         let uploads = self.dir.join("uploads");
         std::fs::create_dir_all(&uploads).map_err(other)?;
-        let held = self.dir.join("held");
-        std::fs::create_dir_all(&held).map_err(other)?;
         // The bytes on their way wait on their folder's drive, so that finishing is a rename: beside the records when
         // that is the data folder's drive too, else hidden in the folder.
         let destination = |folder: PathBuf| -> Result<Destination, ReceiveFailure> {
@@ -565,10 +563,6 @@ impl Receiving {
         let places = Places {
             library: destination(folders.library.clone())?,
             files: destination(folders.files.clone())?,
-            held: Destination {
-                folder: held,
-                partial_dir: uploads.clone(),
-            },
         };
         let listener = std::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], setup.port))).map_err(|error| {
             if error.kind() == std::io::ErrorKind::AddrInUse {
@@ -710,12 +704,6 @@ impl Receiving {
             .map(|persisted| {
                 let gone = persisted.received.gone();
                 let mut listed: Vec<Received> = persisted.received.latest(RECEIVED_LISTED);
-                // Every file held is listed, however long ago it came.
-                for held in persisted.received.held() {
-                    if !listed.iter().any(|entry| entry.id == held.id) {
-                        listed.push(held);
-                    }
-                }
                 listed.retain(|entry| !gone.contains(&entry.path));
                 received_files(library, &listed)
             })

@@ -227,7 +227,6 @@ async function main() {
         computer: "ANNA-PC",
         folder: "Pictures › Vom Handy",
         filesFolder: "Downloads › Vom Handy",
-        held: ["exe", "msi", "bat"],
         password: true,
         allowed: false,
       };

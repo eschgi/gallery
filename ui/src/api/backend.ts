@@ -141,12 +141,8 @@ export interface Backend {
   /** Asks for the files folder, for every file that is no photo or video; null when the user cancels the picker. */
   pickReceiveFilesFolder(): Promise<ReceiveStatus | null>;
   openFilesFolder(): Promise<void>;
-  /** Opens a file a phone sent in its own program; not one held. */
+  /** Opens a file a phone sent in its own program. */
   openReceived(id: string): Promise<void>;
-  /** Keeps a program, a script or a shortcut a phone sent, into the files folder; returns its name there. */
-  keepReceived(id: string): Promise<string>;
-  /** Moves a held program, script or shortcut to the Recycle Bin. */
-  discardReceived(id: string): Promise<void>;
 
   /** Searches the albums, the items and the files; a search for nothing finds nothing. */
   search(query: SearchQuery): Promise<SearchResults>;

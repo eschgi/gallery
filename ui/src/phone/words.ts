@@ -44,9 +44,6 @@ function en(f: PhoneFormat) {
     allSent: (count: number) => (f.one(count) ? "1 file sent" : `${n(count)} files sent`),
     allSentDetail: (computer: string, folder: string) =>
       `They are on ${computer} now: the photos and videos in Gallery’s timeline, the rest in ${folder}.`,
-    heldMeta: (size: string, computer: string) => `${size} · a program: ${computer} asks first`,
-    heldNote: (name: string, computer: string) =>
-      `${name} is a program, so it waits on ${computer} until someone there keeps it.`,
     someFailed: (count: number) => (f.one(count) ? "1 could not be sent" : `${n(count)} could not be sent`),
     sendMore: "Send more",
     waitingForPc: (computer: string) =>
@@ -100,9 +97,6 @@ function de(f: PhoneFormat): PhoneWords {
     allSent: (count) => (f.one(count) ? "1 Datei gesendet" : `${n(count)} Dateien gesendet`),
     allSentDetail: (computer, folder) =>
       `Sie sind jetzt auf ${computer}: die Fotos und Videos in der Zeitachse von Gallery, der Rest in ${folder}.`,
-    heldMeta: (size, computer) => `${size} · ein Programm: ${computer} fragt zuerst`,
-    heldNote: (name, computer) =>
-      `${name} ist ein Programm und wartet deshalb auf ${computer}, bis es dort jemand behält.`,
     someFailed: (count) => (f.one(count) ? "1 konnte nicht gesendet werden" : `${n(count)} konnten nicht gesendet werden`),
     sendMore: "Weitere senden",
     waitingForPc: (computer) =>
@@ -154,9 +148,6 @@ function it(f: PhoneFormat): PhoneWords {
     allSent: (count) => (f.one(count) ? "1 file inviato" : `${n(count)} file inviati`),
     allSentDetail: (computer, folder) =>
       `Ora sono su ${computer}: le foto e i video nella cronologia di Gallery, il resto in ${folder}.`,
-    heldMeta: (size, computer) => `${size} · un programma: ${computer} chiede prima`,
-    heldNote: (name, computer) =>
-      `${name} è un programma, quindi aspetta su ${computer} finché qualcuno lì non lo tiene.`,
     someFailed: (count) => (f.one(count) ? "1 non è stato inviato" : `${n(count)} non sono stati inviati`),
     sendMore: "Invia altri",
     waitingForPc: (computer) =>

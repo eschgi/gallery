@@ -131,8 +131,6 @@ export const tauriBackend: Backend = {
   pickReceiveFilesFolder: () => invoke("pick_receive_files_folder"),
   openFilesFolder: () => invoke("open_files_folder"),
   openReceived: (id) => invoke("open_received", { id }),
-  keepReceived: (id) => invoke("keep_received", { id }),
-  discardReceived: (id) => invoke("discard_received", { id }),
 
   search: (query) => invoke("search", { query }),
   searchOverview: () => invoke("search_overview"),

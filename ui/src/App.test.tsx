@@ -446,9 +446,7 @@ describe("from phone", () => {
     expect(screen.getByRole("switch", { name: "Receive from the phone" })).toHaveAttribute("aria-checked", "false");
     // The week's deliveries, the files a phone chose at once.
     expect(screen.getByText("· 12 photos, 2 videos and 3 files")).toBeInTheDocument();
-    expect(screen.getByText("· 2 files and 1 program waiting")).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "setup.exe waits for you" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "1 program waiting" })).toBeInTheDocument();
+    expect(screen.getByText("· 3 files")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Turn on receiving" }));
     // While a phone sends, the code folds into one line.
@@ -473,24 +471,26 @@ describe("from phone", () => {
     expect(await screen.findByRole("heading", { name: "Send from your phone to this PC" })).toBeInTheDocument();
   });
 
-  it("keeps a program a phone sent only when asked, and a file deleted leaves the list", async () => {
+  it("lists a program a phone sent as any other file, and a file deleted leaves the list", async () => {
     const user = userEvent.setup();
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "From phone" }));
-    const held = await screen.findByRole("group", { name: "setup.exe waits for you" });
-    await user.click(within(held).getByRole("button", { name: "Keep…" }));
-    const dialog = screen.getByRole("dialog", { name: "Keep setup.exe?" });
-    expect(within(dialog).getByText(/sent from an Android phone on this network/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/goes to Downloads › From phone/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
-    expect(await screen.findByText("setup.exe is in the files folder now.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("group", { name: "setup.exe waits for you" })).not.toBeInTheDocument());
-    expect(await fileNamed(mock, "setup.exe")).toBeDefined();
-
-    await user.click(screen.getByRole("button", { name: /Boarding pass\.pdf/ }));
+    // A program is in the files folder as soon as it arrives, and opens from the list as any other file.
+    await user.click(await screen.findByRole("button", { name: /setup\.exe/ }));
     expect(mock.filesOpened.length).toBe(1);
+    expect(await fileNamed(mock, "setup.exe")).toBeDefined();
+    expect(screen.queryByText(/waits for you|Keep…/)).not.toBeInTheDocument();
+
+    // A file deleted leaves its delivery, and a delivery with nothing left leaves the list.
+    await user.click(screen.getByRole("button", { name: /Boarding pass\.pdf/ }));
+    expect(mock.filesOpened.length).toBe(2);
     await mock.moveToRecycleBin({ files: [(await fileNamed(mock, "Boarding pass.pdf"))!] });
     await waitFor(() => expect(screen.queryByRole("button", { name: /Boarding pass\.pdf/ })).not.toBeInTheDocument());
+    expect(screen.getByText("· 12 photos, 2 videos and 2 files")).toBeInTheDocument();
+    const android = await Promise.all(["setup.exe", "Scan_0012.pdf", "Contacts.vcf"].map((name) => fileNamed(mock, name)));
+    await mock.moveToRecycleBin({ files: android.map((id) => id!) });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /setup\.exe/ })).not.toBeInTheDocument());
+    expect(screen.queryByText("· 3 files")).not.toBeInTheDocument();
     expect(screen.getByText("· 12 photos, 2 videos and 2 files")).toBeInTheDocument();
   });
 

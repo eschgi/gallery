@@ -983,11 +983,10 @@ pub enum ReceivedPlace {
     /// A photo or a video, into the upload folder, a library folder: the timeline shows it.
     #[default]
     Library,
-    /// Any other file, into the files folder, a library folder too: the page *Folders* shows it.
+    /// Any other file, programs, scripts and shortcuts too, into the files folder, a library folder too: the page
+    /// *Folders* shows it. `held`, from before programs arrived as any other file, reads as this.
+    #[serde(alias = "held")]
     Files,
-    /// A program, a script or a shortcut ([`FileKind::Program`]): it waits in Gallery's data folder until the user keeps
-    /// it (into the files folder) or deletes it.
-    Held,
 }
 
 /// A file that arrived, and is still there: one deleted since leaves the list.
@@ -1030,7 +1029,7 @@ pub struct ReceiveStatus {
     /// The PC's name, as the phone's page shows it.
     pub computer_name: String,
     pub sending: Vec<SendingPhone>,
-    /// The latest files that arrived and are still there, the newest first, and every file held.
+    /// The latest files that arrived and are still there, the newest first.
     pub received: Vec<ReceivedFile>,
     /// The files that arrived in the last week, were kept and are still there: those already there are not counted.
     pub received_this_week: u32,

@@ -709,7 +709,6 @@ export function makeDe(f: Formatter): Dictionary {
     networkKindDetails: { wifi: "WLAN", ethernet: "Kabel zum Router", other: "Netzwerk" },
     done: "Fertig",
     devices: { iPhone: "iPhone", iPad: "iPad", android: "Android-Handy", other: "Ein Handy" },
-    devicesInSentence: { iPhone: "einem iPhone", iPad: "einem iPad", android: "einem Android-Handy", other: "einem Handy" },
     phoneSending: (device, total) => `${device} sendet ${files(total)}`,
     sendingProgress: (done, total, bytes) => `${n(done)} von ${n(total)} · ${bytes}`,
     bytesOf: (done, total) => `${done} von ${total}`,
@@ -730,25 +729,12 @@ export function makeDe(f: Formatter): Dictionary {
     photoCount: (count) => (one(count) ? `${n(count)} Foto` : `${n(count)} Fotos`),
     videoCount: (count) => (one(count) ? `${n(count)} Video` : `${n(count)} Videos`),
     fileCount: files,
-    programWaiting: (count) => (one(count) ? `${n(count)} Programm wartet` : `${n(count)} Programme warten`),
     more: (count) => `+${n(count)}`,
     showInTimeline: "In der Zeitachse zeigen",
     open: "Öffnen",
     nothingArrived: "Diese Woche ist nichts angekommen. Was das Handy sendet, erscheint hier, sobald es ankommt.",
     arrivalsNote:
       "Was diese Woche angekommen ist. Eine auf diesem PC gelöschte Datei verschwindet auch aus dieser Liste. Alles andere bleibt in der Zeitachse und unter Ordner.",
-    heldTitle: (name) => `${name} wartet auf Sie`,
-    heldDetail: (size) => `Ein Programm, ${size}. Behalten Sie es nur, wenn Sie wissen, wer es gesendet hat und warum.`,
-    keep: "Behalten…",
-    deleteHeld: "Löschen",
-    keepTitle: (name) => `${name} behalten?`,
-    keepDetail: (device) =>
-      `Es ist ein Programm, gesendet von ${device} in diesem Netzwerk. Behalten Sie es nur, wenn Sie wissen, wer es gesendet hat und warum.`,
-    keepWhere: (folder) =>
-      `Behalten kommt es nach ${folder}, und Windows fragt, bevor es ausgeführt wird, wie bei einem Download.`,
-    keepIt: "Behalten",
-    keptToast: (name) => `${name} liegt jetzt im Ordner für Dateien.`,
-    deletedToast: (name) => `${name} ist im Papierkorb.`,
     receivedThisWeek: (count) => (count === 0 ? "Noch nichts empfangen" : `${files(count)} diese Woche empfangen`),
     changeFolder: "Ändern…",
     receiveFailures: {

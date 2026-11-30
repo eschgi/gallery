@@ -20,7 +20,7 @@ import { FileKindIcon, typeLabel } from "../files/kinds";
 import { Highlight } from "../components/Highlight";
 import { useI18n } from "../i18n/i18n";
 import { copyMessage } from "../folders/messages";
-import { folderInWords } from "../receive/HeldCard";
+import { folderInWords } from "../receive/deliveries";
 import { errorText, useBackend, useLibrary, useNavigation, useSettings, useToast } from "../state/app";
 import { AlbumCover } from "../timeline/AlbumPicker";
 import { findRanges, queryWords } from "./albumSearch";

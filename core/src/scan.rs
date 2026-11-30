@@ -49,6 +49,8 @@ pub(crate) struct Outcome {
     pub folders_changed: bool,
     /// Items that left the library, whose thumbnails go too.
     pub removed_items: Vec<i64>,
+    /// Items or other files are no longer where they were: deleted, or moved elsewhere.
+    pub files_gone: bool,
     pub added: u32,
     pub moved: u32,
 }
@@ -380,6 +382,7 @@ fn apply(
         }
     }
 
+    outcome.files_gone |= !vanished.is_empty() || !vanished_files.is_empty();
     // A new file with the size and modified time of one that vanished is that one, moved.
     let mut matches = Matches::new(&vanished);
     for new in new_items {

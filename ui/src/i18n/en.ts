@@ -740,12 +740,6 @@ export function makeEn(f: Formatter) {
     } satisfies Record<NetworkKind, string>,
     done: "Done",
     devices: { iPhone: "iPhone", iPad: "iPad", android: "Android phone", other: "A phone" } satisfies Record<DeviceKind, string>,
-    devicesInSentence: {
-      iPhone: "an iPhone",
-      iPad: "an iPad",
-      android: "an Android phone",
-      other: "a phone",
-    } satisfies Record<DeviceKind, string>,
     phoneSending: (device: string, total: number) => `${device} is sending ${files(total)}`,
     sendingProgress: (done: number, total: number, bytes: string) => `${n(done)} of ${n(total)} · ${bytes}`,
     bytesOf: (done: string, total: string) => `${done} of ${total}`,
@@ -765,25 +759,12 @@ export function makeEn(f: Formatter) {
     photoCount: (count: number) => (one(count) ? `${n(count)} photo` : `${n(count)} photos`),
     videoCount: (count: number) => (one(count) ? `${n(count)} video` : `${n(count)} videos`),
     fileCount: files,
-    programWaiting: (count: number) => (one(count) ? `${n(count)} program waiting` : `${n(count)} programs waiting`),
     more: (count: number) => `+${n(count)}`,
     showInTimeline: "Show in the timeline",
     open: "Open",
     nothingArrived: "Nothing arrived this week. What the phone sends shows up here as it arrives.",
     arrivalsNote:
       "What arrived this week. A file deleted on this PC leaves this list too. Everything else stays in the timeline and in Folders.",
-    heldTitle: (name: string) => `${name} waits for you`,
-    heldDetail: (size: string) => `A program, ${size}. Keep it only if you know who sent it and why.`,
-    keep: "Keep…",
-    deleteHeld: "Delete",
-    keepTitle: (name: string) => `Keep ${name}?`,
-    keepDetail: (device: string) =>
-      `It is a program, sent from ${device} on this network. Keep it only if you know who sent it and why.`,
-    keepWhere: (folder: string) =>
-      `Kept, it goes to ${folder}, and Windows asks before it runs, as it does for a download.`,
-    keepIt: "Keep it",
-    keptToast: (name: string) => `${name} is in the files folder now.`,
-    deletedToast: (name: string) => `${name} is in the Recycle Bin.`,
     receivedThisWeek: (count: number) => (count === 0 ? "Nothing received yet" : `${files(count)} received this week`),
     changeFolder: "Change…",
     receiveFailures: {

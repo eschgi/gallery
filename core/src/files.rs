@@ -34,9 +34,9 @@ pub(crate) fn kind_of(name: &str) -> Option<ItemKind> {
 }
 
 /// Files that run, or make Windows run something, when opened: programs and installers, scripts, shortcuts, and the
-/// files that change the system's settings. What a phone sends of these waits in Gallery's data folder until the user
-/// keeps it (`docs/architecture.md`, *Receiving from a phone*).
-pub(crate) const HELD_EXTENSIONS: &[&str] = &[
+/// files that change the system's settings ([`FileKind::Program`]). A phone sends them as any other file: into the
+/// files folder, marked as from elsewhere, so that Windows asks before it runs one.
+pub(crate) const PROGRAM_EXTENSIONS: &[&str] = &[
     "exe",
     "com",
     "scr",
@@ -81,9 +81,9 @@ pub(crate) const HELD_EXTENSIONS: &[&str] = &[
     "searchconnector-ms",
 ];
 
-/// Whether Gallery holds a file of this name a phone sent until the user keeps it.
-pub(crate) fn is_held(name: &str) -> bool {
-    HELD_EXTENSIONS.contains(&extension(name).as_str())
+/// Whether a file of this name runs, or makes Windows run something, when opened.
+pub(crate) fn is_program(name: &str) -> bool {
+    PROGRAM_EXTENSIONS.contains(&extension(name).as_str())
 }
 
 /// What any file is, by its extension.
@@ -93,7 +93,7 @@ pub(crate) fn file_kind(name: &str) -> FileKind {
         Some(ItemKind::Video) => return FileKind::Video,
         None => {}
     }
-    if is_held(name) {
+    if is_program(name) {
         return FileKind::Program;
     }
     match extension(name).as_str() {
@@ -468,7 +468,7 @@ mod tests {
             "page.url",
             "a.js",
         ] {
-            assert!(is_held(name), "{name}");
+            assert!(is_program(name), "{name}");
         }
         for name in [
             "photo.jpg",
@@ -479,7 +479,7 @@ mod tests {
             ".exe",
             "contacts.vcf",
         ] {
-            assert!(!is_held(name), "{name}");
+            assert!(!is_program(name), "{name}");
         }
     }
 

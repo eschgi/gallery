@@ -722,7 +722,6 @@ export function makeIt(f: Formatter): Dictionary {
     networkKindDetails: { wifi: "Wi-Fi", ethernet: "Cavo al router", other: "Rete" },
     done: "Fatto",
     devices: { iPhone: "iPhone", iPad: "iPad", android: "Telefono Android", other: "Un telefono" },
-    devicesInSentence: { iPhone: "un iPhone", iPad: "un iPad", android: "un telefono Android", other: "un telefono" },
     phoneSending: (device, total) => `${device} sta inviando ${files(total)}`,
     sendingProgress: (done, total, bytes) => `${n(done)} di ${n(total)} · ${bytes}`,
     bytesOf: (done, total) => `${done} di ${total}`,
@@ -747,25 +746,12 @@ export function makeIt(f: Formatter): Dictionary {
     photoCount: (count) => pick(count, `${n(count)} foto`, `${n(count)} foto`, `${n(count)} di foto`),
     videoCount: (count) => pick(count, `${n(count)} video`, `${n(count)} video`, `${n(count)} di video`),
     fileCount: files,
-    programWaiting: (count) => (one(count) ? `${n(count)} programma in attesa` : `${n(count)} programmi in attesa`),
     more: (count) => `+${n(count)}`,
     showInTimeline: "Mostra nella cronologia",
     open: "Apri",
     nothingArrived: "Questa settimana non è arrivato nulla. Ciò che il telefono invia compare qui man mano che arriva.",
     arrivalsNote:
       "Ciò che è arrivato questa settimana. Un file eliminato su questo PC sparisce anche da questo elenco. Tutto il resto rimane nella cronologia e in Cartelle.",
-    heldTitle: (name) => `${name} ti aspetta`,
-    heldDetail: (size) => `Un programma, ${size}. Tienilo solo se sai chi l’ha inviato e perché.`,
-    keep: "Tieni…",
-    deleteHeld: "Elimina",
-    keepTitle: (name) => `Tenere ${name}?`,
-    keepDetail: (device) =>
-      `È un programma, inviato da ${device} su questa rete. Tienilo solo se sai chi l’ha inviato e perché.`,
-    keepWhere: (folder) =>
-      `Se lo tieni, va in ${folder}, e Windows chiede prima di eseguirlo, come per un download.`,
-    keepIt: "Tienilo",
-    keptToast: (name) => `${name} ora è nella cartella dei file.`,
-    deletedToast: (name) => `${name} è nel Cestino.`,
     receivedThisWeek: (count) =>
       count === 0
         ? "Ancora niente ricevuto"

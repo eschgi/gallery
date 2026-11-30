@@ -1,7 +1,7 @@
 //! Receiving from a phone, through the real server on the loopback address: the phone's page and its session, a photo
 //! sent in pieces with tus as Uppy sends it, its place in the upload folder and in the library, any other file in the
-//! files folder and a program held until it is kept, an upload resumed after receiving stopped and started again, the
-//! same file twice, a file deleted since, what the guard refuses, and the password.
+//! files folder, programs too, and what once waited to be kept moved there, an upload resumed after receiving stopped
+//! and started again, the same file twice, a file deleted or moved since, what the guard refuses, and the password.
 
 mod common;
 
@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Exif, TestLibrary, id_of, other_files, timeline_ids, wait_for, write_jpeg};
-use gallery_core::{FileKind, PageAsset, ReceiveSetup, ReceiveState, ReceivedPlace};
+use gallery_core::{FileKind, LibraryEvent, PageAsset, ReceiveSetup, ReceiveState, ReceivedPlace};
 
 struct Answer {
     status: u16,
@@ -307,7 +307,7 @@ fn send_whole(phone: &Phone, name: &str, media_type: &str, bytes: &[u8]) {
 }
 
 #[test]
-fn any_other_file_goes_into_the_files_folder_and_a_program_waits_to_be_kept() {
+fn any_other_file_goes_into_the_files_folder_programs_too() {
     let test = TestLibrary::new();
     let (port, folder) = receiving(&test);
     let files = files_folder(&test);
@@ -316,13 +316,7 @@ fn any_other_file_goes_into_the_files_folder_and_a_program_waits_to_be_kept() {
     let info: serde_json::Value = serde_json::from_slice(&info.body).unwrap();
     assert_eq!(info["folder"], "Pictures › From phone");
     assert_eq!(info["filesFolder"], "Downloads › From phone");
-    assert!(
-        info["held"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|extension| extension == "exe")
-    );
+    assert!(info.get("held").is_none(), "nothing is held back");
 
     // A PDF goes into the files folder, a library folder of its own: the timeline shows it with everything.
     let pdf = b"%PDF-1.7 a boarding pass";
@@ -356,36 +350,18 @@ fn any_other_file_goes_into_the_files_folder_and_a_program_waits_to_be_kept() {
         files.join("Boarding pass.pdf")
     );
 
-    // A program waits in the data folder until it is kept.
+    // A program goes there too, as any other file: marked as from elsewhere, so that Windows asks before it runs it.
     let program = b"MZ, a program";
     send_whole(&phone, "setup.exe", "application/x-msdownload", program);
-    assert!(!files.join("setup.exe").exists());
-    let status = test.library.receive_status();
-    let held = status.received.iter().find(|file| file.name == "setup.exe").unwrap();
-    assert_eq!((held.place, held.kind), (ReceivedPlace::Held, FileKind::Program));
-    assert!(
-        test.library.received_path(&held.id).is_err(),
-        "a held file opens once kept"
-    );
-    assert_eq!(test.library.keep_received(&held.id).unwrap(), "setup.exe");
     assert_eq!(std::fs::read(files.join("setup.exe")).unwrap(), program);
     let status = test.library.receive_status();
-    let kept = status.received.iter().find(|file| file.name == "setup.exe").unwrap();
-    assert_eq!(kept.place, ReceivedPlace::Files);
-    assert!(test.library.keep_received(&kept.id).is_err(), "kept once");
-
-    // Another one, deleted, goes to the Recycle Bin and leaves the list.
-    send_whole(&phone, "run.bat", "application/x-bat", b"@echo off");
-    let status = test.library.receive_status();
-    let held = status
-        .received
-        .iter()
-        .find(|file| file.name == "run.bat")
-        .unwrap()
-        .clone();
-    test.library.discard_received(&held.id).unwrap();
-    let status = test.library.receive_status();
-    assert!(!status.received.iter().any(|file| file.name == "run.bat"));
+    let setup = status.received.iter().find(|file| file.name == "setup.exe").unwrap();
+    assert_eq!((setup.place, setup.kind), (ReceivedPlace::Files, FileKind::Program));
+    assert_eq!(test.library.received_path(&setup.id).unwrap(), files.join("setup.exe"));
+    assert!(
+        !test.data().join("receiving").join("held").exists(),
+        "nothing waits in the data folder"
+    );
 
     // A file deleted on the PC leaves the list and the count of the week.
     assert_eq!(status.received_this_week, 2);
@@ -398,6 +374,132 @@ fn any_other_file_goes_into_the_files_folder_and_a_program_waits_to_be_kept() {
     assert!(wait_for(10, || {
         other_files(&test.library) == [("setup.exe".to_string(), FileKind::Program)]
     }));
+}
+
+/// The names the page *From phone* was last told of, the newest first: what the app passes on to the UI.
+fn last_listed(test: &TestLibrary) -> Option<Vec<String>> {
+    test.events.lock().unwrap().iter().rev().find_map(|event| match event {
+        LibraryEvent::Receive(status) => Some(status.received.iter().map(|file| file.name.clone()).collect()),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_file_deleted_or_moved_leaves_the_page_from_phone_by_itself() {
+    let test = TestLibrary::new();
+    let (port, _folder) = receiving(&test);
+    let files = files_folder(&test);
+    let phone = Phone::opens_the_page(port);
+    send_whole(
+        &phone,
+        "Boarding pass.pdf",
+        "application/pdf",
+        b"%PDF-1.7 a boarding pass",
+    );
+    send_whole(&phone, "Tickets.pdf", "application/pdf", b"%PDF-1.7 two tickets");
+    send_whole(&phone, "Notes.txt", "text/plain", b"pack the boots");
+    assert!(wait_for(10, || other_files(&test.library).len() == 3));
+    test.wait_until_idle();
+    assert!(wait_for(10, || {
+        last_listed(&test).is_some_and(|names| names == ["Notes.txt", "Tickets.pdf", "Boarding pass.pdf"])
+    }));
+
+    // Deleted in Explorer, by nothing of Gallery's: the folder's watcher tells the page, which asks for nothing.
+    std::fs::remove_file(files.join("Boarding pass.pdf")).unwrap();
+    assert!(
+        wait_for(10, || last_listed(&test)
+            .is_some_and(|names| names == ["Notes.txt", "Tickets.pdf"])),
+        "{:?}",
+        last_listed(&test)
+    );
+    assert_eq!(test.library.receive_status().received_this_week, 2);
+
+    // Moved away in Explorer: no longer where it arrived, it leaves the page too, and stays in the library.
+    let elsewhere = test.folder("Elsewhere");
+    std::fs::rename(files.join("Notes.txt"), elsewhere.join("Notes.txt")).unwrap();
+    assert!(
+        wait_for(10, || last_listed(&test).is_some_and(|names| names == ["Tickets.pdf"])),
+        "{:?}",
+        last_listed(&test)
+    );
+    assert_eq!(test.library.receive_status().received_this_week, 1);
+
+    // Moved to the Recycle Bin in Gallery: it leaves the page at once.
+    let tickets = other_files_with_ids(&test.library, "Tickets.pdf");
+    test.library
+        .recycle(&gallery_core::Selection {
+            files: vec![tickets],
+            ..gallery_core::Selection::default()
+        })
+        .unwrap();
+    assert_eq!(last_listed(&test), Some(Vec::new()));
+    assert_eq!(test.library.receive_status().received_this_week, 0);
+}
+
+/// The id of a file of the library that is no photo or video, by its name.
+fn other_files_with_ids(library: &gallery_core::Library, name: &str) -> i64 {
+    library
+        .timeline(&gallery_core::TimelineQuery {
+            show: gallery_core::ShowFilter::Everything,
+            ..gallery_core::TimelineQuery::default()
+        })
+        .unwrap()
+        .groups
+        .into_iter()
+        .flat_map(|group| group.files)
+        .find(|file| file.2 == name)
+        .unwrap_or_else(|| panic!("no file {name}"))
+        .0
+}
+
+#[test]
+fn what_waited_to_be_kept_goes_into_the_files_folder_at_the_next_start() {
+    let mut test = TestLibrary::new();
+    let (port, _folder) = receiving(&test);
+    let files = files_folder(&test);
+    let phone = Phone::opens_the_page(port);
+    send_whole(
+        &phone,
+        "Boarding pass.pdf",
+        "application/pdf",
+        b"%PDF-1.7 a boarding pass",
+    );
+    test.library.set_receiving(false).unwrap();
+
+    // As a Gallery from before left it: a program waiting in the data folder, with its entry, and a file of its name
+    // in the files folder already.
+    let held = test.data().join("receiving").join("held");
+    std::fs::create_dir_all(&held).unwrap();
+    std::fs::write(held.join("setup.exe"), b"MZ, a program").unwrap();
+    std::fs::write(files.join("setup.exe"), b"MZ, another program").unwrap();
+    let list = test.data().join("receiving").join("received.json");
+    let mut entries: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+    let mut waiting = entries[0].clone();
+    waiting["id"] = "a-program".into();
+    waiting["name"] = "setup.exe".into();
+    waiting["path"] = held.join("setup.exe").to_string_lossy().into_owned().into();
+    waiting["kind"] = "program".into();
+    waiting["place"] = "held".into();
+    waiting["batch"] = serde_json::Value::Null;
+    entries.push(waiting);
+    std::fs::write(&list, serde_json::to_vec(&entries).unwrap()).unwrap();
+
+    // The next start moves it into the files folder, under a name of its own, and the emptied folder goes.
+    test.reopen();
+    receiving(&test);
+    assert_eq!(std::fs::read(files.join("setup (2).exe")).unwrap(), b"MZ, a program");
+    assert_eq!(std::fs::read(files.join("setup.exe")).unwrap(), b"MZ, another program");
+    assert!(!held.exists(), "the emptied folder goes");
+    let status = test.library.receive_status();
+    let setup = status.received.iter().find(|file| file.id == "a-program").unwrap();
+    assert_eq!(
+        (setup.name.as_str(), setup.place, setup.kind),
+        ("setup (2).exe", ReceivedPlace::Files, FileKind::Program)
+    );
+    assert_eq!(
+        test.library.received_path("a-program").unwrap(),
+        files.join("setup (2).exe")
+    );
 }
 
 #[test]

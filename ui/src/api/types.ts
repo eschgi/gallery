@@ -13,7 +13,7 @@ export type FileKind =
   | "presentation"
   | "audio"
   | "archive"
-  /** A program, an installer, a script or a shortcut: what Gallery holds until the user keeps it. */
+  /** A program, an installer, a script or a shortcut: marked as from elsewhere, so that Windows asks before it runs. */
   | "program"
   | "other";
 
@@ -504,10 +504,10 @@ export interface SendingPhone {
 }
 
 /**
- * Where a file from a phone went: a photo or a video into the upload folder (the timeline), any other file into the
- * files folder (the page Files), a program, a script or a shortcut held in Gallery's data folder until it is kept.
+ * Where a file from a phone went: a photo or a video into the upload folder (the timeline), any other file, programs
+ * too, into the files folder (the page Folders).
  */
-export type ReceivedPlace = "library" | "files" | "held";
+export type ReceivedPlace = "library" | "files";
 
 /** A file that arrived and is still there: one deleted since leaves the list. */
 export interface ReceivedFile {
@@ -543,7 +543,7 @@ export interface ReceiveStatus {
   password: boolean;
   computerName: string;
   sending: SendingPhone[];
-  /** The latest files that arrived and are still there, the newest first, and every file held. */
+  /** The latest files that arrived and are still there, the newest first. */
   received: ReceivedFile[];
   /** The files that arrived in the last week, were kept and are still there: those already there are not counted. */
   receivedThisWeek: number;

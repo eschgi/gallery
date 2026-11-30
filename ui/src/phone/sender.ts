@@ -15,8 +15,6 @@ export interface PhoneInfo {
   folder: string;
   /** The same of the folder for every other file: Downloads › From phone. */
   filesFolder: string;
-  /** The extensions of what waits on the PC until someone there keeps it: programs, scripts, shortcuts. */
-  held: string[];
   password: boolean;
   /** Whether this phone may send now: without a password always, with one once it gave it. */
   allowed: boolean;

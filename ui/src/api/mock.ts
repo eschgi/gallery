@@ -2046,31 +2046,10 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     openFilesFolder: () => answer(() => undefined),
     openReceived: (id) =>
       answer(() => {
-        const file = receiving.find(id) ?? fail("notFound", `received file ${id}`);
-        if (file.place === "held") {
-          fail("invalid", `${file.name} waits to be kept`);
+        if (!receiving.find(id)) {
+          fail("notFound", `received file ${id}`);
         }
         filesOpened.push(id);
-      }),
-    keepReceived: (id) =>
-      answer(() => {
-        let name: string;
-        try {
-          name = receiving.keep(id);
-        } catch {
-          fail("notFound", `held file ${id}`);
-        }
-        setTimeout(() => emitReceive(), 0);
-        return name;
-      }),
-    discardReceived: (id) =>
-      answer(() => {
-        try {
-          receiving.discard(id);
-        } catch {
-          fail("notFound", `held file ${id}`);
-        }
-        setTimeout(() => emitReceive(), 0);
       }),
 
     search: (query) => answer(() => search(query.filter, query.show, query.limit, query.fileLimit)),

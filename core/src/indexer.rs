@@ -518,6 +518,10 @@ fn run_jobs(
         // A library folder that is back is watched again.
         inner.refresh_watcher();
     }
+    if outcome.files_gone {
+        // Deleted or moved away in Explorer, as anywhere: what a phone sent there leaves the page From phone.
+        inner.received_may_be_gone();
+    }
     Ok(())
 }
 

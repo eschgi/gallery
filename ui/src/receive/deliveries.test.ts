@@ -23,11 +23,11 @@ function file(part: Partial<ReceivedFile>): ReceivedFile {
 }
 
 describe("deliveries", () => {
-  it("puts the files a phone chose at once together, by where they went", () => {
+  it("puts the files a phone chose at once together, by where they went, programs with the other files", () => {
     const list = deliveries([
       file({ name: "Boarding pass.pdf", kind: "pdf", place: "files", receivedAt: "2026-11-29T15:43:00Z" }),
       file({ kind: "video" }),
-      file({ name: "setup.exe", kind: "program", place: "held", sender: "phone-b", batch: "b2", device: "android" }),
+      file({ name: "setup.exe", kind: "program", place: "files", sender: "phone-b", batch: "b2", device: "android" }),
       file({}),
       file({ receivedAt: "2026-11-26T18:10:00Z", batch: "b0" }),
     ]);
@@ -36,7 +36,8 @@ describe("deliveries", () => {
     expect(today!.at).toBe("2026-11-29T15:43:00Z");
     expect(today!.files.map((each) => each.name)).toEqual(["Boarding pass.pdf"]);
     expect(countKinds(today!.items)).toEqual({ photos: 1, videos: 1 });
-    expect(android!.held.map((each) => each.name)).toEqual(["setup.exe"]);
+    expect(android!.files.map((each) => each.name)).toEqual(["setup.exe"]);
+    expect(android!.items).toEqual([]);
     expect(android!.device).toBe("android");
   });
 

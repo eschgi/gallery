@@ -50,7 +50,6 @@ function NavRow({
   icon,
   label,
   count,
-  countLabel,
   dot,
   active,
   onClick,
@@ -58,8 +57,6 @@ function NavRow({
   icon: ReactNode;
   label: string;
   count?: string;
-  /** What the count stands for, where it is no plain number of things: a program waiting. */
-  countLabel?: string;
   /** A green dot that says the page's thing is on, with its words for a screen reader. */
   dot?: string;
   active: boolean;
@@ -69,16 +66,9 @@ function NavRow({
     <button type="button" className="nav-row" aria-current={active ? "page" : undefined} onClick={onClick}>
       <span className="nav-icon">{icon}</span>
       <span className="nav-label">{label}</span>
-      {count &&
-        (countLabel ? (
-          <span className="nav-badge" role="img" aria-label={countLabel} title={countLabel}>
-            {count}
-          </span>
-        ) : (
-          <span className="nav-count">{count}</span>
-        ))}
+      {count && <span className="nav-count">{count}</span>}
       {dot && <span className="nav-dot" role="img" aria-label={dot} title={dot} />}
-      <Tip label={label} note={countLabel ?? dot ?? count} />
+      <Tip label={label} note={dot ?? count} />
     </button>
   );
 }
@@ -319,7 +309,6 @@ export function Sidebar({ onSearch }: { onSearch(): void }) {
   }, []);
 
   const items = folders.reduce((sum, folder) => sum + folder.itemCount, 0);
-  const held = receiving?.received.filter((file) => file.place === "held").length ?? 0;
   const albumCount = albums.own.length + (settings.folderAlbums ? albums.folders.filter((album) => !album.hidden).length : 0);
   const recent = useMemo(
     () => [...albums.own].sort((a, b) => (b.changedAt ?? "").localeCompare(a.changedAt ?? "")).slice(0, 4),
@@ -360,8 +349,6 @@ export function Sidebar({ onSearch }: { onSearch(): void }) {
         <NavRow
           icon={<Smartphone size={18} strokeWidth={2} />}
           label={t.fromPhone}
-          count={held > 0 ? f.number(held) : undefined}
-          countLabel={held > 0 ? t.programWaiting(held) : undefined}
           dot={receiving?.state === "on" ? t.receivingState.on : undefined}
           active={route.page === "receive"}
           onClick={() => navigate({ page: "receive" })}

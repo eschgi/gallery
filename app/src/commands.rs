@@ -523,23 +523,11 @@ pub async fn open_files_folder(state: State<'_, AppState>) -> CommandResult<()> 
     .await
 }
 
-/// Opens a file a phone sent in its own program: a photo, a video, or a file of the files folder; not one held.
+/// Opens a file a phone sent in its own program: a photo, a video, or a file of the files folder.
 #[tauri::command]
 pub async fn open_received(state: State<'_, AppState>, id: String) -> CommandResult<()> {
     let path = with_library(&state, move |library| library.received_path(&id)).await?;
     blocking(move || Ok(tauri_plugin_opener::open_path(path, None::<&str>)?)).await
-}
-
-/// Keeps a program, a script or a shortcut a phone sent, into the files folder; returns its name there.
-#[tauri::command]
-pub async fn keep_received(state: State<'_, AppState>, id: String) -> CommandResult<String> {
-    with_library(&state, move |library| library.keep_received(&id)).await
-}
-
-/// Deletes a program, a script or a shortcut a phone sent, which waited to be kept: into the Recycle Bin.
-#[tauri::command]
-pub async fn discard_received(state: State<'_, AppState>, id: String) -> CommandResult<()> {
-    with_library(&state, move |library| library.discard_received(&id)).await
 }
 
 /// Opens a file that is no photo or video in its own program.

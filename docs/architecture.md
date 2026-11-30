@@ -326,7 +326,7 @@ a development build, so that it runs beside an installed Gallery.
 A phone sends any file to the PC from its browser, over a network both are on: the phone's hotspot, which the PC joins,
 or a Wi-Fi both are on. Nothing is installed on the phone and nothing goes over the internet. Photos and videos join
 the library through the upload folder; every other file goes into the files folder, a library folder too, which the
-page *Folders* shows; a program, a script or a shortcut waits in Gallery's data folder until the user keeps it.
+page *Folders* shows: a program, a script or a shortcut as well, marked as from elsewhere as a browser marks a download.
 
 - **Connecting.** While *Receive* is on, the core's server (`core/src/receive/`) listens on port 27330 of every
   address of the PC. The page *From phone* shows a QR code of `http://<address>:27330` for the address of the network
@@ -341,8 +341,7 @@ page *Folders* shows; a program, a script or a shortcut waits in Gallery's data 
   trying again cannot change ending the file instead, the upload's address forgotten once it is done. Golden Retriever
   keeps the queue when the page closes: files of up to 20 MiB come back by themselves, larger ones must be chosen again
   and go on where they stopped. The picker has no `accept`, so an iPhone hands over its HEIC files rather than JPEG
-  copies, and any file can be chosen. The page says where each kind goes (`/api/info` names both folders) and which
-  extensions wait on the PC until someone there keeps them.
+  copies, and any file can be chosen. The page says where each kind goes (`/api/info` names both folders).
 - **The protocol** is tus 1.0.0 with *creation*, *termination* and *expiration* (`receive/tus.rs`), Gallery's own code
   modelled on [tus-rs](https://github.com/sagikazarmark/tus-rs). An upload is a record (JSON) and a data file whose size
   is its offset: a PATCH streams its body into the file and flushes it before it answers; one that breaks off, stays
@@ -366,31 +365,34 @@ page *Folders* shows; a program, a script or a shortcut waits in Gallery's data 
   warn. The page therefore has what browsers give an insecure page: no service worker (the larger files to choose
   again), no wake lock (the page asks to stay open), and `crypto.getRandomValues` but not `randomUUID`.
 - **Where a file goes** is decided by its name when its upload starts (`receive::place_for`): a photo or a video
-  (`files::kind_of`) into the upload folder; a program, an installer, a script, a shortcut or a file that changes
-  Windows' settings (`files::HELD_EXTENSIONS`: `exe`, `msi`, `bat`, `ps1`, `js`, `lnk`, `url`, `reg` and their kin) into
-  `receiving\held\` in the data folder; any other file into the files folder. The name keeps what the phone called it,
-  made safe, without the marks that turn text around (`invoice\u{202E}fdp.exe` would show as `invoiceexe.pdf`).
+  (`files::kind_of`) into the upload folder; any other file into the files folder, a program, an installer, a script,
+  a shortcut or a file that changes Windows' settings (`files::PROGRAM_EXTENSIONS`: `exe`, `msi`, `bat`, `ps1`, `js`,
+  `lnk`, `url`, `reg` and their kin) as well. The name keeps what the phone called it, made safe, without the marks that
+  turn text around (`invoice\u{202E}fdp.exe` would show as `invoiceexe.pdf`).
 - **Finishing** (`receive/finish.rs`), before the last PATCH is answered: the phone's name made safe for NTFS, exFAT and
   ext4, numbered when taken (`IMG_1 (2).jpg`, compared without case), the bytes renamed into its folder without ever
   replacing a file, and the date modified the phone said. A file the folder holds already, byte for byte, is not kept
-  twice. A finish that fails answers 500, and the phone's next HEAD finishes it again rather than starting over. A
-  photo or a video is indexed at once; any other file, and a held one, gets the *Mark of the Web* a browser gives a
-  download (the stream `Zone.Identifier`, zone 3, `platform::mark_from_elsewhere`): Windows asks before it runs a
-  program and Office opens a document protected. A finished upload answers as complete for a week (`received.json`),
+  twice. A finish that fails answers 500, and the phone's next HEAD finishes it again rather than starting over. The
+  file is indexed at once, and every file but a photo or a video gets the *Mark of the Web* a browser gives a download
+  (the stream `Zone.Identifier`, zone 3, `platform::mark_from_elsewhere`): Windows asks before it runs a program and
+  Office opens a document protected. A finished upload answers as complete for a week (`received.json`),
   so that a phone whose last answer got lost hears it is done.
-- **Held files.** A program a phone sent runs nowhere by itself: it waits in `receiving\held\` until the user chooses
-  *Keep…* (on the page *From phone*), which moves it into the files folder under a free name, marked again, or *Delete*,
-  which moves it to the Recycle Bin (`Library::keep_received`, `Library::discard_received`).
+- **Programs** a phone sent run nowhere by themselves: in the files folder, marked, a program runs only when opened,
+  and Windows asks first. What a Gallery before 0.1 kept in `receiving\held\` until the user kept it goes into the files
+  folder at the next start, under a free name and marked again, and its entry in `received.json` follows it
+  (`Library::release_held`).
 - **Where things are.** The upload folder is `Pictures\From phone` and the files folder `Downloads\From phone` (in the
   UI's language) until the user chooses others in Settings, both made when receiving first starts; each is a library
   folder of its own unless one holds it already (the files folder joins once even before, at start). The rest is in
-  `receiving\` in the data folder: `sessions.json`, `received.json`, `held\` and `uploads\`, the uploads' records and,
+  `receiving\` in the data folder: `sessions.json`, `received.json` and `uploads\`, the uploads' records and,
   when it is their folder's drive, their bytes; on another drive the bytes wait in a hidden `.gallery-receiving` in that
   folder, so that finishing stays a rename (and OneDrive does not sync a half-sent file kept beside the records).
 - **What arrived** (`received.json`, a week): the page *From phone* lists it as deliveries, the files a phone chose at
   once (its batch), and leaves out every file no longer where it arrived: deleted in Explorer or in Gallery, moved
   away. The entries stay for the protocol's answers; whether their files are there is looked at again every few
-  seconds, and at once after Gallery moved or deleted files itself. The week's count counts only what is still there.
+  seconds, and at once, with the page told, after Gallery moved or deleted files itself or a scan found files gone
+  (`scan::Outcome::files_gone`: what the watcher sees Explorer delete or move away); the page asks again when it opens,
+  for a library whose folders are not watched. The week's count counts only what is still there.
 - **The page *From phone*** hears `receive-status`: soon after a change, every second while a phone sends (*iPhone is
   sending 14 files · 9 of 14 · 182 of 310 MB · about 1 minute left*, from the batch the phone chose and the speed of the
   last ten seconds), and when the PC's addresses change.

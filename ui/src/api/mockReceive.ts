@@ -1,5 +1,5 @@
 // Receiving from a phone, in the mock: a PC on the Wi-Fi "Home" (or on the phone's hotspot, ?network=hotspot), the
-// week's deliveries (an iPhone's photos, videos and files today, an Android phone's files with a program held, two
+// week's deliveries (an iPhone's photos, videos and files today, an Android phone's files with a program, two
 // files on Thursday, photos on Tuesday), and, while receiving is on, an iPhone that sends six files, two of them there
 // already, the rest arriving as the mock's clock moves (?tick=0 holds it still). The photos and videos that arrive are
 // the library's newest, so the page shows their thumbnails; the other files join the files folder (mockFiles.ts).
@@ -41,10 +41,8 @@ export interface MockReceiving {
   setPassword(password: string | null): ReceiveStatus;
   pickFolder(): ReceiveStatus;
   pickFilesFolder(): ReceiveStatus;
-  /** Where a file that arrived is, by its id: an item, a file of the files folder, or null while it is held. */
+  /** A file that arrived and is still there, by its id: an item, or a file of the files folder. */
   find(id: string): ReceivedFile | undefined;
-  keep(id: string): string;
-  discard(id: string): void;
   /** Moves the phone's sending on by one tick; whether anything changed. */
   tick(): boolean;
 }
@@ -68,7 +66,6 @@ export function createMockReceiving(
     options.network === "hotspot"
       ? [wifi("172.20.10.4", "Anna’s iPhone", "WLAN", true)]
       : [wifi("192.168.1.23", "Home", "WLAN", false)];
-  const held = new Set<string>();
 
   const photos = newest.filter((item) => item.kind === "photo");
   const videos = newest.filter((item) => item.kind === "video");
@@ -123,22 +120,9 @@ export function createMockReceiving(
   for (const key of ["boarding", "plans", "memo"] as const) {
     received.push(ofFile(files.nameOf(key), IPHONE, "batch-a"));
   }
-  const setup = files.nameOf("setup");
-  held.add(setup);
-  received.push({
-    id: `received-${(count += 1)}`,
-    name: setup,
-    sizeBytes: Math.round(4.5 * MB),
-    kind: "program",
-    place: "held",
-    receivedAt: minutesAgo(111),
-    device: "android",
-    sender: ANDROID,
-    batch: "batch-b",
-    duplicate: false,
-    itemId: null,
-    stamp: null,
-  });
+  // A program arrives as any other file, into the files folder.
+  const setup = files.add(files.nameOf("setup"), Math.round(4.5 * MB), minutesAgo(111), "android");
+  received.push(ofFile(setup, ANDROID, "batch-b"));
   for (const key of ["scan", "contacts"] as const) {
     received.push(ofFile(files.nameOf(key), ANDROID, "batch-b"));
   }
@@ -204,8 +188,7 @@ export function createMockReceiving(
         ]
       : [];
 
-  const there = (file: ReceivedFile) =>
-    file.place === "held" ? held.has(file.name) : file.place === "files" ? files.has(file.name) : itemShown(file.itemId ?? -1);
+  const there = (file: ReceivedFile) => (file.place === "files" ? files.has(file.name) : itemShown(file.itemId ?? -1));
 
   const status = (): ReceiveStatus => {
     const listed = received.filter(there);
@@ -253,24 +236,6 @@ export function createMockReceiving(
       return status();
     },
     find: (id) => received.find((file) => file.id === id && there(file)),
-    keep(id) {
-      const file = received.find((each) => each.id === id && each.place === "held" && held.has(each.name));
-      if (!file) {
-        throw new Error("not held");
-      }
-      held.delete(file.name);
-      const name = files.add(file.name, file.sizeBytes, file.receivedAt, file.device);
-      file.place = "files";
-      file.name = name;
-      return name;
-    },
-    discard(id) {
-      const file = received.find((each) => each.id === id && each.place === "held");
-      if (!file) {
-        throw new Error("not held");
-      }
-      held.delete(file.name);
-    },
     tick() {
       if (!on || pending.length === 0) {
         return false;

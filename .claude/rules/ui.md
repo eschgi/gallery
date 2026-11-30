@@ -43,8 +43,8 @@ paths:
 - The search window (`src/search/SearchPalette.tsx`) is the app's, over any page (Ctrl K is caught once, in `App.tsx`);
   what words could mean beyond a name is read in the UI's language by `src/search/query.ts` and handed to the core as
   filters. Its page of results reuses `TimelineView` (`search`, a fixed `show`, `openItem`).
-- The page From phone groups what arrived into deliveries (`src/receive/deliveries.ts`); a held program's card is
-  `src/receive/HeldCard.tsx`.
+- The page From phone groups what arrived into deliveries (`src/receive/deliveries.ts`) and asks for the status again
+  when it opens: with the folders not watched, nothing else tells it what was deleted meanwhile.
 - One selection holds items by their ids and files that are no photo or video by their keys (`fileKey`, the id made
   negative), and on the page Folders the subfolders in a set of their own; `operandsOf` turns them into the core's
   `Selection`. The viewer and the slideshow go through items alone (`order`), a range and Ctrl+A through everything

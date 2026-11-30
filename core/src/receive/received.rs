@@ -116,26 +116,26 @@ impl ReceivedList {
         self.lock().iter().rev().take(count).cloned().collect()
     }
 
-    /// The files held for the user, the newest first.
-    pub(crate) fn held(&self) -> Vec<Received> {
-        self.lock()
-            .iter()
-            .rev()
-            .filter(|entry| entry.place == ReceivedPlace::Held)
-            .cloned()
-            .collect()
-    }
-
     /// An entry by its upload's id.
     pub(crate) fn get(&self, id: &str) -> Option<Received> {
         self.lock().iter().rev().find(|entry| entry.id == id).cloned()
     }
 
-    /// Changes an entry, a held file the user kept, and saves the list.
-    pub(crate) fn update(&self, id: &str, change: impl FnOnce(&mut Received)) {
+    /// A file that once waited in `receiving\held` is in the files folder now, under this path: its entry follows it.
+    pub(crate) fn released(&self, from: &Path, to: &Path) {
+        let name = to
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let mut entries = self.lock();
-        if let Some(entry) = entries.iter_mut().rev().find(|entry| entry.id == id) {
-            change(entry);
+        let mut changed = false;
+        for entry in entries.iter_mut().filter(|entry| entry.path == from) {
+            entry.path = to.to_path_buf();
+            entry.name.clone_from(&name);
+            entry.place = ReceivedPlace::Files;
+            changed = true;
+        }
+        if changed {
             self.save(&entries);
         }
         drop(entries);

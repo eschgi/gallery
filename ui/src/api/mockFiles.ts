@@ -150,7 +150,7 @@ export interface MockFiles {
   /** A file of the files folder, by its name there. */
   has(name: string): boolean;
   get(name: string): MockFile | undefined;
-  /** A file arrived in the files folder, or was kept: under its name, or a numbered one when that is taken. */
+  /** A file arrived in the files folder: under its name, or a numbered one when that is taken. */
   add(name: string, sizeBytes: number, addedAt: string, device: DeviceKind | null): string;
   /** A file put into a folder, as a copy or a move does: under its name or a numbered one. Returns it. */
   place(file: Omit<MockFile, "id" | "name" | "folderPath">, name: string, folderPath: string): MockFile;

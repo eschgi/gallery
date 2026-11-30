@@ -155,27 +155,6 @@
   background: var(--ok);
 }
 
-/* A program waiting on the page From phone, before the green dot of receiving. */
-.nav-badge {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  margin-left: auto;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--surface-3);
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 650;
-}
-
-.nav-badge + .nav-dot {
-  margin-left: 8px;
-}
-
 .sidebar-recent {
   display: flex;
   flex-direction: column;
@@ -323,7 +302,6 @@
 .sidebar[data-rail] .sidebar-search-label,
 .sidebar[data-rail] .sidebar-search-key,
 .sidebar[data-rail] .nav-count,
-.sidebar[data-rail] .nav-badge,
 .sidebar[data-rail] .sidebar-heading,
 .sidebar[data-rail] .sidebar-toggle .sidebar-search-key {
   display: none;

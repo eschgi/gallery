@@ -140,8 +140,6 @@ pub fn run() {
             commands::pick_receive_files_folder,
             commands::open_files_folder,
             commands::open_received,
-            commands::keep_received,
-            commands::discard_received,
             commands::open_file,
             commands::reveal_file,
             commands::search,

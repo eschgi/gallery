@@ -134,6 +134,15 @@ impl Inner {
         self.emit(LibraryEvent::Changed(LibraryChange { items, albums, folders }));
     }
 
+    /// Files went from where they were, by Gallery or in Explorer: the status of receiving looks again at what a phone
+    /// sent, leaves out what is gone, and goes to the UI.
+    pub(crate) fn received_may_be_gone(&self) {
+        if let Ok(persisted) = self.receiving.persisted() {
+            persisted.received.look_again();
+        }
+        self.emit(LibraryEvent::Receive(self.receiving.status(self)));
+    }
+
     pub(crate) fn settings(&self) -> Settings {
         lock(&self.settings).clone()
     }
@@ -649,6 +658,9 @@ impl Library {
         if let Err(error) = self.add_files_folder_once() {
             log::warn!("the files folder could not join the library: {error}");
         }
+        if let Err(error) = self.release_held() {
+            log::warn!("what waited to be kept could not go into the files folder: {error}");
+        }
         self.inner.indexer.queue_all();
         // The indexer's thread starts watching: a recursive watch walks every folder on Linux.
         let inner = Arc::clone(&self.inner);
@@ -675,6 +687,45 @@ impl Library {
             return Ok(());
         }
         self.cover(Path::new(&folder))
+    }
+
+    /// Once, after programs stopped waiting to be kept: what a phone sent that still waits in `receiving\held` goes into
+    /// the files folder as any other file does, under its name or a numbered one, marked as from elsewhere, and the list
+    /// of what arrived follows it. The emptied folder goes.
+    fn release_held(&self) -> Result<()> {
+        let held = self.inner.receiving.former_held_dir();
+        let Ok(waiting) = fs::read_dir(&held) else {
+            return Ok(());
+        };
+        let waiting: Vec<PathBuf> = waiting
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_file())
+            .collect();
+        if !waiting.is_empty() {
+            let folder = self.files_folder()?;
+            fs::create_dir_all(&folder)?;
+            let received = self.inner.receiving.persisted()?;
+            let mut released = Vec::new();
+            for path in waiting {
+                match operations::move_file(&path, &folder, &Transfer::unwatched()) {
+                    Ok(target) => {
+                        platform::mark_from_elsewhere(&target);
+                        received.received.released(&path, &target);
+                        released.push(target);
+                    }
+                    Err(error) => log::warn!("{} could not go into the files folder: {error}", path.display()),
+                }
+            }
+            log::info!(
+                "{} files that waited to be kept are in the files folder",
+                released.len()
+            );
+            self.inner.indexer.queue_paths(released);
+        }
+        // Only an empty folder goes.
+        let _ = fs::remove_dir(&held);
+        Ok(())
     }
 
     /// Makes a folder a library folder, unless one holds it already.
@@ -1266,55 +1317,9 @@ impl Library {
             .ok_or_else(|| Error::NotFound(format!("received file {id}")))
     }
 
-    /// Where a file a phone sent is, to open it: a photo, a video or a file in the files folder; not one held.
+    /// Where a file a phone sent is, to open it: a photo or a video, or a file in the files folder.
     pub fn received_path(&self, id: &str) -> Result<PathBuf> {
-        let entry = self.received(id)?;
-        if entry.place == ReceivedPlace::Held {
-            return Err(Error::Invalid(format!("{} waits to be kept", entry.name)));
-        }
-        Ok(entry.path)
-    }
-
-    /// Keeps a program, a script or a shortcut a phone sent: it moves from the data folder into the files folder,
-    /// under its name or a numbered one, marked as from elsewhere, so that Windows asks before it runs it. Returns its
-    /// name there.
-    pub fn keep_received(&self, id: &str) -> Result<String> {
-        let entry = self.received(id)?;
-        if entry.place != ReceivedPlace::Held {
-            return Err(Error::Invalid(format!("{} is kept already", entry.name)));
-        }
-        let folder = self.files_folder()?;
-        fs::create_dir_all(&folder)?;
-        let target = operations::move_file(&entry.path, &folder, &Transfer::unwatched())?;
-        platform::mark_from_elsewhere(&target);
-        self.inner.indexer.queue_paths(vec![target.clone()]);
-        let name = target
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        self.inner.receiving.persisted()?.received.update(id, |entry| {
-            entry.place = ReceivedPlace::Files;
-            entry.name = name.clone();
-            entry.path = target.clone();
-        });
-        log::info!("{} was kept", entry.name);
-        self.receive_changed();
-        Ok(name)
-    }
-
-    /// Deletes a program, a script or a shortcut a phone sent, which waited to be kept: it goes to the Recycle Bin.
-    pub fn discard_received(&self, id: &str) -> Result<()> {
-        let entry = self.received(id)?;
-        if entry.place != ReceivedPlace::Held {
-            return Err(Error::Invalid(format!("{} is kept", entry.name)));
-        }
-        let moved = operations::move_to_recycle_bin(std::slice::from_ref(&entry.path));
-        if !moved.first().copied().unwrap_or(false) && entry.path.exists() {
-            return Err(Error::Other(format!("{} could not be deleted", entry.name)));
-        }
-        self.inner.receiving.persisted()?.received.look_again();
-        self.receive_changed();
-        Ok(())
+        Ok(self.received(id)?.path)
     }
 
     /// The files folder: the chosen one, else the default, which receiving makes when it first starts.
@@ -1916,10 +1921,7 @@ impl Library {
 
     /// Files a phone sent may have been moved away, renamed or deleted: the page *From phone* leaves them out.
     fn files_changed(&self) {
-        if let Ok(persisted) = self.inner.receiving.persisted() {
-            persisted.received.look_again();
-        }
-        self.receive_changed();
+        self.inner.received_may_be_gone();
     }
 
     /// Searches the albums, the items and the files (`search.rs`). It counts every photo and video found, and lists

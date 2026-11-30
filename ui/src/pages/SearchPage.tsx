@@ -8,7 +8,7 @@ import type { SearchResults } from "../api/types";
 import { Highlight } from "../components/Highlight";
 import { FileKindIcon, typeLabel } from "../files/kinds";
 import { useI18n } from "../i18n/i18n";
-import { folderInWords } from "../receive/HeldCard";
+import { folderInWords } from "../receive/deliveries";
 import { findRanges, queryWords } from "../search/albumSearch";
 import { SEARCH_KINDS, showOf, toFilter, tokenLabel, type SearchKind, type SearchState } from "../search/query";
 import { usePalette } from "../search/SearchPalette";

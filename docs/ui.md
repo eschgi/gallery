@@ -23,13 +23,12 @@ the repository; what was decided is written down here.
   videos*, *Documents*, *Audio*, *Archives*, *Other*). A file goes by its date modified when the sort is by the date
   taken. Sorted by name or size, items and files share one grid of such tiles, each named. An album and a search show
   photos and videos alone, and *Show* offers only those.
-- **Sidebar**: *Search* (Ctrl K), Timeline (with how many items), Albums, Folders, From phone (with a badge for each
-  program waiting to be kept, and a green dot while Gallery receives), the recent albums, how far the library is, then
-  Settings and *Collapse* (Ctrl B). While Gallery indexes, a card says *Indexing* (or *Making thumbnails*, or *Paused*)
-  with a pause button, *Indexed · 1,532 of 2,010 files* and *Thumbnails · 1,240 of 1,953*, each with a bar, and the
-  folder being read; up to date, *Up to date · 2,010 files in 4 folders · Watching for new files*. *Collapse* narrows
-  the sidebar to a rail of icons, each named beside it under the pointer, the progress a ring whose tooltip says it; the
-  rail is kept for the next start.
+- **Sidebar**: *Search* (Ctrl K), Timeline (with how many items), Albums, Folders, From phone (with a green dot while
+  Gallery receives), the recent albums, how far the library is, then Settings and *Collapse* (Ctrl B). While Gallery
+  indexes, a card says *Indexing* (or *Making thumbnails*, or *Paused*) with a pause button, *Indexed · 1,532 of 2,010
+  files* and *Thumbnails · 1,240 of 1,953*, each with a bar, and the folder being read; up to date, *Up to date · 2,010
+  files in 4 folders · Watching for new files*. *Collapse* narrows the sidebar to a rail of icons, each named beside it
+  under the pointer, the progress a ring whose tooltip says it; the rail is kept for the next start.
 - **The search window**, centered over any page, opened by Ctrl K or *Search*: *Search albums, photos, videos and
   files*, the chips *All · Albums · Photos · Videos · Files* with how many each finds, then the results on the left and,
   on the right, the one chosen: an album's cover, an item's picture, date and facts with *Play* (or *Open*) and *Show in
@@ -163,22 +162,20 @@ the repository; what was decided is written down here.
   · 7.5 of 59.5 MB*, a bar, the photos and videos as thumbnails (those on their way with their share), the files as rows
   (*Arrived* with *Open*, their share, *2 files more to come*), and where they go. Then *Arrivals · this week*: one card
   for each delivery, the files a phone chose at once (*iPhone · today, 16:42 · 12 photos, 2 videos and 3 files*, *Show
-  in the timeline*, *Show in Folders*), its thumbnails (*+6*), its files (a click opens one), and a program it held
-  (*setup.exe waits for you · A program, 4.5 MB. Keep it only if you know who sent it and why.*, *Keep…*, which asks
-  *Keep setup.exe?* and says it goes to *Downloads › From phone* and that Windows asks before it runs, and *Delete*). A
-  file deleted on the PC leaves the list. A start that failed says why at the top (the port taken, a folder not
-  writable).
+  in the timeline*, *Show in Folders*), its thumbnails (*+6*), its files, a program among them as any other (a click
+  opens one; Windows asks before a program runs, as for a download). A file deleted or moved away on the PC, in Explorer
+  as in Gallery, leaves the list, and a delivery with nothing left goes. A start that failed says why at the top (the
+  port taken, a folder not writable).
 - **The phone's page**, which the QR code opens in the phone's browser, in the phone's language and its light or dark,
   with the blue accent: Gallery and the PC's name at the top; *Send to ANNA-PC*, *Any file on this phone, as it is and
   in full size*, where things go (*Photos and videos: Pictures › From phone, in Gallery's timeline*, *Everything else:
   Downloads › From phone*), the password when Gallery asks for one (*Asked once: this phone keeps it until Gallery's
   password changes*), *Choose files* and *Photos, videos, documents: anything*; at the bottom *Keep this page open while
   sending*. Sending, *5 of 8 sent*, the bytes and the time left, a bar, each file with its preview or its kind and its
-  state (*Waiting*, its share, *Sent*, or why not: *The PC's drive is full*), a program marked *a program: ANNA-PC asks
-  first*, and *Choose more*; when the PC stops answering, *Waiting for ANNA-PC: is Receive still on there, and this
-  phone on the same network?* At the end *8 files sent*, where they are, *setup.exe is a program, so it waits on ANNA-PC
-  until someone there keeps it*, and *Send more*. After the page closed, the files to choose again (*Choose them
-  again*, *Leave them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
+  state (*Waiting*, its share, *Sent*, or why not: *The PC's drive is full*), and *Choose more*; when the PC stops
+  answering, *Waiting for ANNA-PC: is Receive still on there, and this phone on the same network?* At the end *8 files
+  sent*, where they are, and *Send more*. After the page closed, the files to choose again (*Choose them again*, *Leave
+  them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
 - **Settings**: tabs across the top, under the title: *General*, *Library*, *Clicks and selection*, *From phone*,
   *Appearance* and *Storage*, each with its icon, the one shown marked in the accent; ← → go to the tab before and
   after, Home and End to the first and the last, and in a narrow window the tabs take a second row, all of them in
@@ -313,7 +310,6 @@ in every language, though Italian writes its weekdays and months small inside a 
 | *Folders*, *Show in Folders* | *Ordner*, *Unter Ordner zeigen* | *Cartelle*, *Mostra in Cartelle* | the page of the library's folders, and the way to a file or an item there |
 | *Rename…*, *New folder* | *Umbenennen…*, *Neuer Ordner* | *Rinomina…*, *Nuova cartella* | renames an item, a file or a folder where it is; makes a folder in one |
 | files folder | Ordner für Dateien | cartella dei file | where what a phone sends that is no photo or video arrives (`From phone` in Downloads), a library folder of its own |
-| *waits for you*, *Keep…*, *Delete* | *wartet auf Sie*, *Behalten…*, *Löschen* | *ti aspetta*, *Tieni…*, *Elimina* | a program a phone sent, held until it is kept (into the files folder) or deleted (into the Recycle Bin) |
 | *Arrivals*, delivery | *Angekommen*, Lieferung | *Arrivi*, consegna | what arrived this week; the files a phone chose at once |
 | *Copy to…* | *Kopieren nach…* | *Copia in…* | copies the selection into a folder |
 | *Move here*, *Copy here* | *Hierher verschieben*, *Hierher kopieren* | *Sposta qui*, *Copia qui* | the choices where a folder is chosen, and where a drop asks |
