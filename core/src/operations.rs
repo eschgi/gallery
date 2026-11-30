@@ -131,24 +131,24 @@ pub(crate) fn names(name: &str) -> impl Iterator<Item = String> + '_ {
 /// are gone after. A file already gone is not moved, and leaves the library all the same.
 pub(crate) fn move_to_recycle_bin(paths: &[PathBuf]) -> Vec<bool> {
     let present: Vec<bool> = paths.iter().map(|path| path.exists()).collect();
-    let existing: Vec<&PathBuf> = paths
+    let existing: Vec<PathBuf> = paths
         .iter()
         .zip(&present)
         .filter(|(_, present)| **present)
-        .map(|(path, _)| path)
+        .map(|(path, _)| path.clone())
         .collect();
-    if !existing.is_empty()
-        && let Err(error) = trash::delete_all(&existing)
-    {
-        log::warn!(
-            "could not move all of {} files to the Recycle Bin: {error}",
-            existing.len()
-        );
-        // Those still there get one more try each, so that one file that cannot go keeps none of the others back.
-        for path in existing.iter().filter(|path| path.exists()) {
-            if let Err(error) = trash::delete(path) {
-                log::warn!("could not move {} to the Recycle Bin: {error}", path.display());
-            }
+    if !existing.is_empty() {
+        // On Windows `trash` sets COM up for its thread, apartment-threaded, and panics where the thread has COM in the
+        // other mode already (RPC_E_CHANGED_MODE), as one that asked Windows for the networks has. A thread of its own
+        // has no COM yet, whichever thread asks.
+        let recycled = std::thread::Builder::new()
+            .name("recycle-bin".to_string())
+            .spawn(move || recycle(&existing))
+            .map(std::thread::JoinHandle::join);
+        match recycled {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => log::warn!("moving files to the Recycle Bin failed"),
+            Err(error) => log::warn!("could not start moving files to the Recycle Bin: {error}"),
         }
     }
     paths
@@ -156,6 +156,22 @@ pub(crate) fn move_to_recycle_bin(paths: &[PathBuf]) -> Vec<bool> {
         .zip(present)
         .map(|(path, present)| present && !path.exists())
         .collect()
+}
+
+/// Moves files that are there to the Recycle Bin: all at once, and those still there each on its own, so that one file
+/// that cannot go keeps none of the others back.
+fn recycle(existing: &[PathBuf]) {
+    if let Err(error) = trash::delete_all(existing) {
+        log::warn!(
+            "could not move all of {} files to the Recycle Bin: {error}",
+            existing.len()
+        );
+        for path in existing.iter().filter(|path| path.exists()) {
+            if let Err(error) = trash::delete(path) {
+                log::warn!("could not move {} to the Recycle Bin: {error}", path.display());
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -283,5 +299,19 @@ mod tests {
             copy_files(&[], &dir.path().join("nowhere")),
             Err(Error::NotFound(_))
         ));
+    }
+
+    // A command's thread may have asked Windows for the networks before, which sets COM up multithreaded on it.
+    #[cfg(windows)]
+    #[test]
+    fn moves_to_the_recycle_bin_from_a_thread_with_multithreaded_com() {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+        // SAFETY: COM for this test's thread, as `platform::windows::network_names` sets it up.
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Old notes.txt");
+        fs::write(&file, b"notes").unwrap();
+        assert_eq!(move_to_recycle_bin(std::slice::from_ref(&file)), [true]);
+        assert!(!file.exists());
     }
 }

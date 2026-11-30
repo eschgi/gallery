@@ -15,7 +15,9 @@ paths:
   numbered file, and one that shipped is never edited.
 - Files are read, never written: only `copy_items` (into the folder the user chose, never overwriting), `move_items`
   (renamed into it without replacing a file, or copied, flushed and the original removed across drives; the item keeps
-  its row, and waits for the indexer's step through `Indexer::hold_files`), `move_to_recycle_bin` (the `trash` crate),
+  its row, and waits for the indexer's step through `Indexer::hold_files`), `move_to_recycle_bin` (the `trash` crate,
+  on a thread of its own: it sets COM up apartment-threaded and panics on a thread that has it multithreaded, as one
+  that asked for the network names has),
   receiving (`src/receive/finish.rs`, what a phone sends, as new files renamed without ever replacing one: photos and
   videos into the upload folder, programs, scripts and shortcuts (`files::HELD_EXTENSIONS`) into `<data>\receiving\held`
   until `keep_received` moves one into the files folder or `discard_received` to the Recycle Bin, every other file into
