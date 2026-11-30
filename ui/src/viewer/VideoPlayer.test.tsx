@@ -154,6 +154,7 @@ describe("the video player", () => {
     // Settings tells the copies' space and deletes them.
     await user.keyboard("{Escape}");
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "Storage" }));
     expect(await screen.findByText("for 1 video")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete them" }));
     expect(

@@ -192,8 +192,12 @@ async function main() {
     await capture(page, "from-phone");
 
     await page.locator(".nav-row").last().click();
+    await page.locator("#settings-tab-library").click();
     await page.waitForSelector(".settings-card .folder-row");
     await capture(page, "settings");
+    await page.locator("#settings-tab-clicks").click();
+    await page.waitForSelector(".try-tiles");
+    await capture(page, "settings-clicks");
 
     for (const language of ["de", "it"]) {
       await page.goto(`${base}?tick=0&receive=on&network=hotspot&lang=${language}`);

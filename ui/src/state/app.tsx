@@ -292,11 +292,18 @@ export interface FolderSelect {
   names?: readonly string[];
 }
 
+/** The tabs of Settings, in their order. */
+export const SETTINGS_TABS = ["general", "library", "clicks", "phone", "appearance", "storage"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
 interface NavigationValue {
   route: Route;
   navigate(route: Route): void;
   /** Where each timeline was scrolled to, kept while the user is elsewhere. */
   scrollMemory: Map<string, { key: number; offset: number }>;
+  /** The tab Settings shows: the one it was left on, while Gallery runs. */
+  settingsTab: SettingsTab;
+  setSettingsTab(tab: SettingsTab): void;
 }
 
 const NavigationContext = createContext<NavigationValue | null>(null);
@@ -304,7 +311,11 @@ const NavigationContext = createContext<NavigationValue | null>(null);
 export function NavigationProvider({ initial, children }: { initial?: Route; children: ReactNode }) {
   const [route, setRoute] = useState<Route>(initial ?? { page: "timeline" });
   const [scrollMemory] = useState(() => new Map<string, { key: number; offset: number }>());
-  const value = useMemo(() => ({ route, navigate: setRoute, scrollMemory }), [route, scrollMemory]);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const value = useMemo(
+    () => ({ route, navigate: setRoute, scrollMemory, settingsTab, setSettingsTab }),
+    [route, scrollMemory, settingsTab],
+  );
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>;
 }
 

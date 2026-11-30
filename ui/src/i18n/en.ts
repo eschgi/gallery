@@ -560,7 +560,6 @@ export function makeEn(f: Formatter) {
     deleteThem: "Delete them",
     convertedDeleted: "The converted videos are deleted. They’re converted again when they’re played.",
     appearance: "Appearance",
-    appearanceNote: "A theme and an accent colour. Photos and videos always open on black.",
     theme: "Theme",
     accent: "Accent",
     themes: {
@@ -574,6 +573,23 @@ export function makeEn(f: Formatter) {
     accents: { blue: "Blue", violet: "Violet", teal: "Teal", lime: "Lime", amber: "Amber", rose: "Rose" },
     language: "Language",
     languageNote: "The app’s words. Dates and numbers follow Windows’ regional format.",
+    // Settings' tabs, and the cards that are new with them
+    settingsTabs: {
+      general: "General",
+      library: "Library",
+      clicks: "Clicks and selection",
+      phone: "From phone",
+      appearance: "Appearance",
+      storage: "Storage",
+    },
+    readingTitle: "Reading the folders",
+    readingNote: "How Gallery follows what is in them.",
+    arrivesTitle: "Where it arrives",
+    receivingTitle: "Receiving",
+    receivingNote: "When Gallery listens for a phone, and what it asks first.",
+    openFromPhonePage: "Open the page From phone",
+    themeNote: "Photos and videos always open on black, whatever the theme.",
+    accentNote: "Marks the primary action, what is selected, the page you are on and the focus.",
     // Settings › Clicks and selection
     clicksTitle: "Clicks and selection",
     clicksNote: "How a click, a press and a drag work on photos, files and folders, everywhere in Gallery.",

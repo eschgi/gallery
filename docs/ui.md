@@ -179,31 +179,36 @@ the repository; what was decided is written down here.
   phone on the same network?* At the end *8 files sent*, where they are, *setup.exe is a program, so it waits on ANNA-PC
   until someone there keeps it*, and *Send more*. After the page closed, the files to choose again (*Choose them
   again*, *Leave them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
-- **Settings**: *Clicks and selection* first, as wide as both columns: *How a click, a press and a drag work on photos,
-  files and folders, everywhere in Gallery.* Three presets as cards, *As in Explorer* (the default), *As on a phone* and
-  *My own*; beside them every choice behind them, each a segmented control: under *Clicking a tile* one click on a photo
-  or a video, on another file and on a folder (*Selects it* or *Opens it*), one click while something is selected
-  (*Selects only it*, *Adds or takes away*, *Still opens*), *Press and hold* (*Selects it*, *Opens the menu*, *Nothing*)
-  and, unless *Nothing*, *How long to hold* (*Short* 0.3 s, *Normal* 0.5 s, *Long* 0.8 s), *Right-click* (*Opens the
-  menu*, *Selects it*), *The circle on each tile* (*Under the pointer*, *Always*, *Never*) and *A click where there is
-  nothing* (a switch, *Clears the selection*); under *Dragging* *Dragging onto a folder* (*Moves · Ctrl copies*, *Copies
-  · Shift moves*, *Asks each time*) and *Dropped from Explorer* (*Copies it in*, *Moves it in*, *Asks each time*); under
-  *On a touchscreen* *A tap* (*Selects it*, *Opens it*) and *Touch and hold* (*Selects it*, *Opens the menu*). A choice
+- **Settings**: tabs across the top, under the title: *General*, *Library*, *Clicks and selection*, *From phone*,
+  *Appearance* and *Storage*, each with its icon, the one shown marked in the accent; ← → go to the tab before and
+  after, Home and End to the first and the last, and in a narrow window the tabs take a second row, all of them in
+  sight. Settings shows the tab it was left on, while Gallery runs; at first *General*. A tab's cards stand in two
+  columns where the window is wide enough, one below the other where it is not. *General*: *Language* (*Same as
+  Windows*, English, Deutsch, Italiano); *Window* (*Start with Windows*, off, where Gallery can: not portable, not a
+  development build; *Stay in the notification area*, on); *About* (the version and the platform, *Open source
+  licenses*). *Library*: *Folders* (each library folder with its name, its path, what it holds and its state, and ⋯ with
+  *Open in Folders*, *Read it again* and *Remove*; *Add a folder*; that what a phone sends shows too, its folders under
+  From phone); *Reading the folders* (*Albums from folders*, *Watch the folders*, *Pause on battery*). *Clicks and
+  selection*, one card as wide as both columns: *How a click, a press and a drag work on photos, files and folders,
+  everywhere in Gallery.* Three presets as cards, *As in Explorer* (the default), *As on a phone* and *My own*; beside
+  them every choice behind them, each a segmented control: under *Clicking a tile* one click on a photo or a video, on
+  another file and on a folder (*Selects it* or *Opens it*), one click while something is selected (*Selects only it*,
+  *Adds or takes away*, *Still opens*), *Press and hold* (*Selects it*, *Opens the menu*, *Nothing*) and, unless
+  *Nothing*, *How long to hold* (*Short* 0.3 s, *Normal* 0.5 s, *Long* 0.8 s), *Right-click* (*Opens the menu*, *Selects
+  it*), *The circle on each tile* (*Under the pointer*, *Always*, *Never*) and *A click where there is nothing* (a
+  switch, *Clears the selection*); under *Dragging* *Dragging onto a folder* (*Moves · Ctrl copies*, *Copies · Shift
+  moves*, *Asks each time*) and *Dropped from Explorer* (*Copies it in*, *Moves it in*, *Asks each time*); under *On a
+  touchscreen* *A tap* (*Selects it*, *Opens it*) and *Touch and hold* (*Selects it*, *Opens the menu*). A choice
   changed makes the preset *My own*, or the preset it now matches. Below them what holds whatever is set: a double-click
   opens, Ctrl + click adds or takes away one, Shift + click selects all between, Enter opens and Space selects. Under
   the presets *Try it*: what is set in a line (*One click selects, a double-click opens*), four tiles (*Alps.jpg* and
   *Lake.jpg*, drawn, *Tickets.pdf* and *Trips*) that do what is set, and what happened (*Press and hold: selected
-  Lake.jpg*). Then
-  *Folders* (each library folder with its name, its path, what it holds and its state, and ⋯ with *Open
-  in Folders*, *Read it again* and *Remove*; *Add a folder*; that what a phone sends shows too, its folders under From
-  phone; *Albums from folders*; *Watch the folders*; *Pause on battery*), *From phone* (the two folders what a phone
-  sends goes into, *Photos and videos* and *Everything else*, each with *Open the folder* and *Change…*; *Receive from
-  the phone at start*, off; *Ask for a password*, off, which on shows a field with *Show* and *Save*), *Window* (*Start
-  with Windows*, off, where Gallery can: not portable, not a development build; *Stay in the notification area*, on),
-  *Thumbnails* (their size and place, *Open the folder*, *Make them again*), *Converted videos* (their space, how many,
-  *Delete them*; up to 10 GB, the ones played longest ago making way), *Appearance* (theme and accent), *Language*
-  (*Same as Windows*, English, Deutsch, Italiano), *About* (the version and the platform, *Open source licenses*). The
-  cards stand in two columns where the window is wide enough.
+  Lake.jpg*). *From phone*: *Where it arrives* (the two folders, *Photos and videos* and *Everything else*, each with
+  *Open the folder* and *Change…*); *Receiving* (*Receive from the phone at start*, off; *Ask for a password*, off,
+  which on shows a field with *Show* and *Save*; *Open the page From phone*). *Appearance*: *Theme* (*Same as Windows*
+  and the five themes, each a small picture of Gallery in it) and *Accent* (the six colours). *Storage*: *Thumbnails*
+  (their size and place, *Open the folder*, *Make them again*) and *Converted videos* (their space, how many, *Delete
+  them*; up to 10 GB, the ones played longest ago making way).
 - **The notification area**: Gallery's icon, which a click opens, with *Open Gallery*, *Receive from phone* (ticked
   while receiving) and *Quit Gallery*, in the UI's language. Closing the window the first time while Gallery stays there
   asks nothing but says so: *Gallery stays in the notification area*, with *OK* and *Quit Gallery*, and, where Gallery
@@ -228,7 +233,7 @@ the repository; what was decided is written down here.
 | Ctrl+A, Esc | selects everything shown, files and subfolders too; clears the selection (in the viewer: back to the timeline) |
 | Ctrl+B | collapses the sidebar to a rail of icons, and opens it again (*Strg B* in German) |
 | Ctrl+K | goes to *Search albums* (the German UI writes *Strg K*, as German keyboards do); in its list ↑ ↓ choose, Enter opens, Esc closes |
-| ← →, Home, End | the previous, next, first and last item in the viewer |
+| ← →, Home, End | the previous, next, first and last item in the viewer; on Settings' tabs, the tab before and after, the first and the last |
 | I | shows or hides the details |
 | F11 | full screen, anywhere; Esc leaves it before it closes anything else |
 | F | full screen, in the viewer |
@@ -313,6 +318,7 @@ in every language, though Italian writes its weekdays and months small inside a 
 | *Copy to…* | *Kopieren nach…* | *Copia in…* | copies the selection into a folder |
 | *Move here*, *Copy here* | *Hierher verschieben*, *Hierher kopieren* | *Sposta qui*, *Copia qui* | the choices where a folder is chosen, and where a drop asks |
 | *Copy path* | *Pfad kopieren* | *Copia il percorso* | puts the paths of what is selected on the clipboard |
+| *General*, *Library*, *Storage* | *Allgemein*, *Bibliothek*, *Speicher* | *Generale*, *Raccolta*, *Archiviazione* | Settings' tabs, with *Clicks and selection*, *From phone* and *Appearance* |
 | *Clicks and selection*, *As in Explorer*, *As on a phone*, *My own* | *Klicken und Auswählen*, *Wie im Explorer*, *Wie auf dem Handy*, *Eigene* | *Clic e selezione*, *Come in Esplora file*, *Come sul telefono*, *Personalizzate* | how a click, a press and a drag work, in Settings, and its presets |
 | *Press and hold*, *Touch and hold*, *Try it* | *Gedrückt halten*, *Berühren und halten*, *Ausprobieren* | *Tenere premuto*, *Tocca e tieni premuto*, *Prova* | a press held with the mouse, a finger held; the tiles in Settings that do what is set |
 | *Move to…* | *Verschieben nach…* | *Sposta in…* | moves the selection's files and folders into a folder, as Explorer's *Move to* |

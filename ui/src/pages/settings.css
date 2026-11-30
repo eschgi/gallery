@@ -1,4 +1,4 @@
-/* Settings: cards of the library, the thumbnails, the look, the language and the version. */
+/* Settings: tabs across the top, each with its cards in two columns where the window is wide enough. */
 
 .settings-page {
   display: flex;
@@ -13,27 +13,95 @@
   overflow-y: auto;
 }
 
-/* Two columns of cards where the window is wide enough, each card kept whole. */
-.settings-grid {
+/* The tab bar: the tab shown marked in the accent; in a narrow window the tabs take a second row, all in sight. */
+.settings-header {
+  border-bottom: 0;
+}
+
+.settings-tabs {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2px;
+  padding: 0 16px;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.settings-tab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--text-2);
+}
+
+.settings-tab:hover,
+.settings-tab[aria-selected="true"] {
+  color: var(--text);
+}
+
+.settings-tab[aria-selected="true"] svg {
+  color: var(--accent-text);
+}
+
+.settings-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.settings-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -6px;
+  border-radius: 10px;
+}
+
+/* A tab's cards: two columns where the window is wide enough, one below the other where it is not. */
+.settings-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 28px;
   max-width: 1120px;
   padding: 24px 28px 28px;
-  columns: 440px 2;
-  column-gap: 28px;
+}
+
+.settings-column {
+  display: flex;
+  flex: 1 1 440px;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
 }
 
 .settings-card {
-  /* Inline, so that its bottom margin stays with it in its column: WebKit carries a block's margin over to the top of
-     the next column, and the two columns would start apart. */
-  display: inline-flex;
-  width: 100%;
-  vertical-align: top;
+  display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-bottom: 28px;
   padding: 20px 22px 22px;
   border-radius: 14px;
   background: var(--surface);
-  break-inside: avoid;
+}
+
+.settings-link {
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--accent-text);
+}
+
+.settings-link:hover {
+  text-decoration: underline;
 }
 
 .settings-card h2 {
@@ -44,20 +112,6 @@
   margin-top: -6px;
   color: var(--text-2);
   font-size: 13px;
-}
-
-.settings-label {
-  margin-top: 6px;
-  color: var(--text-3);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-.settings-divider {
-  height: 1px;
-  margin: 6px 0 2px;
-  background: var(--border);
 }
 
 .settings-actions {
@@ -444,15 +498,10 @@
   margin-top: 8px;
 }
 
-/* Clicks and selection: a card as wide as both columns, above them; the presets and Try it beside the choices. */
+/* Clicks and selection: one card as wide as both columns; the presets and Try it beside the choices. */
 .settings-wide {
   max-width: 1120px;
-  padding: 24px 28px 0;
-}
-
-.settings-wide .settings-card {
-  display: flex;
-  margin-bottom: 0;
+  padding: 24px 28px 28px;
 }
 
 .clicks-head {

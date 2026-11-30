@@ -231,6 +231,7 @@ describe("clicks", () => {
     const user = userEvent.setup();
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "Clicks and selection" }));
     const card = (await screen.findByRole("heading", { name: "Clicks and selection" })).closest("section")!;
     const inCard = within(card as HTMLElement);
     expect(inCard.getByRole("radio", { name: /^As in Explorer/ })).toHaveAttribute("aria-checked", "true");
@@ -362,6 +363,38 @@ describe("moving", () => {
 });
 
 describe("settings", () => {
+  it("shows its tabs one at a time, goes through them with the arrow keys and opens on the one it was left on", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    const tabs = screen.getByRole("tablist", { name: "Settings" });
+    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "General",
+      "Library",
+      "Clicks and selection",
+      "From phone",
+      "Appearance",
+      "Storage",
+    ]);
+    expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "General" })).toHaveTextContent("Language");
+    expect(screen.queryByRole("heading", { name: "Reading the folders" })).not.toBeInTheDocument();
+
+    // Right goes to the next tab and shows it; End to the last.
+    screen.getByRole("tab", { name: "General" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "Library" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Reading the folders" })).toBeInTheDocument();
+    await user.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: "Storage" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "Converted videos" })).toBeInTheDocument();
+
+    // Elsewhere and back, Settings shows the tab it was left on.
+    await user.click(screen.getByRole("button", { name: /^Timeline/ }));
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(await screen.findByRole("tab", { name: "Storage" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("switches the language at once", async () => {
     const user = userEvent.setup();
     start();
@@ -383,6 +416,7 @@ describe("settings", () => {
     const user = userEvent.setup();
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "Appearance" }));
     await user.click(screen.getByRole("radio", { name: "Paper" }));
     expect(document.documentElement.dataset.theme).toBe("light");
     await screen.findByRole("radio", { name: "Paper", checked: true });
@@ -393,6 +427,7 @@ describe("settings", () => {
     const user = userEvent.setup();
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "Appearance" }));
     await user.click(screen.getByRole("radio", { name: "Paper" }));
     await screen.findByRole("radio", { name: "Paper", checked: true });
     await user.click(screen.getByRole("radio", { name: "Same as Windows" }));
@@ -475,6 +510,7 @@ describe("from phone", () => {
     const user = userEvent.setup();
     start({ receive: { on: true } });
     await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("tab", { name: "From phone" }));
     expect(await screen.findByRole("group", { name: "Everything else" })).toHaveTextContent(
       "C:\\Users\\Anna\\Downloads\\From phone",
     );
