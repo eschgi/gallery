@@ -13,7 +13,7 @@ import {
   Video,
   WifiOff,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createSender, type PhoneInfo, type Row, type Sender, type SenderEvents, type Snapshot } from "./sender";
 import { phoneLanguage, phoneWords, type PhoneWords } from "./words";
 
@@ -159,7 +159,8 @@ function Rows({ rows, words }: { rows: readonly Row[]; words: PhoneWords }) {
 
 function useSnapshot(sender: Sender | null): Snapshot | null {
   const [, setVersion] = useState(0);
-  useEffect(() => (sender ? sender.subscribe(() => setVersion((version) => version + 1)) : undefined), [sender]);
+  // Subscribed as the page commits, not after it: a change between the two would otherwise wait for the next tick.
+  useLayoutEffect(() => (sender ? sender.subscribe(() => setVersion((version) => version + 1)) : undefined), [sender]);
   return sender ? sender.snapshot() : null;
 }
 
