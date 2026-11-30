@@ -18,7 +18,9 @@ paths:
   the primary action, the selection, the active page and focus.
 - No pop-up the browser draws (`select`, date pickers): the UI's own menus and popovers (`src/components/`). An icon
   button names itself with `aria-label` and a `title`. A header's named actions (`btn-collapsible`) become icons where
-  their names do not fit, as `useCompactActions` in `TimelineView.tsx` measures: a new action needs no width of its own.
+  their names do not fit, as `useCompactActions` in `TimelineView.tsx` measures (`data-compact`); where even then the
+  bar is short, the menus Show and Sort (`btn-iconed`) keep their icons alone (`data-compact="more"`): a new action
+  needs no width of its own, and a title that shortens itself marks its parts `data-fit`.
 - Full screen is the window's, through `useFullscreen` (`src/state/fullscreen.tsx`), never the DOM's
   `requestFullscreen`, which fills only the WebView. Esc leaves it first, unless a dialog, a popover or the slideshow is
   open: those close themselves.

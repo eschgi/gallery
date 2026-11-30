@@ -75,7 +75,7 @@ export function ShowControl({
       trigger={
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn btn-ghost btn-iconed"
           aria-expanded={open}
           aria-haspopup="dialog"
           aria-label={t.showLabel(label)}
@@ -83,7 +83,7 @@ export function ShowControl({
           onClick={() => setOpen((wasOpen) => !wasOpen)}
         >
           <ListFilter size={16} strokeWidth={2} aria-hidden />
-          {label}
+          <span className="btn-label">{label}</span>
           <ChevronDown size={16} strokeWidth={2} aria-hidden />
         </button>
       }
@@ -165,7 +165,7 @@ export function SortControl() {
       trigger={
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn btn-ghost btn-iconed"
           aria-expanded={open}
           aria-haspopup="dialog"
           aria-label={t.sortLabel(t.sortFields[settings.sort], orderLabel)}
@@ -173,7 +173,7 @@ export function SortControl() {
           onClick={() => setOpen((value) => !value)}
         >
           <ArrowDownWideNarrow size={16} strokeWidth={2} aria-hidden />
-          {t.sortFields[settings.sort]}
+          <span className="btn-label">{t.sortFields[settings.sort]}</span>
           <ChevronDown size={16} strokeWidth={2} aria-hidden />
         </button>
       }

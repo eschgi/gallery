@@ -61,7 +61,8 @@ the repository; what was decided is written down here.
   name before the ending (*Boarding pass* | *.pdf*), refusing a name Windows does not take or another there has. *Move
   to the Recycle Bin* asks first (*Move 2 items and 1 folder to the Recycle Bin?*, a folder going with everything in
   it). Where the actions' names do not fit beside the count (a narrow window, a long language), they become icons named
-  in their tooltips, measured rather than at a fixed width, so that German fits a window of 960 px.
+  in their tooltips, and where even then the bar is short, *Show* and the sort keep their icons alone: measured rather
+  than at a fixed width, so that German fits a window of 960 px.
 - **Sort and show**: Date taken (from the item's own data), Date modified, Date added, Name, File size, in the order the
   field suggests: *Newest first* or *Oldest first* for the dates, *A to Z* or *Z to A* for the name (which starts at A),
   *Largest first* or *Smallest first* for the size (which starts at the largest). The dates group the timeline into

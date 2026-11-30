@@ -491,6 +491,17 @@
   white-space: nowrap;
 }
 
+/* The menus Show and Sort keep their icons: where the bar is still short once the actions are icons
+   (data-compact="more"), their choices stand in their tooltips alone. */
+[data-compact="more"] .btn-iconed .btn-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* The top bar's controls */
 
 .size-control {

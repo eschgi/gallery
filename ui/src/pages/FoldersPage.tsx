@@ -99,11 +99,17 @@ function FolderTitle({
           <Fragment key={crumb.id}>
             {index > 0 && <ChevronRight size={16} strokeWidth={2} className="folder-crumb-step" aria-hidden />}
             {index === crumbs.length - 1 ? (
-              <h1 aria-current="location" title={crumb.path}>
+              <h1 aria-current="location" title={crumb.path} data-fit="">
                 {crumb.name}
               </h1>
             ) : (
-              <button type="button" className="folder-crumb" title={crumb.path} onClick={() => onOpen(crumb.id)}>
+              <button
+                type="button"
+                className="folder-crumb"
+                title={crumb.path}
+                data-fit=""
+                onClick={() => onOpen(crumb.id)}
+              >
                 {crumb.name}
               </button>
             )}
@@ -111,7 +117,9 @@ function FolderTitle({
         ))}
       </nav>
       {counted && (
-        <span className="page-count">{t.folderSummary(subfolders, counted.items, counted.files)}</span>
+        <span className="page-count folder-count" data-fit="">
+          {t.folderSummary(subfolders, counted.items, counted.files)}
+        </span>
       )}
     </>
   );

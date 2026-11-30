@@ -63,37 +63,38 @@ import "./timeline.css";
 /**
  * Lets the header's actions name themselves while they fit beside its title, and stand as icons named in their
  * tooltips when they do not: in a narrow window, in a long language, with one more action on an album's page. It marks
- * the header `data-compact`, measured with the names shown: again whenever what it says changes, and once it is as
- * wide as the names needed.
+ * the header `data-compact` when the names do not fit (a folder's count gives way too), and `data-compact="more"` when
+ * even then the bar is short, which leaves the menus Show and Sort their icons alone. It measures again whenever what
+ * the header says changes and whenever its size does, from its widest each time.
  */
 export function useCompactActions(header: HTMLElement | null) {
   useLayoutEffect(() => {
     if (!header) {
       return undefined;
     }
-    let needed = 0;
-    const fit = () => {
-      if (header.hasAttribute("data-compact")) {
-        if (header.clientWidth < needed) {
-          return;
-        }
-        header.removeAttribute("data-compact");
-      }
-      // The actions never shrink: what does not fit either spills out of the header or squeezes its title.
+    // The actions never shrink: what does not fit either spills out of the header or squeezes its title, or the
+    // parts of a title that shorten themselves (data-fit, a folder's way there) by what they cut off.
+    const shortfall = () => {
       const title = header.querySelector<HTMLElement>(".selection-title, .page-title");
-      const short = Math.max(header.scrollWidth - header.clientWidth, title ? title.scrollWidth - title.clientWidth : 0);
-      if (short > 1) {
-        needed = header.clientWidth + short;
-        header.setAttribute("data-compact", "");
+      let cut = 0;
+      for (const part of header.querySelectorAll<HTMLElement>("[data-fit]")) {
+        cut += Math.max(0, part.scrollWidth - part.clientWidth);
+      }
+      return Math.max(header.scrollWidth - header.clientWidth, title ? title.scrollWidth - title.clientWidth : 0, cut);
+    };
+    const fit = () => {
+      header.removeAttribute("data-compact");
+      if (shortfall() <= 1) {
+        return;
+      }
+      header.setAttribute("data-compact", "");
+      if (shortfall() > 1) {
+        header.setAttribute("data-compact", "more");
       }
     };
-    const measureAgain = () => {
-      header.removeAttribute("data-compact");
-      fit();
-    };
-    measureAgain();
+    fit();
     // Its words and actions (the count, the day, the language, an album's own action), not the mark it is given.
-    const changes = new MutationObserver(measureAgain);
+    const changes = new MutationObserver(fit);
     changes.observe(header, { childList: true, subtree: true, characterData: true });
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     sizes?.observe(header);
