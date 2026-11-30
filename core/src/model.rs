@@ -544,6 +544,8 @@ pub struct CopyReport {
     /// What could not be copied (gone, or unreadable).
     pub failed: u32,
     pub destination: String,
+    /// Whether the user stopped it: what was copied stays, the rest was not, and a folder half copied went again.
+    pub stopped: bool,
 }
 
 /// What *Move to…* did.
@@ -558,6 +560,19 @@ pub struct MoveReport {
     /// Whether the folder is in the library. Moved anywhere else, the items left it.
     pub in_library: bool,
     pub destination: String,
+    /// Whether the user stopped it: what moved stays moved, the rest is where it was, a folder whole.
+    pub stopped: bool,
+}
+
+/// How far a copy or a move is, as it goes: the files and the bytes done of all it has to do. A move on the same drive
+/// is a rename, done at once; one to another drive and a copy go at the pace of the disks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferProgress {
+    pub files_done: u32,
+    pub files_total: u32,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
 }
 
 /// The thumbnails' database.

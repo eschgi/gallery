@@ -1,57 +1,35 @@
 //! The operations that touch the disk, each only when the user asks: copying files and folders into a folder, moving
 //! them into one, renaming them, making a folder, and moving them to the Recycle Bin. None of them ever replaces a file.
+//! A copy, and a move to another drive, go through a `Transfer`: they tell it how far they are and stop when it says
+//! so, leaving no file half copied and no folder in part.
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
-use crate::error::{Error, Result};
 use crate::folders;
-use crate::model::CopyReport;
 use crate::platform;
+use crate::transfer::{self, Transfer};
 
-/// Copies files into a folder. A name already there gets ` (2)`, ` (3)` before its extension; nothing is overwritten,
-/// and a copy keeps its file's modified time. Returns the report and the copies made.
-pub(crate) fn copy_files(sources: &[PathBuf], destination: &Path) -> Result<(CopyReport, Vec<PathBuf>)> {
-    if !destination.is_dir() {
-        return Err(Error::NotFound(format!("folder {}", destination.display())));
-    }
-    let mut copies = Vec::new();
-    let mut failed = 0;
-    for source in sources {
-        match copy_file(source, destination) {
-            Ok(copy) => copies.push(copy),
-            Err(error) => {
-                log::warn!(
-                    "could not copy {} to {}: {error}",
-                    source.display(),
-                    destination.display()
-                );
-                failed += 1;
-            }
-        }
-    }
-    let copied = u32::try_from(copies.len()).unwrap_or(u32::MAX);
-    Ok((
-        CopyReport {
-            copied,
-            failed,
-            destination: destination.to_string_lossy().into_owned(),
-        },
-        copies,
-    ))
-}
-
-fn copy_file(source: &Path, destination: &Path) -> io::Result<PathBuf> {
-    copy_into(source, destination, false)
+/// Copies a file into a folder under the first of its names that is free (` (2)`, ` (3)` before its extension),
+/// keeping its modified time: nothing there is overwritten. Returns the copy.
+pub(crate) fn copy_file(source: &Path, destination: &Path, transfer: &Transfer) -> io::Result<PathBuf> {
+    copy_into(source, destination, false, transfer)
 }
 
 /// Copies a file to a path that must be free, keeping its modified time; `flush` writes it to the disk first.
-fn copy_to_path(source: &Path, target: &Path, flush: bool) -> io::Result<()> {
+fn copy_to_path(source: &Path, target: &Path, flush: bool, transfer: &Transfer) -> io::Result<()> {
     let modified = fs::metadata(source)?.modified()?;
     let reserved = OpenOptions::new().write(true).create_new(true).open(target)?;
     drop(reserved);
-    let copied = fs::copy(source, target).and_then(|_| {
+    fill(source, target, modified, flush, transfer)
+}
+
+/// Copies a file's bytes into the path reserved for them, then its modified time, and flushes them to the disk when
+/// asked: a copy that fails, or is stopped, leaves nothing behind.
+fn fill(source: &Path, target: &Path, modified: SystemTime, flush: bool, transfer: &Transfer) -> io::Result<()> {
+    let copied = transfer.copy(source, target).and_then(|()| {
         let copy = File::options().write(true).open(target)?;
         copy.set_modified(modified)?;
         if flush { copy.sync_all() } else { Ok(()) }
@@ -60,6 +38,7 @@ fn copy_to_path(source: &Path, target: &Path, flush: bool) -> io::Result<()> {
         let _ = fs::remove_file(target);
         return Err(error);
     }
+    transfer.file_done();
     Ok(())
 }
 
@@ -83,19 +62,20 @@ fn not_into_itself(source: &Path, destination: &Path) -> io::Result<()> {
 }
 
 /// Copies a folder with everything in it into a folder, under its name or ` (2)`, ` (3)` where that is taken: nothing
-/// is overwritten, links are not followed, and each copy keeps its file's modified time. Returns the copy.
-pub(crate) fn copy_folder(source: &Path, destination: &Path) -> io::Result<PathBuf> {
-    copy_folder_into(source, destination, false)
+/// is overwritten, links are not followed, and each copy keeps its file's modified time. Returns the copy. A copy that
+/// fails or is stopped goes again: a folder is copied whole or not at all.
+pub(crate) fn copy_folder(source: &Path, destination: &Path, transfer: &Transfer) -> io::Result<PathBuf> {
+    copy_folder_into(source, destination, false, transfer)
 }
 
-fn copy_folder_into(source: &Path, destination: &Path, flush: bool) -> io::Result<PathBuf> {
+fn copy_folder_into(source: &Path, destination: &Path, flush: bool, transfer: &Transfer) -> io::Result<PathBuf> {
     not_into_itself(source, destination)?;
     let name = file_name(source)?;
     for candidate in folder_names(&name) {
         let target = destination.join(candidate);
         match fs::create_dir(&target) {
             Ok(()) => {
-                if let Err(error) = copy_tree(source, &target, flush) {
+                if let Err(error) = copy_tree(source, &target, flush, transfer) {
                     let _ = fs::remove_dir_all(&target);
                     return Err(error);
                 }
@@ -108,8 +88,11 @@ fn copy_folder_into(source: &Path, destination: &Path, flush: bool) -> io::Resul
     Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name"))
 }
 
-fn copy_tree(source: &Path, target: &Path, flush: bool) -> io::Result<()> {
+fn copy_tree(source: &Path, target: &Path, flush: bool, transfer: &Transfer) -> io::Result<()> {
     for entry in fs::read_dir(source)? {
+        if transfer.stopped() {
+            return Err(transfer::stopped());
+        }
         let entry = entry?;
         let file_type = entry.file_type()?;
         if file_type.is_symlink() {
@@ -118,18 +101,18 @@ fn copy_tree(source: &Path, target: &Path, flush: bool) -> io::Result<()> {
         let to = target.join(entry.file_name());
         if file_type.is_dir() {
             fs::create_dir(&to)?;
-            copy_tree(&entry.path(), &to, flush)?;
+            copy_tree(&entry.path(), &to, flush, transfer)?;
         } else if file_type.is_file() {
-            copy_to_path(&entry.path(), &to, flush)?;
+            copy_to_path(&entry.path(), &to, flush, transfer)?;
         }
     }
     Ok(())
 }
 
 /// Moves a folder into a folder under its name or a numbered one, and returns where it is now. On the same drive it is
-/// renamed; across drives it is copied and flushed to the disk, and then the original goes. What of the original could
-/// not go stays where it was.
-pub(crate) fn move_folder(source: &Path, destination: &Path) -> io::Result<PathBuf> {
+/// renamed, at once; across drives all of it is copied and flushed to the disk first, and only then does the original
+/// go, so that a failure or a stop leaves it whole where it was. What of the original could not go stays there.
+pub(crate) fn move_folder(source: &Path, destination: &Path, transfer: &Transfer) -> io::Result<PathBuf> {
     not_into_itself(source, destination)?;
     let name = file_name(source)?;
     for candidate in folder_names(&name) {
@@ -138,7 +121,7 @@ pub(crate) fn move_folder(source: &Path, destination: &Path) -> io::Result<PathB
             Ok(()) => return Ok(target),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-                let copy = copy_folder_into(source, destination, true)?;
+                let copy = copy_folder_into(source, destination, true, transfer)?;
                 if let Err(error) = fs::remove_dir_all(source) {
                     log::warn!("{} was copied, but not all of it could go: {error}", source.display());
                 }
@@ -213,7 +196,7 @@ fn case_only(path: &Path, target: &Path) -> bool {
 /// Copies a file into a folder under the first of its names that is free, keeping its modified time; `flush` writes
 /// the copy to the disk before it returns. Taking the name first makes sure that no file there is overwritten, not even
 /// one made meanwhile.
-fn copy_into(source: &Path, destination: &Path, flush: bool) -> io::Result<PathBuf> {
+fn copy_into(source: &Path, destination: &Path, flush: bool, transfer: &Transfer) -> io::Result<PathBuf> {
     let name = file_name(source)?;
     let modified = fs::metadata(source)?.modified()?;
     for candidate in names(&name) {
@@ -221,14 +204,7 @@ fn copy_into(source: &Path, destination: &Path, flush: bool) -> io::Result<PathB
         match OpenOptions::new().write(true).create_new(true).open(&candidate) {
             Ok(reserved) => {
                 drop(reserved);
-                if let Err(error) = fs::copy(source, &candidate).and_then(|_| {
-                    let copy = File::options().write(true).open(&candidate)?;
-                    copy.set_modified(modified)?;
-                    if flush { copy.sync_all() } else { Ok(()) }
-                }) {
-                    let _ = fs::remove_file(&candidate);
-                    return Err(error);
-                }
+                fill(source, &candidate, modified, flush, transfer)?;
                 return Ok(candidate);
             }
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -240,16 +216,18 @@ fn copy_into(source: &Path, destination: &Path, flush: bool) -> io::Result<PathB
 
 /// Moves a file into a folder under the first of its names that is free, and returns where it is now. On the same
 /// drive it is renamed, which never replaces a file and keeps everything about it. Across drives it is copied with its
-/// modified time and flushed to the disk before the original goes: a failure leaves the original as it was, and a
-/// crash at worst both.
-pub(crate) fn move_file(source: &Path, destination: &Path) -> io::Result<PathBuf> {
+/// modified time and flushed to the disk before the original goes: a failure or a stop leaves the original as it was,
+/// and a crash at worst both.
+pub(crate) fn move_file(source: &Path, destination: &Path, transfer: &Transfer) -> io::Result<PathBuf> {
     let name = file_name(source)?;
     for candidate in names(&name) {
         let target = destination.join(candidate);
         match platform::rename_no_replace(source, &target) {
             Ok(()) => return Ok(target),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => return move_across(source, destination),
+            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+                return move_across(source, destination, transfer);
+            }
             Err(error) => return Err(error),
         }
     }
@@ -258,8 +236,8 @@ pub(crate) fn move_file(source: &Path, destination: &Path) -> io::Result<PathBuf
 
 /// A move between drives: a flushed copy, then the original removed. When the original cannot go, the copy goes
 /// instead, so that the file is in one place only.
-fn move_across(source: &Path, destination: &Path) -> io::Result<PathBuf> {
-    let copy = copy_into(source, destination, true)?;
+fn move_across(source: &Path, destination: &Path, transfer: &Transfer) -> io::Result<PathBuf> {
+    let copy = copy_into(source, destination, true, transfer)?;
     let complete = fs::metadata(&copy)?.len() == fs::metadata(source)?.len();
     let removed = if complete {
         fs::remove_file(source)
@@ -354,20 +332,21 @@ mod tests {
         let destination = dir.path().join("Backup");
         fs::create_dir_all(destination.join("Trips")).unwrap();
 
-        let copy = copy_folder(&source, &destination).unwrap();
+        let none = Transfer::unwatched();
+        let copy = copy_folder(&source, &destination, &none).unwrap();
         assert_eq!(copy, destination.join("Trips (2)"));
         assert_eq!(fs::read(copy.join("Rome 2025").join("IMG_1.jpg")).unwrap(), b"photo");
         assert_eq!(fs::read(copy.join("plan.pdf")).unwrap(), b"plan");
         assert!(source.join("plan.pdf").exists());
 
-        let moved = move_folder(&source, &destination).unwrap();
+        let moved = move_folder(&source, &destination, &none).unwrap();
         assert_eq!(moved, destination.join("Trips (3)"));
         assert!(!source.exists());
         assert_eq!(fs::read(moved.join("plan.pdf")).unwrap(), b"plan");
 
-        let error = move_folder(&moved, &moved.join("Rome 2025")).unwrap_err();
+        let error = move_folder(&moved, &moved.join("Rome 2025"), &none).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-        assert!(copy_folder(&moved, &moved).is_err());
+        assert!(copy_folder(&moved, &moved, &none).is_err());
     }
 
     #[test]
@@ -421,12 +400,12 @@ mod tests {
             .unwrap();
         fs::write(destination.join("IMG_1.jpg"), b"other").unwrap();
 
-        let (report, copies) = copy_files(
-            &[source.clone(), source.clone(), source_dir.join("gone.jpg")],
-            &destination,
-        )
-        .unwrap();
-        assert_eq!((report.copied, report.failed), (2, 1));
+        let none = Transfer::unwatched();
+        let copies = [
+            copy_file(&source, &destination, &none).unwrap(),
+            copy_file(&source, &destination, &none).unwrap(),
+        ];
+        assert!(copy_file(&source_dir.join("gone.jpg"), &destination, &none).is_err());
         assert_eq!(
             copies,
             [destination.join("IMG_1 (2).jpg"), destination.join("IMG_1 (3).jpg")]
@@ -465,21 +444,22 @@ mod tests {
         fs::write(destination.join("IMG_1.jpg"), b"other").unwrap();
         fs::write(destination.join("notes"), b"other").unwrap();
 
-        let moved = move_file(&source_dir.join("IMG_1.jpg"), &destination).unwrap();
+        let none = Transfer::unwatched();
+        let moved = move_file(&source_dir.join("IMG_1.jpg"), &destination, &none).unwrap();
         assert_eq!(moved, destination.join("IMG_1 (2).jpg"));
         assert_eq!(fs::read(&moved).unwrap(), b"IMG_1.jpg");
         assert_eq!(fs::read(destination.join("IMG_1.jpg")).unwrap(), b"other");
         assert!(!source_dir.join("IMG_1.jpg").exists());
         assert_eq!(fs::metadata(&moved).unwrap().modified().unwrap(), modified);
         assert_eq!(
-            move_file(&source_dir.join("IMG_2.jpg"), &destination).unwrap(),
+            move_file(&source_dir.join("IMG_2.jpg"), &destination, &none).unwrap(),
             destination.join("IMG_2.jpg")
         );
         assert_eq!(
-            move_file(&source_dir.join("notes"), &destination).unwrap(),
+            move_file(&source_dir.join("notes"), &destination, &none).unwrap(),
             destination.join("notes (2)")
         );
-        assert!(move_file(&source_dir.join("gone.jpg"), &destination).is_err());
+        assert!(move_file(&source_dir.join("gone.jpg"), &destination, &none).is_err());
     }
 
     #[test]
@@ -498,7 +478,7 @@ mod tests {
             .unwrap();
         fs::write(destination.join("IMG_1.jpg"), b"other").unwrap();
 
-        let moved = move_across(&source, &destination).unwrap();
+        let moved = move_across(&source, &destination, &Transfer::unwatched()).unwrap();
         assert_eq!(moved, destination.join("IMG_1 (2).jpg"));
         assert_eq!(fs::read(&moved).unwrap(), b"photo");
         assert_eq!(fs::metadata(&moved).unwrap().modified().unwrap(), modified);
@@ -519,10 +499,70 @@ mod tests {
     #[test]
     fn copying_needs_a_folder() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(matches!(
-            copy_files(&[], &dir.path().join("nowhere")),
-            Err(Error::NotFound(_))
-        ));
+        let file = dir.path().join("IMG_1.jpg");
+        fs::write(&file, b"photo").unwrap();
+        let error = copy_file(&file, &dir.path().join("nowhere"), &Transfer::unwatched()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn a_stopped_copy_leaves_no_folder_in_part_and_tells_how_far_it_was() {
+        use crate::model::TransferProgress;
+        use crate::transfer::Measure;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("Wedding Laura");
+        fs::create_dir_all(source.join("Party")).unwrap();
+        for (name, size) in [("IMG_1.jpg", 4000), ("IMG_2.jpg", 6000), ("Party/IMG_3.jpg", 5000)] {
+            fs::write(source.join(name), vec![1u8; size]).unwrap();
+        }
+        let destination = dir.path().join("Archive");
+        fs::create_dir_all(&destination).unwrap();
+
+        // Watched to the end: every file and byte counted.
+        let stop = AtomicBool::new(false);
+        let observer = |_: TransferProgress| {};
+        let transfer = Transfer::new(&stop, &observer);
+        transfer.expect(Measure::of(&source));
+        let copy = copy_folder(&source, &destination, &transfer).unwrap();
+        assert_eq!(
+            transfer.progress(),
+            TransferProgress {
+                files_done: 3,
+                files_total: 3,
+                bytes_done: 15_000,
+                bytes_total: 15_000
+            }
+        );
+        assert_eq!(fs::read(copy.join("Party/IMG_3.jpg")).unwrap().len(), 5000);
+
+        // Stopped once the first file is there: the folder half copied goes again, the original stays whole.
+        let stop = AtomicBool::new(false);
+        let observer = |progress: TransferProgress| {
+            if progress.files_done >= 1 {
+                stop.store(true, Ordering::Relaxed);
+            }
+        };
+        let transfer = Transfer::new(&stop, &observer);
+        let error = copy_folder(&source, &destination, &transfer).unwrap_err();
+        assert!(transfer::is_stop(&error));
+        assert!(!destination.join("Wedding Laura (2)").exists());
+        assert_eq!(
+            Measure::of(&source),
+            Measure {
+                files: 3,
+                bytes: 15_000
+            }
+        );
+
+        // A file moved to another drive and stopped stays where it was, with no copy left behind.
+        let stop = AtomicBool::new(true);
+        let transfer = Transfer::new(&stop, &observer);
+        let error = move_across(&source.join("IMG_1.jpg"), &destination, &transfer).unwrap_err();
+        assert!(transfer::is_stop(&error));
+        assert!(source.join("IMG_1.jpg").exists());
+        assert!(!destination.join("IMG_1.jpg").exists());
     }
 
     // A command's thread may have asked Windows for the networks before, which sets COM up multithreaded on it.

@@ -342,6 +342,8 @@ export interface CopyReport {
   copied: number;
   failed: number;
   destination: string;
+  /** Whether the user stopped it: what was copied stays, the rest was not, and a folder half copied went again. */
+  stopped: boolean;
 }
 
 /** What *Move to…* did. */
@@ -354,6 +356,16 @@ export interface MoveReport {
   /** Whether the folder is in the library. Moved anywhere else, the items left it. */
   inLibrary: boolean;
   destination: string;
+  /** Whether the user stopped it: what moved stays moved, the rest is where it was, a folder whole. */
+  stopped: boolean;
+}
+
+/** How far a copy or a move is, as it goes: the files and the bytes done of all it has to do. */
+export interface TransferProgress {
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
 }
 
 export interface CacheInfo {

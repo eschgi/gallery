@@ -92,6 +92,15 @@ sessions).
   there already (`ErrorCode::Exists`), a change of case alone being allowed; *New folder* makes one in a folder of the
   library; *Move to the Recycle Bin* sends items, files and folders there (`trash`), a folder with everything in it. A
   library folder keeps its name and its place: Settings removes it from the library.
+- **Following and stopping a copy or a move** (`Library::copy_to_watched`, `move_to_watched`, `copy_paths_to`;
+  `core/src/transfer.rs`): what goes is measured first (its files and bytes, a folder's with everything in it), then a
+  `Transfer` hears how far it is after each chunk and each file, and its stop is heeded between files and between the
+  chunks of one. A file is copied by `platform::copy_file_watched`: on Windows `CopyFileExW` with its progress routine,
+  which brings alternate streams (the Mark of the Web) and attributes along as Explorer's copy does; elsewhere a chunk
+  at a time. A stop removes the file half copied, and a folder copied, or moved to another drive, only in part goes
+  again, so that the original stays whole; what was done before stays (`CopyReport::stopped`, `MoveReport::stopped`). A
+  move on the same drive is a rename, done at once. `copy_paths_to` copies files and folders from anywhere, those
+  dropped from Explorer, into a folder of the library the same way, numbered where a name is taken.
 
 ### The date taken
 
@@ -180,7 +189,9 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   *Show*), `item_details`, `albums` (one's own and those from folders), `create_album`, `add_to_album`,
   `remove_from_album`, `rename_album`, `delete_album`, `hide_folder_album`, `folders` (every folder of the library, for
   the page *Folders* and *Copy to…*), `copy_to` and `move_to` (a selection of items, files and folders, and a folder or
-  none, which asks with the system's picker), `move_to_recycle_bin`, `rename`, `create_folder`, `reveal_in_explorer`,
+  none, which asks with the system's picker, and a `transfer` id the UI follows), `copy_dropped` (what was last dropped
+  onto the window from Explorer, into a folder by its id: the paths are the window's, never the WebView's),
+  `stop_transfer`, `move_to_recycle_bin`, `rename`, `create_folder`, `reveal_in_explorer`,
   `reveal_file`, `reveal_folder`, `open_in_default_app`, `open_file`, `library_folders`, `pick_folder`,
   `add_library_folders`, `remove_library_folder`, `rescan_library_folder`, `count_folder`, `index_status`,
   `pause_indexing`, `settings`, `set_settings`, `thumbnail_cache`, `clear_thumbnails`, `open_data_folder`,
@@ -189,7 +200,10 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   body, the item and the moment in its headers) and `open_codec_page`. Album search runs in the UI over `albums`.
 - **Events** the core sends and the app passes on: `index-status`, the indexing's progress, a few times a second at
   most; `library-changed`, which says whether items, albums or library folders changed, so that the UI fetches them
-  again and keeps its place; `video-progress`, a video being converted for the WebView, at most once a percent.
+  again and keeps its place; `video-progress`, a video being converted for the WebView, at most once a percent;
+  `transfer-progress`, how far a copy or a move the UI follows is, by its id, at most every 120 ms and at its end. The
+  window's own drop of files from Explorer (`WindowEvent::DragDrop`) keeps their paths for `copy_dropped`, and reaches
+  the UI as `tauri://drag-enter`, `-over`, `-drop` and `-leave` with where the pointer is.
 - **Protocols.** `thumb` (`http://thumb.localhost/<id>?size=grid|preview&v=<stamp>` on Windows) serves thumbnails out of
   `thumbnails.sqlite`, made then and there when one is missing, cached by the WebView for good as the stamp changes with
   the file; `/file/<id>` serves a file's first page as the Shell draws it (`Library::file_thumbnail`, made each time),

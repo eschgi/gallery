@@ -30,6 +30,8 @@ import {
 import { useBackend, useNavigation } from "../state/app";
 import { groupState, selectedCount, type Selection } from "../state/selection";
 import { countsHere } from "../components/doubleClick";
+import { useDropTarget } from "../folders/drag";
+import { useFoldersOnTheWay } from "../folders/transfers";
 import { FileTile, FolderTile, ItemCell, noTextSelection, opener, selectModeOf, type CellHandlers } from "./Cells";
 import { entryAt, fileKey, kindOf, type TimelineModel } from "./model";
 import { Scrubber } from "./Scrubber";
@@ -89,6 +91,7 @@ const Tile = memo(function Tile({ entry, day, top, left, width, height, selected
         aria-pressed={selected}
         onClick={select}
         onMouseDown={noTextSelection}
+        onPointerDown={(event) => handlers.onPress?.(event, { key: id })}
         {...opener(() => handlers.onOpen(id))}
       >
         {!failed && (
@@ -444,6 +447,9 @@ export function TimelineGrid({
 
   const blocks = visibleBlocks(layout, scrollTop - OVERSCAN, scrollTop + (viewport.height || FALLBACK_HEIGHT) + OVERSCAN);
   const selecting = selection.size > 0 || folderSelection.size > 0;
+  // On the page Folders: the folder under what is dragged, and those on their way to another drive.
+  const dropTarget = useDropTarget();
+  const onItsWay = useFoldersOnTheWay();
   // A press where there is nothing clears the selection, as in Explorer; not one on the scroll bar.
   const clearOnNothing = (event: PointerEvent<HTMLDivElement>) => {
     const element = event.currentTarget;
@@ -505,6 +511,14 @@ export function TimelineGrid({
                   <FolderTile
                     key={`folder${folder.id}`}
                     folder={folder}
+                    drop={
+                      dropTarget?.place === "tile" && dropTarget.id === folder.id
+                        ? dropTarget.ok
+                          ? "ok"
+                          : "no"
+                        : undefined
+                    }
+                    onItsWay={onItsWay.get(folder.id)}
                     top={block.top}
                     left={box.left}
                     width={box.width}

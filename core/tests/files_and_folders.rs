@@ -323,6 +323,90 @@ fn files_and_folders_are_made_moved_renamed_copied_and_recycled() {
 }
 
 #[test]
+fn what_is_dropped_from_explorer_is_copied_in_and_a_stop_keeps_what_came() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use gallery_core::{Transfer, TransferProgress};
+
+    let test = TestLibrary::new();
+    no_watching(&test);
+    let root = test.folder("Pictures");
+    fs::create_dir_all(root.join("Trips")).unwrap();
+    fs::write(root.join("Trips").join("Packing list.txt"), b"socks").unwrap();
+    let desktop = test.folder("Desktop");
+    fs::write(desktop.join("Packing list.txt"), b"boots").unwrap();
+    fs::create_dir_all(desktop.join("Wedding Laura").join("Party")).unwrap();
+    photo(&desktop.join("Wedding Laura").join("IMG_1.jpg"), "2026:06:20 15:00:00");
+    fs::write(
+        desktop.join("Wedding Laura").join("Party").join("Speech.docx"),
+        vec![1u8; 3000],
+    )
+    .unwrap();
+    test.library.start();
+    test.library.add_library_folders(std::slice::from_ref(&root)).unwrap();
+    test.wait_until_idle();
+    let library = &test.library;
+    let trips = root.join("Trips");
+
+    // Dropped onto Trips: copied in, a name taken there numbered, the folder whole, and every byte counted.
+    let stop = AtomicBool::new(false);
+    let last = std::cell::Cell::new(TransferProgress::default());
+    let observer = |progress: TransferProgress| last.set(progress);
+    let transfer = Transfer::new(&stop, &observer);
+    let dropped = [desktop.join("Packing list.txt"), desktop.join("Wedding Laura")];
+    let report = library.copy_paths_to(&dropped, &trips, &transfer).unwrap();
+    assert_eq!((report.copied, report.failed, report.stopped), (2, 0, false));
+    assert_eq!(fs::read(trips.join("Packing list.txt")).unwrap(), b"socks");
+    assert_eq!(fs::read(trips.join("Packing list (2).txt")).unwrap(), b"boots");
+    assert!(trips.join("Wedding Laura").join("Party").join("Speech.docx").is_file());
+    assert_eq!((last.get().files_done, last.get().files_total), (3, 3));
+    assert_eq!(last.get().bytes_done, last.get().bytes_total);
+    assert!(
+        desktop.join("Wedding Laura").join("IMG_1.jpg").is_file(),
+        "what was dropped stays where it was"
+    );
+    test.wait_until_idle();
+    assert!(
+        shown(library, ShowFilter::Everything)
+            .1
+            .contains(&"Packing list (2).txt".to_string())
+    );
+
+    // Stopped as it starts: nothing comes, and what was there stays as it was.
+    let stop = AtomicBool::new(true);
+    let transfer = Transfer::new(&stop, &observer);
+    let report = library.copy_paths_to(&dropped, &trips, &transfer).unwrap();
+    assert_eq!((report.copied, report.stopped), (0, true));
+    assert!(!trips.join("Wedding Laura (2)").exists() && !trips.join("Packing list (3).txt").exists());
+
+    // A copy within the library stopped after its first file keeps that file and leaves the folder out.
+    let packing = file_id(library, "Packing list.txt");
+    let wedding = folder_id(library, &trips.join("Wedding Laura"));
+    let backup = test.folder("Backup");
+    let stop = AtomicBool::new(false);
+    let observer = |progress: TransferProgress| {
+        if progress.files_done >= 1 {
+            stop.store(true, Ordering::Relaxed);
+        }
+    };
+    let transfer = Transfer::new(&stop, &observer);
+    let report = library
+        .copy_to_watched(
+            &Selection {
+                files: vec![packing],
+                folders: vec![wedding],
+                ..Selection::default()
+            },
+            &backup,
+            &transfer,
+        )
+        .unwrap();
+    assert_eq!((report.copied, report.stopped), (1, true));
+    assert!(backup.join("Packing list.txt").is_file());
+    assert!(!backup.join("Wedding Laura").exists());
+}
+
+#[test]
 fn the_files_folder_joins_the_library_once() {
     let mut test = TestLibrary::new();
     no_watching(&test);

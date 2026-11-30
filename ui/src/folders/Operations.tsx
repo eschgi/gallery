@@ -1,7 +1,9 @@
 // The operations on items, files and folders, wherever they are offered (the selection bar, the viewer, the page
 // Folders): Copy to… and Move to… with the library's folders to choose from (or any other, through the system's
-// picker), Rename…, Move to the Recycle Bin after a question, and New folder. Each tells what it did and has the
-// library looked at again. A page asks with `ask` and puts `dialogs` into what it shows.
+// picker), Rename…, Move to the Recycle Bin after a question, and New folder; a drop onto a folder copies or moves at
+// once, and what was dropped from Explorer is copied in. Each tells what it did and has the library looked at again; a
+// copy or a move runs as a transfer the card at the bottom follows and may stop (`transfers.tsx`). A page asks with
+// `ask` and puts `dialogs` into what it shows.
 
 import { ChevronRight, Folder } from "lucide-react";
 import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from "react";
@@ -10,8 +12,9 @@ import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { splitName } from "../files/kinds";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useLibrary, useToast } from "../state/app";
-import { copyMessage, moveMessage, recycleMessage } from "./messages";
-import { countsOf, folderTree, isWithin, validName, type FolderTree } from "./tree";
+import { copyMessage, dropMessage, moveMessage, recycleMessage } from "./messages";
+import { useTransfers } from "./transfers";
+import { countsOf, folderTree, isWithin, validName, whereText, type FolderTree } from "./tree";
 import "./folders.css";
 
 export type Question =
@@ -22,9 +25,16 @@ export type Question =
 
 export interface Operations {
   ask(question: Question): void;
+  /** Copies or moves at once into a folder of the library, as a drop onto it does. */
+  transfer(kind: "copy" | "move", selection: Selection, destination: FolderNode, onDone?: () => void): void;
+  /** Copies what was dropped from Explorer into a folder of the library; `count` is how many Explorer gave. */
+  copyDropped(destination: FolderNode, count: number): void;
   /** The dialog asking, if one is: the page shows it. */
   dialogs: ReactNode;
 }
+
+/** The drive of a path, as `D:`; empty for a share. */
+const driveOf = (path: string) => path.slice(0, path.indexOf("\\")).toLowerCase();
 
 export function useOperations(): Operations {
   const backend = useBackend();
@@ -41,11 +51,32 @@ export function useOperations(): Operations {
     reloadFolders();
   }, [itemsChanged, reloadAlbums, reloadFolders]);
 
+  const transfers = useTransfers();
+  /** Where a folder of the library is, in words: `Archive › Weddings`. */
+  const placeOf = (path: string | null) => {
+    const node = path === null ? undefined : library.tree.find((each) => each.path.toLowerCase() === path.toLowerCase());
+    return node ? whereText(tree, node.id) : (path ?? "…");
+  };
   const transfer = (kind: "copy" | "move", selection: Selection, destination: string | null, onDone?: () => void) => {
     setQuestion(null);
     const asked = countsOf(selection);
+    const only = asked.items + asked.files === 0 && asked.folders === 1 ? tree.byId.get(selection.folders![0]!) : undefined;
+    // A folder moved to another drive is copied whole first, and only then leaves its place.
+    const across = kind === "move" && only !== undefined && destination !== null && driveOf(only.path) !== driveOf(destination);
+    const id = transfers.begin({
+      kind,
+      things: only?.name ?? t.transferWhat(asked.items, asked.files, asked.folders),
+      where: placeOf(destination),
+      folders: kind === "move" ? (selection.folders ?? []) : [],
+      note: across && only ? t.transferAnotherDrive(only.name) : null,
+    });
+    const failed = (error: unknown) => {
+      transfers.end(id);
+      fail(error);
+    };
     if (kind === "copy") {
-      backend.copyTo(selection, destination).then((report) => {
+      backend.copyTo(selection, destination, id).then((report) => {
+        transfers.end(id);
         if (report) {
           toast.show({ message: copyMessage(t, report, asked), tone: report.failed > 0 ? "error" : "info" });
           if (report.copied > 0) {
@@ -53,9 +84,10 @@ export function useOperations(): Operations {
             changed();
           }
         }
-      }, fail);
+      }, failed);
     } else {
-      backend.moveTo(selection, destination).then((report) => {
+      backend.moveTo(selection, destination, id).then((report) => {
+        transfers.end(id);
         if (report) {
           toast.show({ message: moveMessage(t, report, asked), tone: report.failed > 0 ? "error" : "info" });
           if (report.moved > 0) {
@@ -63,8 +95,30 @@ export function useOperations(): Operations {
             changed();
           }
         }
-      }, fail);
+      }, failed);
     }
+  };
+  const copyDropped = (destination: FolderNode, count: number) => {
+    const id = transfers.begin({
+      kind: "copy",
+      things: "",
+      where: placeOf(destination.path),
+      folders: [],
+      note: null,
+    });
+    backend.copyDropped(destination.id, id).then(
+      (report) => {
+        transfers.end(id);
+        toast.show({ message: dropMessage(t, report, count), tone: report.failed > 0 ? "error" : "info" });
+        if (report.copied > 0) {
+          changed();
+        }
+      },
+      (error: unknown) => {
+        transfers.end(id);
+        fail(error);
+      },
+    );
   };
 
   let dialogs: ReactNode = null;
@@ -136,7 +190,12 @@ export function useOperations(): Operations {
     );
   }
 
-  return { ask: setQuestion, dialogs };
+  return {
+    ask: setQuestion,
+    transfer: (kind, selection, destination, onDone) => transfer(kind, selection, destination.path, onDone),
+    copyDropped,
+    dialogs,
+  };
 }
 
 /** The library's folders as a tree to choose one from; a folder moved can go neither into itself nor below it. */

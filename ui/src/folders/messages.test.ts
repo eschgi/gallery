@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MoveReport } from "../api/types";
 import { createI18n } from "../i18n/i18n";
-import { copyMessage, moveMessage, recycleMessage } from "./messages";
+import { copyMessage, dropMessage, moveMessage, recycleMessage } from "./messages";
 
 const report = (changes: Partial<MoveReport>): MoveReport => ({
   moved: 0,
@@ -9,6 +9,7 @@ const report = (changes: Partial<MoveReport>): MoveReport => ({
   alreadyThere: 0,
   inLibrary: true,
   destination: "D:\\Photos\\Sorted",
+  stopped: false,
   ...changes,
 });
 const en = createI18n("en", "").t;
@@ -46,12 +47,31 @@ describe("what Move to… tells", () => {
 
 describe("what Copy to… and the Recycle Bin tell", () => {
   it("says what was copied, or how many of how many", () => {
-    const copied = { copied: 3, failed: 0, destination: "D:\\Backup" };
+    const copied = { copied: 3, failed: 0, destination: "D:\\Backup", stopped: false };
     expect(copyMessage(en, copied, { items: 0, files: 3, folders: 0 })).toBe("Copied 3 files to D:\\Backup");
     expect(copyMessage(en, { ...copied, copied: 2, failed: 1 }, items(3))).toBe(
       "Copied 2 of 3 to D:\\Backup · 1 could not be copied",
     );
     expect(copyMessage(en, { ...copied, copied: 0, failed: 3 }, items(3))).toBe("3 could not be copied");
+  });
+
+  it("says what a stop left: what was copied stays, a folder moved is whole where it was", () => {
+    const copied = { copied: 2, failed: 0, destination: "D:\\Backup", stopped: true };
+    expect(copyMessage(en, copied, items(5))).toBe("Stopped: copied 2 of 5 to D:\\Backup");
+    expect(copyMessage(en, { ...copied, copied: 0 }, items(5))).toBe("Stopped: nothing was copied");
+    const folder = { items: 0, files: 0, folders: 1 };
+    expect(moveMessage(en, report({ stopped: true }), folder)).toBe("Stopped: the folder is where it was, whole");
+    expect(moveMessage(en, report({ moved: 1, stopped: true }), items(3))).toBe(
+      "Stopped: moved 1 of 3 to D:\\Photos\\Sorted, the rest is where it was",
+    );
+  });
+
+  it("says what came of a drop from Explorer", () => {
+    const dropped = { copied: 3, failed: 0, destination: "D:\\Photos\\Trips", stopped: false };
+    expect(dropMessage(en, dropped, 3)).toBe("Copied what you dropped to D:\\Photos\\Trips");
+    expect(dropMessage(en, { ...dropped, copied: 2, failed: 1 }, 3)).toBe(
+      "Copied 2 of 3 to D:\\Photos\\Trips · 1 could not be copied",
+    );
   });
 
   it("says what went to the Recycle Bin", () => {

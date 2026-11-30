@@ -1,14 +1,17 @@
 // The page Folders: the library folders and every folder in them as a tree, and the folder chosen as the timeline
 // shows a day (its subfolders first, then its photos and videos and its other files, by day or in one grid), with the
 // same selection and operations. A folder's ⋯ in the tree makes a folder in it, renames, moves or recycles it; a
-// library folder's leaves the library.
+// library folder's leaves the library. What is selected, a tile or a folder of the tree, dragged onto a folder moves
+// there, with Ctrl it is copied; what is dragged from Explorer is copied in (`folders/drag.tsx`).
 
 import { ChevronRight, Ellipsis, Folder, FolderOpen, FolderPlus, FolderSearch, PencilLine, Plus, Trash } from "lucide-react";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { FolderNode } from "../api/types";
 import { ConfirmDialog } from "../components/Dialog";
 import { Popover } from "../components/Popover";
+import { DragProvider, useDrag, useDropTarget } from "../folders/drag";
 import { useOperations, type Operations } from "../folders/Operations";
+import { useFoldersOnTheWay } from "../folders/transfers";
 import { crumbsOf, folderTree, type FolderTree } from "../folders/tree";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useLibrary, useNavigation, useToast, type FolderSelect } from "../state/app";
@@ -25,6 +28,22 @@ export function FoldersPage({ folder, select }: { folder: number | null; select:
   const current = (folder !== null ? tree.byId.get(folder) : undefined) ?? roots[0] ?? null;
   const operations = useOperations();
   const open = (id: number) => navigate({ page: "folders", folder: id });
+  // The tree's folders closed and opened by hand; a library folder and the way to the folder shown stand open.
+  const [closed, setClosed] = useState<ReadonlySet<number>>(() => new Set());
+  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set());
+  const unfold = (id: number, unfolded: boolean) => {
+    const change = (set: ReadonlySet<number>, add: boolean) => {
+      const next = new Set(set);
+      if (add) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    };
+    setClosed((before) => change(before, !unfolded));
+    setOpened((before) => change(before, unfolded));
+  };
 
   if (!current) {
     return (
@@ -47,33 +66,48 @@ export function FoldersPage({ folder, select }: { folder: number | null; select:
   }
 
   return (
-    <div className="folders-page">
-      <FolderTreeNav tree={tree} current={current} operations={operations} onOpen={open} />
-      <div className="folders-main">
-        <TimelineView
-          key={`${current.id}|${JSON.stringify(select ?? null)}`}
-          album={null}
-          viewKey={`folder:${current.id}`}
-          folder={current.id}
-          show="everything"
-          subfolders={tree.children.get(current.id) ?? []}
-          onOpenFolder={open}
-          initialSelection={select ?? null}
-          backLabel={t.backToFolder(current.name)}
-          title={(counted) => <FolderTitle tree={tree} folder={current} counted={counted} onOpen={open} />}
-          actions={<FolderActions folder={current} operations={operations} />}
-          empty={
-            <div className="empty">
-              <span className="empty-icon">
-                <FolderOpen size={26} strokeWidth={1.75} aria-hidden />
-              </span>
-              <h2>{t.emptyFolder}</h2>
-            </div>
-          }
+    <DragProvider
+      tree={tree}
+      onDrop={(payload, target, copy) => operations.transfer(copy ? "copy" : "move", payload.selection, target)}
+      onDropFromExplorer={(target, count) => operations.copyDropped(target, count)}
+      onRest={(target) => unfold(target.id, true)}
+    >
+      <div className="folders-page">
+        <FolderTreeNav
+          tree={tree}
+          current={current}
+          operations={operations}
+          closed={closed}
+          opened={opened}
+          onUnfold={unfold}
+          onOpen={open}
         />
+        <div className="folders-main" data-drop-folder={current.id} data-drop-place="shown">
+          <TimelineView
+            key={`${current.id}|${JSON.stringify(select ?? null)}`}
+            album={null}
+            viewKey={`folder:${current.id}`}
+            folder={current.id}
+            show="everything"
+            subfolders={tree.children.get(current.id) ?? []}
+            onOpenFolder={open}
+            initialSelection={select ?? null}
+            backLabel={t.backToFolder(current.name)}
+            title={(counted) => <FolderTitle tree={tree} folder={current} counted={counted} onOpen={open} />}
+            actions={<FolderActions folder={current} operations={operations} />}
+            empty={
+              <div className="empty">
+                <span className="empty-icon">
+                  <FolderOpen size={26} strokeWidth={1.75} aria-hidden />
+                </span>
+                <h2>{t.emptyFolder}</h2>
+              </div>
+            }
+          />
+        </div>
+        {operations.dialogs}
       </div>
-      {operations.dialogs}
-    </div>
+    </DragProvider>
   );
 }
 
@@ -160,43 +194,30 @@ function FolderTreeNav({
   tree,
   current,
   operations,
+  closed,
+  opened,
+  onUnfold,
   onOpen,
 }: {
   tree: FolderTree;
   current: FolderNode;
   operations: Operations;
+  closed: ReadonlySet<number>;
+  opened: ReadonlySet<number>;
+  onUnfold(id: number, unfolded: boolean): void;
   onOpen(id: number): void;
 }) {
   const { t, f } = useI18n();
-  const [closed, setClosed] = useState<ReadonlySet<number>>(() => new Set());
-  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set());
+  const drag = useDrag();
+  const dropTarget = useDropTarget();
+  const onItsWay = useFoldersOnTheWay();
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [removing, setRemoving] = useState<FolderNode | null>(null);
   const onTheWay = useMemo(() => new Set(crumbsOf(tree, current.id).map((node) => node.id)), [tree, current.id]);
   // A library folder and the way to the folder shown stand open, unless closed; any other, once opened.
   const isOpen = (node: FolderNode) =>
     !closed.has(node.id) && (node.parentId === null || onTheWay.has(node.id) || opened.has(node.id));
-  const flip = (node: FolderNode) => {
-    const open = isOpen(node);
-    setClosed((before) => {
-      const next = new Set(before);
-      if (open) {
-        next.add(node.id);
-      } else {
-        next.delete(node.id);
-      }
-      return next;
-    });
-    setOpened((before) => {
-      const next = new Set(before);
-      if (open) {
-        next.delete(node.id);
-      } else {
-        next.add(node.id);
-      }
-      return next;
-    });
-  };
+  const flip = (node: FolderNode) => onUnfold(node.id, !isOpen(node));
 
   const rows: { node: FolderNode; depth: number }[] = [];
   const walk = (nodes: readonly FolderNode[], depth: number) => {
@@ -225,11 +246,17 @@ function FolderTreeNav({
           const open = isOpen(node);
           const root = node.parentId === null;
           const count = node.items + node.files;
+          const share = onItsWay.get(node.id);
           return (
             <div
               key={node.id}
               className="folder-tree-row"
               data-current={node.id === current.id || undefined}
+              data-drop-folder={node.id}
+              data-drop-place="tree"
+              data-drop-closed={(kids.length > 0 && !open) || undefined}
+              data-drop={dropTarget?.place === "tree" && dropTarget.id === node.id ? (dropTarget.ok ? "ok" : "no") : undefined}
+              data-on-the-way={share !== undefined || undefined}
               style={{ paddingLeft: depth * 16 }}
             >
               {kids.length > 0 ? (
@@ -252,10 +279,29 @@ function FolderTreeNav({
                 aria-current={node.id === current.id ? "location" : undefined}
                 title={node.path}
                 onClick={() => onOpen(node.id)}
+                onPointerDown={(event) =>
+                  // A library folder stays where it is: Settings removes it.
+                  drag?.press(event, () =>
+                    root || node.parentId === null
+                      ? null
+                      : {
+                          selection: { folders: [node.id] },
+                          count: 1,
+                          previews: [{ kind: "folder" }],
+                          from: [node.parentId],
+                        },
+                  )
+                }
               >
                 <Folder size={16} strokeWidth={2} aria-hidden />
                 <span className="folder-tree-name">{node.name}</span>
-                {count > 0 && <span className="folder-tree-count">{f.number(count)}</span>}
+                {share !== undefined ? (
+                  <span className="folder-tree-count" title={t.transferOnTheWay(f.percent(share))}>
+                    {f.percent(share)}
+                  </span>
+                ) : (
+                  count > 0 && <span className="folder-tree-count">{f.number(count)}</span>
+                )}
               </button>
               <Popover
                 open={menuFor === node.id}

@@ -133,3 +133,204 @@ button.destination-chevron:hover {
   color: var(--text-3);
   font-size: 14px;
 }
+
+/* A copy or a move that takes long: its card at the bottom of the window, a toast above it. */
+
+.transfer-card {
+  position: fixed;
+  z-index: 290;
+  left: 50%;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(480px, calc(100vw - 48px));
+  padding: 12px 12px 14px 16px;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  transform: translateX(-50%);
+  animation: toast-in 0.18s ease-out;
+}
+
+.transfer-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.transfer-card-spin {
+  flex: none;
+  color: var(--text-2);
+  animation: spin 1s linear infinite;
+}
+
+.transfer-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-card-share {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.transfer-card-detail {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.transfer-card-note {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+body[data-transfer-card] .toast {
+  bottom: 150px;
+}
+
+/* Dragging onto a folder: beside the pointer what goes and what a drop does; the folder under it marked. */
+
+body[data-dragging],
+body[data-dragging] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+body[data-dragging="copy"],
+body[data-dragging="copy"] * {
+  cursor: copy !important;
+}
+
+body[data-dragging="no"],
+body[data-dragging="no"] * {
+  cursor: no-drop !important;
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.drag-ghost-cards {
+  position: relative;
+  width: 64px;
+  height: 52px;
+}
+
+.drag-ghost-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  width: 56px;
+  height: 44px;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--surface-2);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45), 0 0 0 1.5px var(--raised);
+  color: var(--text-2);
+}
+
+.drag-ghost-card[data-index="1"] {
+  transform: translate(5px, 4px) rotate(5deg);
+  z-index: -1;
+}
+
+.drag-ghost-card[data-index="2"] {
+  transform: translate(9px, 7px) rotate(9deg);
+  z-index: -2;
+}
+
+.drag-ghost-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.drag-ghost-count {
+  position: absolute;
+  right: -2px;
+  top: -8px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+
+.drag-ghost-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 320px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.drag-ghost-label > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.drag-ghost-label[data-mark="no"] > svg {
+  color: var(--text-3);
+}
+
+.drag-ghost-label > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.drag-ghost-what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drag-ghost-hint {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+[data-drop="ok"] {
+  background: var(--accent-soft) !important;
+  box-shadow: inset 0 0 0 2px var(--accent) !important;
+}
+
+[data-drop="no"] {
+  box-shadow: inset 0 0 0 1px var(--border-strong) !important;
+}
+
+/* A folder on its way to another drive: faded, with how far it is. */
+
+[data-on-the-way] {
+  opacity: 0.55;
+}

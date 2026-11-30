@@ -1,5 +1,6 @@
-// What Copy to…, Move to… and Move to the Recycle Bin tell once they are done: what went where, in the words of what
-// was asked (`2 items and 1 file`) when all of it went, else how many of how many, and what did not.
+// What Copy to…, Move to…, a drop from Explorer and Move to the Recycle Bin tell once they are done: what went where,
+// in the words of what was asked (`2 items and 1 file`) when all of it went, else how many of how many, and what did
+// not; stopped, what came of it.
 
 import type { CopyReport, MoveReport } from "../api/types";
 import type { Dictionary } from "../i18n/en";
@@ -15,6 +16,9 @@ const totalOf = (asked: Asked) => asked.items + asked.files + asked.folders;
 
 export function copyMessage(t: Dictionary, report: CopyReport, asked: Asked): string {
   const total = totalOf(asked);
+  if (report.stopped) {
+    return t.copyStopped(report.copied, total, report.destination);
+  }
   if (report.copied === 0) {
     return t.copyFailed(Math.max(report.failed, total));
   }
@@ -27,6 +31,12 @@ export function copyMessage(t: Dictionary, report: CopyReport, asked: Asked): st
 
 /** Also what was in that folder already, and, moved out of the library, that Gallery no longer shows it. */
 export function moveMessage(t: Dictionary, report: MoveReport, asked: Asked): string {
+  if (report.stopped) {
+    // Folders alone stay whole where they were.
+    return report.moved === 0 && asked.folders > 0 && asked.items + asked.files === 0
+      ? t.moveStoppedWhole(asked.folders)
+      : t.moveStopped(report.moved, totalOf(asked), report.destination);
+  }
   if (report.moved === 0) {
     return report.failed > 0 ? t.moveFailed(report.failed) : t.alreadyIn(report.destination);
   }
@@ -44,6 +54,19 @@ export function moveMessage(t: Dictionary, report: MoveReport, asked: Asked): st
   }
   const message = parts.join(" · ");
   return report.inLibrary ? message : `${message}. ${t.movedOutside(report.moved)}`;
+}
+
+/** What a drop from Explorer did, of how many files and folders Explorer gave. */
+export function dropMessage(t: Dictionary, report: CopyReport, count: number): string {
+  if (report.stopped) {
+    return t.copyStopped(report.copied, count, report.destination);
+  }
+  if (report.copied === 0) {
+    return t.copyFailed(Math.max(report.failed, count));
+  }
+  const done =
+    report.copied === count ? t.droppedIn(report.destination) : t.copiedOf(report.copied, count, report.destination);
+  return report.failed > 0 ? `${done} · ${t.copyFailed(report.failed)}` : done;
 }
 
 export function recycleMessage(t: Dictionary, done: number, asked: Asked): string {

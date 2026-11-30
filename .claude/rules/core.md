@@ -14,18 +14,21 @@ paths:
   `PRAGMA user_version`. Until the first release `001_initial.sql` changes in place; after it, a change is a new
   numbered file, and one that shipped is never edited.
 - Files are read, never written: only the operations the user asks for touch the disk, through `src/operations.rs`
-  (`copy_files`, `move_file`, `copy_folder`, `move_folder`, `rename`, never replacing a file: a name taken gets a
-  number, `names`; a folder never goes into itself) and `Library`'s `copy_to`, `move_to`, `recycle`, `rename` and
+  (`copy_file`, `move_file`, `copy_folder`, `move_folder`, `rename`, never replacing a file: a name taken gets a number,
+  `names`; a folder never goes into itself) and `Library`'s `copy_to`, `move_to`, `recycle`, `rename` and
   `create_folder` on a `Selection` of items, files (the table `file`, by id) and folders: across drives a move copies,
   flushes and then removes the original; the disk changes first, under `Indexer::hold_files` so that the indexer's step
   never finds a file gone, then the rows follow (`record_file_moves`, `record_folder_move`) so that an item keeps its
   albums and its date added, and the scan of both folders confirms it. A library folder itself is neither moved, renamed
-  nor recycled: Settings removes it. `move_to_recycle_bin` is the `trash` crate, on a thread of its own: it sets COM up
-  apartment-threaded and panics on a thread that has it multithreaded, as one that asked for the network names has.
-  Receiving (`src/receive/finish.rs`) puts what a phone sends as new files renamed without ever replacing one: photos
-  and videos into the upload folder, programs, scripts and shortcuts (`files::HELD_EXTENSIONS`) into
-  `<data>\receiving\held` until `keep_received` moves one into the files folder or `discard_received` to the Recycle
-  Bin, every other file into the files folder; all but photos and videos marked from elsewhere,
+  nor recycled: Settings removes it. A copy and a move go through a `Transfer` (`src/transfer.rs`, `*_watched`):
+  measured first, told how far after each chunk and file, stopped between them; a stop leaves no file half copied and no
+  folder in part. A file's bytes go through `platform::copy_file_watched` (`CopyFileExW` on Windows, which brings the
+  Mark of the Web along), never a copy of Gallery's own there. `move_to_recycle_bin` is the `trash` crate, on a thread
+  of its own: it sets COM up apartment-threaded and panics on a thread that has it multithreaded, as one that asked for
+  the network names has. Receiving (`src/receive/finish.rs`) puts what a phone sends as new files renamed without ever
+  replacing one: photos and videos into the upload folder, programs, scripts and shortcuts (`files::HELD_EXTENSIONS`)
+  into `<data>\receiving\held` until `keep_received` moves one into the files folder or `discard_received` to the
+  Recycle Bin, every other file into the files folder; all but photos and videos marked from elsewhere,
   `platform::mark_from_elsewhere`. `save_video_frame` (`src/frame.rs`) writes a new JPEG beside the video, `create_new`
   under a free name. Converted videos go into `videos\` in the data folder alone (`src/video/cache.rs`).
 - Videos (`src/video/`): the core tells a video's codecs (`bmff::read_tracks`, and Media Foundation on Windows) and

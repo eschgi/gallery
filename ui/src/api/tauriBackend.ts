@@ -3,8 +3,39 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { Backend } from "./backend";
-import type { IndexStatus, LibraryChange, ReceiveStatus, VideoPreparation } from "./types";
+import type { Backend, ExplorerDrag } from "./backend";
+import type { IndexStatus, LibraryChange, ReceiveStatus, TransferProgress, VideoPreparation } from "./types";
+
+/** What the window tells of files dragged from Explorer: where the pointer is, in the screen's pixels. */
+interface DragDropPayload {
+  paths?: string[] | null;
+  position: { x: number; y: number };
+}
+
+/** The window's drag and drop of files from Explorer, the pointer in the page's pixels. */
+function explorerDrag(listener: (drag: ExplorerDrag) => void): () => void {
+  let count = 0;
+  const at = (payload: DragDropPayload) => {
+    const scale = window.devicePixelRatio || 1;
+    return { x: payload.position.x / scale, y: payload.position.y / scale };
+  };
+  const stops = [
+    subscribe<DragDropPayload>("tauri://drag-enter", (payload) => {
+      count = payload.paths?.length ?? 0;
+      listener({ kind: "enter", count, ...at(payload) });
+    }),
+    subscribe<DragDropPayload>("tauri://drag-over", (payload) => listener({ kind: "over", count, ...at(payload) })),
+    subscribe<DragDropPayload>("tauri://drag-drop", (payload) =>
+      listener({ kind: "drop", count: payload.paths?.length ?? count, ...at(payload) }),
+    ),
+    subscribe<unknown>("tauri://drag-leave", () => listener({ kind: "leave", count, x: 0, y: 0 })),
+  ];
+  return () => {
+    for (const stop of stops) {
+      stop();
+    }
+  };
+}
 
 function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
   let stop: (() => void) | undefined;
@@ -49,8 +80,12 @@ export const tauriBackend: Backend = {
   deleteAlbum: (albumId) => invoke("delete_album", { albumId }),
   hideFolderAlbum: (folderId, hidden) => invoke("hide_folder_album", { folderId, hidden }),
 
-  copyTo: (selection, destination) => invoke("copy_to", { selection, destination: destination ?? null }),
-  moveTo: (selection, destination) => invoke("move_to", { selection, destination: destination ?? null }),
+  copyTo: (selection, destination, transfer) =>
+    invoke("copy_to", { selection, destination: destination ?? null, transfer: transfer ?? null }),
+  moveTo: (selection, destination, transfer) =>
+    invoke("move_to", { selection, destination: destination ?? null, transfer: transfer ?? null }),
+  copyDropped: (folderId, transfer) => invoke("copy_dropped", { folderId, transfer: transfer ?? null }),
+  stopTransfer: (transfer) => invoke("stop_transfer", { transfer }),
   moveToRecycleBin: (selection) => invoke("move_to_recycle_bin", { selection }),
   rename: (target, name) => invoke("rename", { target, name }),
   createFolder: (parentId, name) => invoke("create_folder", { parentId, name }),
@@ -109,5 +144,10 @@ export const tauriBackend: Backend = {
   onLibraryChanged: (listener) => subscribe<LibraryChange>("library-changed", listener),
   onReceiveStatus: (listener) => subscribe<ReceiveStatus>("receive-status", listener),
   onVideoProgress: (listener) => subscribe<VideoPreparation>("video-progress", listener),
+  onTransferProgress: (listener) =>
+    subscribe<{ id: number; progress: TransferProgress }>("transfer-progress", (event) =>
+      listener(event.id, event.progress),
+    ),
+  onExplorerDrag: explorerDrag,
   onCloseRequested: (listener) => subscribe<null>("close-requested", () => listener()),
 };

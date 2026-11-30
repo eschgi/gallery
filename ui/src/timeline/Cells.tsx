@@ -4,7 +4,7 @@
 // Explorer: a click selects it, a double-click or Enter opens it.
 
 import { Check, Folder, Play } from "lucide-react";
-import { memo, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { FolderNode, TimelineEntry, TimelineFile } from "../api/types";
 import { countsHere } from "../components/doubleClick";
 import { FileKindIcon, typeLabel } from "../files/kinds";
@@ -47,8 +47,13 @@ export function opener(open: () => void) {
   };
 }
 
+/** What a pointer was pressed on: an item or a file by its key (fileKey), or a subfolder. */
+export type Pressed = { key: number } | { folder: number };
+
 /** What a tile of the grid does: the grid's handlers, which a tile calls with its own key. */
 export interface CellHandlers {
+  /** A pointer pressed on a tile, which may drag it (on the page Folders). */
+  onPress?(event: PointerEvent, pressed: Pressed): void;
   /** Selects an item by its id or a file by its key (fileKey): it alone, one more or one less, or a range up to it. */
   onSelect(key: number, mode: SelectMode): void;
   onOpen(itemId: number): void;
@@ -134,6 +139,7 @@ export const FileTile = memo(function FileTile({
         aria-pressed={selected}
         onClick={select}
         onMouseDown={noTextSelection}
+        onPointerDown={(event) => handlers.onPress?.(event, { key: fileKey(id) })}
         {...opener(() => handlers.onOpenFile(id))}
       >
         <span className="cell-preview" style={{ height: previewHeight }}>
@@ -203,6 +209,7 @@ export const ItemCell = memo(function ItemCell({
           }
         }}
         onMouseDown={noTextSelection}
+        onPointerDown={(event) => handlers.onPress?.(event, { key: id })}
         {...opener(() => handlers.onOpen(id))}
       >
         <span className="cell-preview" data-picture="" style={{ height: previewHeight }}>
@@ -237,6 +244,8 @@ export const ItemCell = memo(function ItemCell({
 /** A subfolder on the page Folders: a click selects it, its circle one more; a double-click, or Enter, opens it. */
 export const FolderTile = memo(function FolderTile({
   folder,
+  drop,
+  onItsWay,
   top,
   left,
   width,
@@ -245,13 +254,23 @@ export const FolderTile = memo(function FolderTile({
   selected,
   selecting,
   handlers,
-}: Box & { folder: FolderNode }) {
-  const { t } = useI18n();
+}: Box & {
+  folder: FolderNode;
+  /** Whether what is dragged over it would go into it. */
+  drop: "ok" | "no" | undefined;
+  /** How far it is on its way to another drive, while it is. */
+  onItsWay: number | undefined;
+}) {
+  const { t, f } = useI18n();
   return (
     <div
       className="cell"
       data-selected={selected || undefined}
       data-selecting={selecting || undefined}
+      data-drop-folder={folder.id}
+      data-drop-place="tile"
+      data-drop={drop}
+      data-on-the-way={onItsWay !== undefined || undefined}
       style={{ top, left, width, height }}
     >
       <button
@@ -265,6 +284,7 @@ export const FolderTile = memo(function FolderTile({
           }
         }}
         onMouseDown={noTextSelection}
+        onPointerDown={(event) => handlers.onPress?.(event, { folder: folder.id })}
         {...opener(() => handlers.onOpenFolder(folder.id))}
       >
         <span className="cell-preview" data-folder="" style={{ height: previewHeight }}>
@@ -273,7 +293,9 @@ export const FolderTile = memo(function FolderTile({
         <span className="cell-name" data-one-line="">
           {folder.name}
         </span>
-        <span className="cell-meta">{t.folderTileMeta(folder.items, folder.files)}</span>
+        <span className="cell-meta">
+          {onItsWay !== undefined ? t.transferOnTheWay(f.percent(onItsWay)) : t.folderTileMeta(folder.items, folder.files)}
+        </span>
       </button>
       <Pick
         selected={selected}

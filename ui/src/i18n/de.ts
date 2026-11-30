@@ -193,6 +193,35 @@ export function makeDe(f: Formatter): Dictionary {
     copiedOf: (done, total, destination) => `${n(done)} von ${n(total)} nach ${destination} kopiert`,
     movedOf: (done, total, destination) => `${n(done)} von ${n(total)} nach ${destination} verschoben`,
     recycledOf: (done, total) => `${n(done)} von ${n(total)} in den Papierkorb verschoben`,
+    copyStopped: (done, total, destination) =>
+      done === 0 ? "Gestoppt: Nichts wurde kopiert" : `Gestoppt: ${n(done)} von ${n(total)} nach ${destination} kopiert`,
+    moveStopped: (done, total, destination) =>
+      done === 0
+        ? "Gestoppt: Alles ist, wo es war"
+        : `Gestoppt: ${n(done)} von ${n(total)} nach ${destination} verschoben, der Rest ist, wo er war`,
+    moveStoppedWhole: (count) =>
+      one(count) ? "Gestoppt: Der Ordner ist vollständig, wo er war" : "Gestoppt: Die Ordner sind vollständig, wo sie waren",
+    droppedIn: (destination) => `Was Sie abgelegt haben, wurde nach ${destination} kopiert`,
+    transferWhat: (itemCount, fileCount, folderCount) =>
+      itemCount + fileCount + folderCount === 0 ? "nichts" : what(itemCount, fileCount, folderCount),
+    transferCopying: (things, where) => `${things} wird nach ${where} kopiert`,
+    transferMoving: (things, where) => `${things} wird nach ${where} verschoben`,
+    transferCopyingDropped: (where) => `Was Sie abgelegt haben, wird nach ${where} kopiert`,
+    transferBytes: (done, total) => `${done} von ${total}`,
+    transferPreparing: "Wird vorbereitet…",
+    transferAnotherDrive: (name) =>
+      `Anderes Laufwerk: Erst wird alles kopiert, und erst dann verlässt ${name} seinen Platz.`,
+    transferStop: "Stoppen",
+    transferStopping: "Wird gestoppt…",
+    transferOnTheWay: (percent) => `Unterwegs · ${percent}`,
+    dragMoveTo: (name) => `Nach ${name} verschieben`,
+    dragCopyTo: (name) => `Nach ${name} kopieren`,
+    dragCopyHint: "Strg: stattdessen kopieren",
+    dragMoveHint: "Ohne Strg: verschieben",
+    dragIntoItself: "Ein Ordner kann nicht in sich selbst",
+    dragAlreadyHere: "Schon hier",
+    dragOntoFolder: "Auf einen Ordner im Baum oder die Kachel eines Ordners",
+    dropOntoFolder: "Auf einen Ordner, um es dorthin zu kopieren",
     recycleWhatQuestion: (itemCount, fileCount, folderCount) =>
       itemCount + fileCount + folderCount === 1
         ? itemCount === 1

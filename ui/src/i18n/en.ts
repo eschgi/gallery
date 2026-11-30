@@ -206,6 +206,37 @@ export function makeEn(f: Formatter) {
     copiedOf: (done: number, total: number, destination: string) => `Copied ${n(done)} of ${n(total)} to ${destination}`,
     movedOf: (done: number, total: number, destination: string) => `Moved ${n(done)} of ${n(total)} to ${destination}`,
     recycledOf: (done: number, total: number) => `Moved ${n(done)} of ${n(total)} to the Recycle Bin`,
+    copyStopped: (done: number, total: number, destination: string) =>
+      done === 0 ? "Stopped: nothing was copied" : `Stopped: copied ${n(done)} of ${n(total)} to ${destination}`,
+    moveStopped: (done: number, total: number, destination: string) =>
+      done === 0
+        ? "Stopped: everything is where it was"
+        : `Stopped: moved ${n(done)} of ${n(total)} to ${destination}, the rest is where it was`,
+    moveStoppedWhole: (count: number): string =>
+      one(count) ? "Stopped: the folder is where it was, whole" : "Stopped: the folders are where they were, whole",
+    droppedIn: (destination: string) => `Copied what you dropped to ${destination}`,
+    // A copy or a move as it goes, in its card at the bottom of the window.
+    transferWhat: (itemCount: number, fileCount: number, folderCount: number) =>
+      itemCount + fileCount + folderCount === 0 ? "nothing" : what(itemCount, fileCount, folderCount),
+    transferCopying: (things: string, where: string) => `Copying ${things} to ${where}`,
+    transferMoving: (things: string, where: string) => `Moving ${things} to ${where}`,
+    transferCopyingDropped: (where: string) => `Copying what you dropped to ${where}`,
+    transferBytes: (done: string, total: string) => `${done} of ${total}`,
+    transferPreparing: "Getting ready…",
+    transferAnotherDrive: (name: string) =>
+      `Another drive: all of it is copied first, and only then does ${name} leave its place.`,
+    transferStop: "Stop",
+    transferStopping: "Stopping…",
+    transferOnTheWay: (percent: string) => `On its way · ${percent}`,
+    // Dragging what is selected, or a tile, onto a folder.
+    dragMoveTo: (name: string) => `Move to ${name}`,
+    dragCopyTo: (name: string) => `Copy to ${name}`,
+    dragCopyHint: "Ctrl: copy instead",
+    dragMoveHint: "Without Ctrl: move",
+    dragIntoItself: "A folder cannot go into itself",
+    dragAlreadyHere: "Already here",
+    dragOntoFolder: "Onto a folder in the tree, or a folder's tile",
+    dropOntoFolder: "Onto a folder, to copy it there",
     recycleWhatQuestion: (itemCount: number, fileCount: number, folderCount: number) =>
       itemCount + fileCount + folderCount === 1
         ? itemCount === 1

@@ -50,6 +50,11 @@ paths:
   `Selection`. The viewer and the slideshow go through items alone (`order`), a range and Ctrl+A through everything
   shown (`selectable`). The operations and their dialogs are `src/folders/Operations.tsx` (`useOperations`), wherever
   they are offered.
+- Drag and drop on the page Folders is the pointer's (`src/folders/drag.tsx`), never the browser's: on Windows the
+  window takes the drag and drop of files from Explorer (`onExplorerDrag`, then `copyDropped` by the folder's id). A
+  drop element names its folder (`data-drop-folder`, `data-drop-place`); the drag's state is a small store, so that only
+  the ghost follows the pointer. Copies and moves run as transfers (`src/folders/transfers.tsx`): the card at the bottom
+  follows them by id and stops them.
 - A tile goes as in Explorer: a click selects it alone, Ctrl or its circle one more or one less, Shift a range; a
   double-click or Enter opens it (`opener` in `src/timeline/Cells.tsx`); a press where there is nothing clears. Nothing
   that can be selected opens on one click. A double-click counts only where both of its clicks were (`countsHere`,

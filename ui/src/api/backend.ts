@@ -27,6 +27,7 @@ import type {
   Target,
   Timeline,
   TimelineQuery,
+  TransferProgress,
   VideoCacheInfo,
   VideoInfo,
   VideoPreparation,
@@ -65,14 +66,18 @@ export interface Backend {
 
   /**
    * Copies items, files and folders into a folder of the library, or with none given asks for one first; null when
-   * the user cancels the picker.
+   * the user cancels the picker. With a transfer id, onTransferProgress tells how far it is and stopTransfer stops it.
    */
-  copyTo(selection: Selection, destination?: string | null): Promise<CopyReport | null>;
+  copyTo(selection: Selection, destination?: string | null, transfer?: number): Promise<CopyReport | null>;
   /**
    * Moves items, files and folders into a folder of the library, or with none given asks for one first; null when the
-   * user cancels the picker.
+   * user cancels the picker. With a transfer id, onTransferProgress tells how far it is and stopTransfer stops it.
    */
-  moveTo(selection: Selection, destination?: string | null): Promise<MoveReport | null>;
+  moveTo(selection: Selection, destination?: string | null, transfer?: number): Promise<MoveReport | null>;
+  /** Copies what was last dropped onto the window from Explorer into a folder of the library. */
+  copyDropped(folderId: number, transfer?: number): Promise<CopyReport>;
+  /** Stops a copy or a move started with this transfer id: it stops between files and keeps what it did. */
+  stopTransfer(transfer: number): Promise<void>;
   /** Moves items, files and folders to the Recycle Bin; returns how many went. */
   moveToRecycleBin(selection: Selection): Promise<number>;
   /** Renames an item, a file or a folder where it is; returns its name now. A name taken fails with `exists`. */
@@ -160,4 +165,17 @@ export interface Backend {
   onVideoProgress(listener: (preparation: VideoPreparation) => void): () => void;
   /** The window was closed the first time while Gallery stays in the notification area: the UI says so, then hides it. */
   onCloseRequested(listener: () => void): () => void;
+  /** How far a copy or a move started with a transfer id is. */
+  onTransferProgress(listener: (transfer: number, progress: TransferProgress) => void): () => void;
+  /** Files and folders dragged from Explorer over the window: where the pointer is, and when they are dropped. */
+  onExplorerDrag(listener: (drag: ExplorerDrag) => void): () => void;
+}
+
+/** Files and folders dragged from Explorer over the window, the pointer in the page's pixels. */
+export interface ExplorerDrag {
+  kind: "enter" | "over" | "drop" | "leave";
+  x: number;
+  y: number;
+  /** How many files and folders, as Explorer gives them. */
+  count: number;
 }

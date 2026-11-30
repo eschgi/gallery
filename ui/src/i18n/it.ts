@@ -206,6 +206,36 @@ export function makeIt(f: Formatter): Dictionary {
     movedOf: (done, total, destination) =>
       `${n(done)} di ${n(total)} ${pick(done, "spostato", "spostati")} in ${destination}`,
     recycledOf: (done, total) => `${n(done)} di ${n(total)} ${pick(done, "spostato", "spostati")} nel Cestino`,
+    copyStopped: (done, total, destination) =>
+      done === 0
+        ? "Interrotto: non è stato copiato niente"
+        : `Interrotto: ${n(done)} di ${n(total)} ${pick(done, "copiato", "copiati")} in ${destination}`,
+    moveStopped: (done, total, destination) =>
+      done === 0
+        ? "Interrotto: tutto è dov’era"
+        : `Interrotto: ${n(done)} di ${n(total)} ${pick(done, "spostato", "spostati")} in ${destination}, il resto è dov’era`,
+    moveStoppedWhole: (count) =>
+      one(count) ? "Interrotto: la cartella è dov’era, intera" : "Interrotto: le cartelle sono dov’erano, intere",
+    droppedIn: (destination) => `Copiato in ${destination} ciò che hai trascinato`,
+    transferWhat: (itemCount, fileCount, folderCount) =>
+      itemCount + fileCount + folderCount === 0 ? "niente" : what(itemCount, fileCount, folderCount),
+    transferCopying: (things, where) => `Copia di ${things} in ${where}`,
+    transferMoving: (things, where) => `Spostamento di ${things} in ${where}`,
+    transferCopyingDropped: (where) => `Copia in ${where} di ciò che hai trascinato`,
+    transferBytes: (done, total) => `${done} di ${total}`,
+    transferPreparing: "Preparazione…",
+    transferAnotherDrive: (name) => `Un’altra unità: prima si copia tutto, e solo dopo ${name} lascia il suo posto.`,
+    transferStop: "Interrompi",
+    transferStopping: "Interruzione…",
+    transferOnTheWay: (percent) => `In corso · ${percent}`,
+    dragMoveTo: (name) => `Sposta in ${name}`,
+    dragCopyTo: (name) => `Copia in ${name}`,
+    dragCopyHint: "Ctrl: copia invece",
+    dragMoveHint: "Senza Ctrl: sposta",
+    dragIntoItself: "Una cartella non può andare dentro sé stessa",
+    dragAlreadyHere: "Già qui",
+    dragOntoFolder: "Su una cartella dell’albero o sul riquadro di una cartella",
+    dropOntoFolder: "Su una cartella, per copiarlo lì",
     recycleWhatQuestion: (itemCount, fileCount, folderCount) =>
       itemCount + fileCount + folderCount === 1
         ? itemCount === 1

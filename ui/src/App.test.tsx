@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMockBackend, type MockBackend } from "./api/mock";
@@ -436,6 +436,60 @@ describe("files and folders", () => {
     await user.click(within(dialog).getByRole("button", { name: "Move to the Recycle Bin" }));
     expect(await screen.findByText("Moved 1 file to the Recycle Bin")).toBeInTheDocument();
     expect(await fileNamed(mock, "Contacts.vcf")).toBeUndefined();
+  });
+
+  it("moves a folder dragged onto another, and copies in what Explorer drops onto one", async () => {
+    const user = userEvent.setup();
+    const mock = start();
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.click(within(tree).getByRole("button", { name: /^Pictures/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
+    const row = (name: string) =>
+      within(tree)
+        .getByRole("button", { name: new RegExp(`^${name}`) })
+        .closest<HTMLElement>(".folder-tree-row")!;
+    // jsdom lays nothing out: the pointer is over what elementFromPoint says.
+    const before = document.elementFromPoint;
+    let under: Element | null = null;
+    document.elementFromPoint = () => under;
+    try {
+      const tile = grid().getByRole("button", { name: /^Saved Pictures/ });
+      under = row("Videos");
+      await user.pointer([
+        { keys: "[MouseLeft>]", target: tile, coords: { clientX: 10, clientY: 10 } },
+        { target: row("Videos"), coords: { clientX: 60, clientY: 40 } },
+        { keys: "[/MouseLeft]", target: row("Videos"), coords: { clientX: 60, clientY: 40 } },
+      ]);
+      expect(await screen.findByText("Moved 1 folder to C:\\Users\\Anna\\Videos")).toBeInTheDocument();
+      await waitFor(() => expect(grid().queryByRole("button", { name: /^Saved Pictures/ })).not.toBeInTheDocument());
+
+      under = row("Screenshots");
+      act(() => mock.explorerDrop([{ name: "Packing list.txt", sizeBytes: 120 }], { x: 5, y: 5 }));
+      expect(
+        await screen.findByText("Copied what you dropped to C:\\Users\\Anna\\Pictures\\Screenshots"),
+      ).toBeInTheDocument();
+    } finally {
+      document.elementFromPoint = before;
+    }
+  });
+
+  it("shows a long move to another drive as it goes, and Stop leaves the folder whole", async () => {
+    const user = userEvent.setup();
+    start();
+    await user.click(await screen.findByRole("button", { name: "Folders" }));
+    const tree = await screen.findByRole("navigation", { name: "Folders" });
+    await user.click(within(tree).getByRole("button", { name: /^Pictures/ }));
+    await user.click(await grid().findByRole("button", { name: /^Camera Roll/ }));
+    await user.click(screen.getByRole("button", { name: "Move to…" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /^Photos/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Move here" }));
+    const card = await screen.findByRole("region", { name: "Moving Camera Roll to Photos" }, { timeout: 3000 });
+    expect(within(card).getByRole("progressbar")).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Stop" }));
+    expect(await screen.findByText("Stopped: the folder is where it was, whole")).toBeInTheDocument();
+    expect(grid().getByRole("button", { name: /^Camera Roll/ })).toBeInTheDocument();
   });
 
   it("goes through the library's folders, makes one and opens it", async () => {

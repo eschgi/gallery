@@ -7,7 +7,7 @@
 // ?network=hotspot and ?password=1 (mockReceive.ts). The files that are no photo or video, the files folder's among
 // them, are mockFiles.ts.
 
-import type { Backend, ThumbnailSize } from "./backend";
+import type { Backend, ExplorerDrag, ThumbnailSize } from "./backend";
 import { generateLibrary, type MockFolder, type MockItem, type MockLanguage, type MockLibrary } from "./mockLibrary";
 import { createMockFiles, fileKindOf, namesFor, type MockFile } from "./mockFiles";
 import { createMockReceiving } from "./mockReceive";
@@ -18,6 +18,7 @@ import type {
   AlbumSummary,
   CacheInfo,
   CommandError,
+  CopyReport,
   ErrorCode,
   FileEntry,
   FileKind,
@@ -29,6 +30,7 @@ import type {
   LibraryChange,
   LibraryFolderInfo,
   MissingCodec,
+  MoveReport,
   ReceiveStatus,
   SavedFrame,
   SearchFilter,
@@ -45,6 +47,7 @@ import type {
   TimelineFile,
   TimelineGroup,
   TimelineQuery,
+  TransferProgress,
   VideoInfo,
   VideoPreparation,
 } from "./types";
@@ -84,6 +87,8 @@ export interface MockBackend extends Backend {
   /** The files opened in their programs and shown in Explorer: their names, folders' paths, or received ids. */
   readonly filesOpened: readonly string[];
   readonly filesRevealed: readonly string[];
+  /** Files dropped from Explorer onto the window at a point, as the window tells it. */
+  explorerDrop(dropped: readonly { name: string; sizeBytes: number }[], at: { x: number; y: number }): void;
 }
 
 /** The kinds of the menu Show that take files, and the kinds of file each takes. */
@@ -313,6 +318,16 @@ interface LibraryFolderState {
 }
 
 /** Whether a path is a folder or below it, whatever the case, as Windows tells. */
+/** The drive of a path, as `d:`; empty for a share. */
+function drive(path: string): string {
+  return path.slice(0, path.indexOf("\\")).toLowerCase();
+}
+
+/** Whether a browser's drag carries files from the desktop. */
+function carriesFiles(event: DragEvent): boolean {
+  return event.dataTransfer?.types.includes("Files") ?? false;
+}
+
 function isWithin(path: string, folder: string): boolean {
   return path.toLowerCase() === folder.toLowerCase() || path.toLowerCase().startsWith(`${folder.toLowerCase()}\\`);
 }
@@ -1242,6 +1257,252 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     ];
   };
 
+  // Copies and moves as they go: one that takes more than a moment (a copy, or a move to another drive, of many bytes)
+  // takes the time its bytes would at 150 MB/s, at most 8 seconds, telling how far it is; Stop leaves all as it was.
+  const transferListeners = new Set<(transfer: number, progress: TransferProgress) => void>();
+  const stoppedTransfers = new Set<number>();
+  const explorerListeners = new Set<(drag: ExplorerDrag) => void>();
+  /** What was last dropped from Explorer (a browser's own drag of files, or `explorerDrop`). */
+  let lastDrop: { name: string; sizeBytes: number }[] = [];
+  const transferring = <T>(
+    transfer: number | undefined,
+    measure: { files: number; bytes: number },
+    takesTime: boolean,
+    apply: () => T,
+    stopped: () => T,
+  ): Promise<T> => {
+    const seconds = takesTime ? Math.min(8, measure.bytes / 150e6) : 0;
+    if (transfer === undefined || seconds < 0.4) {
+      return answer(apply);
+    }
+    return new Promise<T>((resolve, reject) => {
+      const started = Date.now();
+      const step = () => {
+        if (stoppedTransfers.delete(transfer)) {
+          resolve(stopped());
+          return;
+        }
+        const share = Math.min(1, (Date.now() - started) / (seconds * 1000));
+        const progress: TransferProgress = {
+          filesDone: Math.floor(measure.files * share),
+          filesTotal: measure.files,
+          bytesDone: Math.round(measure.bytes * share),
+          bytesTotal: measure.bytes,
+        };
+        for (const listener of transferListeners) {
+          listener(transfer, progress);
+        }
+        if (share < 1) {
+          setTimeout(step, 100);
+          return;
+        }
+        try {
+          resolve(apply());
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      };
+      setTimeout(step, 100);
+    });
+  };
+  /** The files and bytes of a selection, a folder's with everything in it. */
+  const measureOf = (selection: Selection) => {
+    const measure = { files: 0, bytes: 0 };
+    const add = (bytes: number) => {
+      measure.files += 1;
+      measure.bytes += bytes;
+    };
+    for (const id of selection.items ?? []) {
+      const item = items.get(id);
+      if (item && !recycled.has(id)) {
+        add(item.sizeBytes);
+      }
+    }
+    for (const id of selection.files ?? []) {
+      const file = files.byId(id);
+      if (file) {
+        add(file.sizeBytes);
+      }
+    }
+    for (const id of selection.folders ?? []) {
+      const folder = folders.get(id);
+      if (!folder) {
+        continue;
+      }
+      for (const item of library.items) {
+        const at = folders.get(item.folderId);
+        if (at && !recycled.has(item.id) && isWithin(at.path, folder.path)) {
+          add(item.sizeBytes);
+        }
+      }
+      for (const file of files.all()) {
+        if (isWithin(file.folderPath, folder.path)) {
+          add(file.sizeBytes);
+        }
+      }
+    }
+    return measure;
+  };
+  /** Whether anything of a selection is on another drive than a folder: then a move copies it first. */
+  const anotherDrive = (selection: Selection, destination: string) => {
+    const sources = [
+      ...(selection.items ?? []).map((id) => folders.get(items.get(id)?.folderId ?? -1)?.path),
+      ...(selection.files ?? []).map((id) => files.byId(id)?.folderPath),
+      ...(selection.folders ?? []).map((id) => folders.get(id)?.path),
+    ];
+    return sources.some((path) => path !== undefined && drive(path) !== drive(destination));
+  };
+  const copyNow = (selection: Selection, destination?: string | null): CopyReport => {
+    const target = destination ? (ensureFolder(destination) ?? null) : null;
+    let copied = 0;
+    let failed = 0;
+    for (const id of selection.items ?? []) {
+      if (items.has(id) && !recycled.has(id)) {
+        copied += 1;
+      } else {
+        failed += 1;
+      }
+    }
+    for (const id of selection.files ?? []) {
+      const file = files.byId(id);
+      if (!file) {
+        failed += 1;
+        continue;
+      }
+      if (target) {
+        files.place({ ...file, addedAt: new Date().toISOString() }, freeName(target.path, file.name), target.path);
+      }
+      copied += 1;
+    }
+    for (const id of selection.folders ?? []) {
+      if (folders.has(id)) {
+        copied += 1;
+      } else {
+        failed += 1;
+      }
+    }
+    if (target) {
+      changedEverything();
+    }
+    return { copied, failed, destination: destination ?? "D:\\Export", stopped: false };
+
+  };
+  const moveNow = (selection: Selection, destination?: string | null): MoveReport => {
+    const target = destination ? ensureFolder(destination) : sortedFolder();
+    let moved = 0;
+    let alreadyThere = 0;
+    let failed = 0;
+    for (const id of selection.items ?? []) {
+      const item = items.get(id);
+      if (!item || recycled.has(id)) {
+        failed += 1;
+      } else if (item.folderId === target?.id) {
+        alreadyThere += 1;
+      } else if (!target) {
+        recycled.add(id);
+        moved += 1;
+      } else {
+        paths.delete(`${folders.get(item.folderId)!.path}\\${item.fileName}`);
+        item.fileName = freeName(target.path, item.fileName);
+        item.folderId = target.id;
+        paths.set(`${target.path}\\${item.fileName}`, item);
+        moved += 1;
+      }
+    }
+    for (const id of selection.files ?? []) {
+      const file = files.byId(id);
+      if (!file) {
+        failed += 1;
+      } else if (file.folderPath === target?.path) {
+        alreadyThere += 1;
+      } else if (!target) {
+        files.remove(id);
+        moved += 1;
+      } else {
+        file.name = freeName(target.path, file.name);
+        file.folderPath = target.path;
+        moved += 1;
+      }
+    }
+    for (const id of selection.folders ?? []) {
+      const folder = folders.get(id);
+      if (!folder || folder.parentPath === "" || (target && isWithin(target.path, folder.path))) {
+        failed += 1;
+      } else if (folder.parentPath === target?.path) {
+        alreadyThere += 1;
+      } else if (!target) {
+        forget(folder);
+        moved += 1;
+      } else {
+        relocate(folder, `${target.path}\\${freeName(target.path, folder.name)}`, target.libraryFolderId);
+        moved += 1;
+      }
+    }
+    if (moved > 0) {
+      changedEverything();
+    }
+    return {
+      moved,
+      failed,
+      alreadyThere,
+      inLibrary: target !== null,
+      destination: target?.path ?? destination ?? "",
+      stopped: false,
+    };
+
+  };
+  const tellExplorerDrag = (drag: ExplorerDrag) => {
+    for (const listener of explorerListeners) {
+      listener(drag);
+    }
+  };
+  const browserDragOver = (event: DragEvent) => {
+    if (carriesFiles(event)) {
+      event.preventDefault();
+      tellExplorerDrag({ kind: "over", x: event.clientX, y: event.clientY, count: 0 });
+    }
+  };
+  // In a browser, files dragged from the desktop stand in for Explorer's.
+  const browserDrag = () => {
+    let depth = 0;
+    const enter = (event: DragEvent) => {
+      if (!carriesFiles(event)) {
+        return;
+      }
+      depth += 1;
+      if (depth === 1) {
+        tellExplorerDrag({ kind: "enter", x: event.clientX, y: event.clientY, count: event.dataTransfer?.items.length ?? 0 });
+      }
+    };
+    const leave = (event: DragEvent) => {
+      if (carriesFiles(event)) {
+        depth = Math.max(0, depth - 1);
+        if (depth === 0) {
+          tellExplorerDrag({ kind: "leave", x: 0, y: 0, count: 0 });
+        }
+      }
+    };
+    const drop = (event: DragEvent) => {
+      if (!carriesFiles(event)) {
+        return;
+      }
+      event.preventDefault();
+      depth = 0;
+      lastDrop = [...(event.dataTransfer?.files ?? [])].map((file) => ({ name: file.name, sizeBytes: file.size }));
+      tellExplorerDrag({ kind: "drop", x: event.clientX, y: event.clientY, count: lastDrop.length });
+    };
+    document.addEventListener("dragenter", enter);
+    document.addEventListener("dragover", browserDragOver);
+    document.addEventListener("dragleave", leave);
+    document.addEventListener("drop", drop);
+    return () => {
+      document.removeEventListener("dragenter", enter);
+      document.removeEventListener("dragover", browserDragOver);
+      document.removeEventListener("dragleave", leave);
+      document.removeEventListener("drop", drop);
+    };
+  };
+
   const backend: MockBackend = {
     get windowTheme() {
       return windowTheme;
@@ -1425,98 +1686,70 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       }),
 
     // Without a folder of the library, the system's picker would ask: the mock's picks D:\Export to copy into.
-    copyTo: (selection: Selection, destination?: string | null) =>
-      answer(() => {
-        const target = destination ? (ensureFolder(destination) ?? null) : null;
-        let copied = 0;
-        let failed = 0;
-        for (const id of selection.items ?? []) {
-          if (items.has(id) && !recycled.has(id)) {
-            copied += 1;
-          } else {
-            failed += 1;
+    copyTo: (selection: Selection, destination?: string | null, transfer?: number) =>
+      transferring(transfer, measureOf(selection), true, () => copyNow(selection, destination), () => ({
+        copied: 0,
+        failed: 0,
+        destination: destination ?? "D:\\Export",
+        stopped: true,
+      })),
+    // Without a folder of the library, the mock's picker chooses Pictures\Sorted, made at the first move. A move to
+    // another drive takes its time; on the same drive it is a rename, done at once.
+    moveTo: (selection: Selection, destination?: string | null, transfer?: number) =>
+      transferring(
+        transfer,
+        measureOf(selection),
+        anotherDrive(selection, destination ?? sortedFolder().path),
+        () => moveNow(selection, destination),
+        () => ({
+          moved: 0,
+          failed: 0,
+          alreadyThere: 0,
+          inLibrary: true,
+          destination: destination ?? "",
+          stopped: true,
+        }),
+      ),
+    copyDropped: (folderId: number, transfer?: number) => {
+      const target = folders.get(folderId);
+      const dropped = lastDrop;
+      lastDrop = [];
+      if (!target || dropped.length === 0) {
+        return answer(() => fail("notFound", "nothing was dropped"));
+      }
+      const measure = {
+        files: dropped.length,
+        bytes: dropped.reduce((sum, each) => sum + each.sizeBytes, 0),
+      };
+      return transferring<CopyReport>(
+        transfer,
+        measure,
+        true,
+        () => {
+          const now = new Date().toISOString();
+          for (const each of dropped) {
+            files.place(
+              {
+                kind: fileKindOf(each.name),
+                sizeBytes: each.sizeBytes,
+                addedAt: now,
+                modifiedAt: now,
+                stamp: 1,
+                device: null,
+              },
+              freeName(target.path, each.name),
+              target.path,
+            );
           }
-        }
-        for (const id of selection.files ?? []) {
-          const file = files.byId(id);
-          if (!file) {
-            failed += 1;
-            continue;
-          }
-          if (target) {
-            files.place({ ...file, addedAt: new Date().toISOString() }, freeName(target.path, file.name), target.path);
-          }
-          copied += 1;
-        }
-        for (const id of selection.folders ?? []) {
-          if (folders.has(id)) {
-            copied += 1;
-          } else {
-            failed += 1;
-          }
-        }
-        if (target) {
           changedEverything();
-        }
-        return { copied, failed, destination: destination ?? "D:\\Export" };
-      }),
-    // Without a folder of the library, the mock's picker chooses Pictures\Sorted, made at the first move.
-    moveTo: (selection: Selection, destination?: string | null) =>
+          return { copied: dropped.length, failed: 0, destination: target.path, stopped: false };
+        },
+        () => ({ copied: 0, failed: 0, destination: target.path, stopped: true }),
+      );
+    },
+    stopTransfer: (transfer: number) =>
       answer(() => {
-        const target = destination ? ensureFolder(destination) : sortedFolder();
-        let moved = 0;
-        let alreadyThere = 0;
-        let failed = 0;
-        for (const id of selection.items ?? []) {
-          const item = items.get(id);
-          if (!item || recycled.has(id)) {
-            failed += 1;
-          } else if (item.folderId === target?.id) {
-            alreadyThere += 1;
-          } else if (!target) {
-            recycled.add(id);
-            moved += 1;
-          } else {
-            paths.delete(`${folders.get(item.folderId)!.path}\\${item.fileName}`);
-            item.fileName = freeName(target.path, item.fileName);
-            item.folderId = target.id;
-            paths.set(`${target.path}\\${item.fileName}`, item);
-            moved += 1;
-          }
-        }
-        for (const id of selection.files ?? []) {
-          const file = files.byId(id);
-          if (!file) {
-            failed += 1;
-          } else if (file.folderPath === target?.path) {
-            alreadyThere += 1;
-          } else if (!target) {
-            files.remove(id);
-            moved += 1;
-          } else {
-            file.name = freeName(target.path, file.name);
-            file.folderPath = target.path;
-            moved += 1;
-          }
-        }
-        for (const id of selection.folders ?? []) {
-          const folder = folders.get(id);
-          if (!folder || folder.parentPath === "" || (target && isWithin(target.path, folder.path))) {
-            failed += 1;
-          } else if (folder.parentPath === target?.path) {
-            alreadyThere += 1;
-          } else if (!target) {
-            forget(folder);
-            moved += 1;
-          } else {
-            relocate(folder, `${target.path}\\${freeName(target.path, folder.name)}`, target.libraryFolderId);
-            moved += 1;
-          }
-        }
-        if (moved > 0) {
-          changedEverything();
-        }
-        return { moved, failed, alreadyThere, inLibrary: target !== null, destination: target?.path ?? destination ?? "" };
+        stoppedTransfers.add(transfer);
       }),
     moveToRecycleBin: (selection: Selection) =>
       answer(() => {
@@ -1840,6 +2073,24 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     onCloseRequested: (listener) => {
       closeListeners.add(listener);
       return () => closeListeners.delete(listener);
+    },
+    onTransferProgress: (listener) => {
+      transferListeners.add(listener);
+      return () => transferListeners.delete(listener);
+    },
+    onExplorerDrag: (listener) => {
+      explorerListeners.add(listener);
+      const stopBrowser = explorerListeners.size === 1 ? browserDrag() : null;
+      return () => {
+        explorerListeners.delete(listener);
+        stopBrowser?.();
+      };
+    },
+    explorerDrop: (dropped, at) => {
+      lastDrop = [...dropped];
+      tellExplorerDrag({ kind: "enter", ...at, count: dropped.length });
+      tellExplorerDrag({ kind: "over", ...at, count: dropped.length });
+      tellExplorerDrag({ kind: "drop", ...at, count: dropped.length });
     },
   };
   return backend;

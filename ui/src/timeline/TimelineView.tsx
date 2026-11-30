@@ -18,6 +18,7 @@ import {
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AlbumRef, AlbumSummary, FolderNode, SearchFilter, ShowFilter, Target, TimelineEntry } from "../api/types";
 import { Popover } from "../components/Popover";
+import { useDrag, type DragPayload, type DragPreview } from "../folders/drag";
 import { useOperations } from "../folders/Operations";
 import { folderTree, whereText } from "../folders/tree";
 import { useI18n } from "../i18n/i18n";
@@ -57,6 +58,7 @@ import {
   wholeMonthOf,
   type TimelineModel,
 } from "./model";
+import type { Pressed } from "./Cells";
 import { TimelineGrid, type GridHandlers } from "./TimelineGrid";
 import "./timeline.css";
 
@@ -205,8 +207,11 @@ export function TimelineView({
   const [slideshow, setSlideshow] = useState<Playing | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const modelRef = useRef(model);
+  // What is selected, for a drag that starts on a tile (page Folders).
+  const selectedRef = useRef({ selection, folderSelection });
   useLayoutEffect(() => {
     modelRef.current = model;
+    selectedRef.current = { selection, folderSelection };
   });
   const memoryKey = `${viewKey}|${settings.sort}|${settings.order}|${showing}`;
 
@@ -266,6 +271,60 @@ export function TimelineView({
   useLayoutEffect(() => {
     openFolderRef.current = onOpenFolder;
   });
+  // On the page Folders a tile drags what is selected, or itself alone, which it then selects, as in Explorer.
+  const drag = useDrag();
+  const dragged = useRef<(pressed: Pressed) => DragPayload | null>(() => null);
+  const draggedNow = (pressed: Pressed): DragPayload | null => {
+    const current = modelRef.current;
+    if (!current || folder === null || folder === undefined) {
+      return null;
+    }
+    const chosen = selectedRef.current;
+    const isChosen = "key" in pressed ? chosen.selection.has(pressed.key) : chosen.folderSelection.has(pressed.folder);
+    let keys: number[];
+    let folders: number[];
+    if (isChosen) {
+      keys = inOrder(current, chosen.selection);
+      folders = subfolders.filter((each) => chosen.folderSelection.has(each.id)).map((each) => each.id);
+    } else if ("key" in pressed) {
+      keys = [pressed.key];
+      folders = [];
+      setSelection(new Set(keys));
+      setFolderSelection(NOTHING_SELECTED);
+      lastClicked.current = pressed.key;
+    } else {
+      keys = [];
+      folders = [pressed.folder];
+      setSelection(NOTHING_SELECTED);
+      setFolderSelection(new Set(folders));
+    }
+    const previews: DragPreview[] = folders.map(() => ({ kind: "folder" }) as const);
+    for (const key of keys) {
+      if (previews.length >= 3) {
+        break;
+      }
+      if (isFileKey(key)) {
+        const file = fileOf(current, key);
+        if (file) {
+          previews.push({ kind: "file", name: file[2], fileKind: file[1] });
+        }
+      } else {
+        const entry = entryOf(current, key);
+        if (entry) {
+          previews.push({ kind: "image", url: backend.thumbnailUrl(key, entry[5], "grid") });
+        }
+      }
+    }
+    return {
+      selection: operandsOf(keys, folders),
+      count: keys.length + folders.length,
+      previews: previews.slice(0, 3),
+      from: [folder],
+    };
+  };
+  useLayoutEffect(() => {
+    dragged.current = draggedNow;
+  });
 
   const clear = useCallback(() => {
     setSelection(NOTHING_SELECTED);
@@ -316,8 +375,9 @@ export function TimelineView({
         }
       },
       onClearSelection: clear,
+      onPress: drag ? (event, pressed) => drag.press(event, () => dragged.current(pressed)) : undefined,
     }),
-    [backend, clear, fail, navigate],
+    [backend, clear, drag, fail, navigate],
   );
 
   const selectedKeys = useMemo(() => (model ? inOrder(model, selection) : []), [model, selection]);

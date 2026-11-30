@@ -31,6 +31,7 @@ mod taken;
 mod thumbnails;
 mod time;
 mod timeline;
+mod transfer;
 mod video;
 mod watcher;
 
@@ -46,9 +47,11 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 pub use error::{Error, ErrorCode, Result};
 pub use model::*;
 pub use receive::{PageAsset, PageAssets, ReceiveSetup};
+pub use transfer::Transfer;
 
 use db::Db;
 use indexer::Indexer;
+use transfer::Measure;
 use watcher::{Change, Watcher};
 
 /// Receives what the library tells: its status while it indexes, and what changed. Called from the library's threads.
@@ -921,79 +924,24 @@ impl Library {
     /// Copies items' files into a folder. A name already there gets ` (2)`, ` (3)` before its extension; nothing is
     /// overwritten.
     pub fn copy_items(&self, item_ids: &[i64], destination: &Path) -> Result<CopyReport> {
-        let paths = self.inner.item_paths(item_ids)?;
-        let unknown = paths.iter().filter(|(_, path)| path.is_none()).count();
-        let sources: Vec<PathBuf> = paths.into_iter().filter_map(|(_, path)| path).collect();
-        let (mut report, copies) = operations::copy_files(&sources, destination)?;
-        report.failed += u32::try_from(unknown).unwrap_or(u32::MAX);
-        // Copied into a library folder, they join it (and the album of their folder) without waiting for the watcher.
-        let copies: Vec<PathBuf> = copies.iter().filter_map(|copy| folders::normalize(copy).ok()).collect();
-        if !copies.is_empty() {
-            self.inner.indexer.queue_paths(copies);
-        }
-        Ok(report)
+        let selection = Selection {
+            items: item_ids.to_vec(),
+            files: Vec::new(),
+            folders: Vec::new(),
+        };
+        self.copy_to(&selection, destination)
     }
 
     /// Moves items' files into a folder under their names, or ` (2)`, ` (3)` where a name is taken: nothing is
     /// replaced. Into a library folder an item keeps its albums, its date added and its thumbnails; moved anywhere else
     /// it leaves the library. An item already in that folder stays where it is.
     pub fn move_items(&self, item_ids: &[i64], destination: &Path) -> Result<MoveReport> {
-        if !destination.is_dir() {
-            return Err(Error::NotFound(format!("folder {}", destination.display())));
-        }
-        let destination = folders::normalize(destination)?;
-        let mut report = MoveReport {
-            moved: 0,
-            failed: 0,
-            already_there: 0,
-            in_library: false,
-            destination: destination.to_string_lossy().into_owned(),
+        let selection = Selection {
+            items: item_ids.to_vec(),
+            files: Vec::new(),
+            folders: Vec::new(),
         };
-        let place = self.inner.place_of(&destination)?;
-        report.in_library = place.is_some();
-        let moved = {
-            // Not in the middle of the indexer's scan, reading or thumbnails: each would find a file gone from where it
-            // was listed.
-            let _files = self.inner.indexer.hold_files();
-            let mut moved: Vec<(i64, PathBuf, PathBuf)> = Vec::new();
-            for (id, path) in self.inner.item_paths(item_ids)? {
-                let Some(path) = path else {
-                    report.failed += 1;
-                    continue;
-                };
-                if path
-                    .parent()
-                    .is_some_and(|folder| folders::key(folder) == folders::key(&destination))
-                {
-                    report.already_there += 1;
-                    continue;
-                }
-                match operations::move_file(&path, &destination) {
-                    Ok(target) => moved.push((id, path, target)),
-                    Err(error) => {
-                        log::warn!(
-                            "could not move {} to {}: {error}",
-                            path.display(),
-                            destination.display()
-                        );
-                        report.failed += 1;
-                    }
-                }
-            }
-            // The files have moved: a database that cannot follow is put right by the scan below.
-            if let Err(error) = self.inner.record_moves(&moved, place.as_ref()) {
-                log::error!("the library could not follow {} moved files: {error}", moved.len());
-            }
-            moved
-        };
-        report.moved = u32::try_from(moved.len()).unwrap_or(u32::MAX);
-        if !moved.is_empty() {
-            // Both ends are scanned too: what a row cannot know, as a file kept online only that arrived downloaded.
-            let paths = moved.into_iter().flat_map(|(_, from, to)| [from, to]).collect();
-            self.inner.indexer.queue_paths(paths);
-            self.inner.changed(true, true, true);
-        }
-        Ok(report)
+        self.move_to(&selection, destination)
     }
 
     /// Moves items' files to the Recycle Bin (the trash elsewhere) and takes them out of the library. Returns how many
@@ -1312,7 +1260,7 @@ impl Library {
         }
         let folder = self.files_folder()?;
         fs::create_dir_all(&folder)?;
-        let target = operations::move_file(&entry.path, &folder)?;
+        let target = operations::move_file(&entry.path, &folder, &Transfer::unwatched())?;
         platform::mark_from_elsewhere(&target);
         self.inner.indexer.queue_paths(vec![target.clone()]);
         let name = target
@@ -1395,12 +1343,25 @@ impl Library {
     /// Copies items, files and folders into a folder: a name there already gets ` (2)`, ` (3)`, and nothing is
     /// overwritten. What lands in a library folder joins the library without waiting for the watcher.
     pub fn copy_to(&self, selection: &Selection, destination: &Path) -> Result<CopyReport> {
-        if !destination.is_dir() {
-            return Err(Error::NotFound(format!("folder {}", destination.display())));
-        }
-        let destination = folders::normalize(destination)?;
-        let mut sources = Vec::new();
-        let mut unknown = 0u32;
+        self.copy_to_watched(selection, destination, &Transfer::unwatched())
+    }
+
+    /// `copy_to`, telling `transfer` how far it is as it goes: told to stop, it stops between files, and a folder half
+    /// copied goes again; what was copied stays.
+    pub fn copy_to_watched(
+        &self,
+        selection: &Selection,
+        destination: &Path,
+        transfer: &Transfer,
+    ) -> Result<CopyReport> {
+        let destination = self.copy_destination(destination)?;
+        let mut report = CopyReport {
+            copied: 0,
+            failed: 0,
+            destination: destination.to_string_lossy().into_owned(),
+            stopped: false,
+        };
+        let mut sources: Vec<(PathBuf, bool)> = Vec::new();
         let known = self
             .inner
             .paths("item", &selection.items)?
@@ -1408,124 +1369,256 @@ impl Library {
             .chain(self.inner.paths("file", &selection.files)?);
         for (_, path) in known {
             match path {
-                Some(path) => sources.push(path),
-                None => unknown += 1,
+                Some(path) => sources.push((path, false)),
+                None => report.failed += 1,
             }
         }
-        let (mut report, mut copies) = operations::copy_files(&sources, &destination)?;
-        report.failed += unknown;
         for &id in &selection.folders {
-            let copied = self
-                .folder_path(id)
-                .and_then(|path| operations::copy_folder(&path, &destination).map_err(Error::from));
+            match self.folder_path(id) {
+                Ok(path) => sources.push((path, true)),
+                Err(error) => {
+                    log::warn!("could not copy folder {id}: {error}");
+                    report.failed += 1;
+                }
+            }
+        }
+        self.copy_sources(&sources, &destination, transfer, &mut report);
+        Ok(report)
+    }
+
+    /// Copies files and folders from anywhere, as dropped from Explorer, into a folder as `copy_to` does: a name taken
+    /// gets a number, nothing is overwritten, a folder comes whole or not at all, and a stop keeps what came so far.
+    pub fn copy_paths_to(&self, paths: &[PathBuf], destination: &Path, transfer: &Transfer) -> Result<CopyReport> {
+        let destination = self.copy_destination(destination)?;
+        let mut report = CopyReport {
+            copied: 0,
+            failed: 0,
+            destination: destination.to_string_lossy().into_owned(),
+            stopped: false,
+        };
+        let sources: Vec<(PathBuf, bool)> = paths
+            .iter()
+            .map(|path| {
+                let folder = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir());
+                (path.clone(), folder)
+            })
+            .collect();
+        self.copy_sources(&sources, &destination, transfer, &mut report);
+        Ok(report)
+    }
+
+    fn copy_destination(&self, destination: &Path) -> Result<PathBuf> {
+        if !destination.is_dir() {
+            return Err(Error::NotFound(format!("folder {}", destination.display())));
+        }
+        Ok(folders::normalize(destination)?)
+    }
+
+    /// Copies files (`false`) and folders (`true`) into a folder, one after another, measured first so that `transfer`
+    /// knows how much there is; the copies join the library when they land in it.
+    fn copy_sources(
+        &self,
+        sources: &[(PathBuf, bool)],
+        destination: &Path,
+        transfer: &Transfer,
+        report: &mut CopyReport,
+    ) {
+        let measures: Vec<Measure> = sources.iter().map(|(path, _)| Measure::of(path)).collect();
+        transfer.expect(measures.iter().fold(Measure::default(), |all, one| all.plus(*one)));
+        let mut copies = Vec::new();
+        for ((source, folder), measure) in sources.iter().zip(measures) {
+            if transfer.stopped() {
+                report.stopped = true;
+                break;
+            }
+            let copied = if *folder {
+                operations::copy_folder(source, destination, transfer)
+            } else {
+                operations::copy_file(source, destination, transfer)
+            };
             match copied {
                 Ok(copy) => {
                     report.copied += 1;
                     copies.push(copy);
                 }
+                Err(error) if transfer::is_stop(&error) => {
+                    report.stopped = true;
+                    break;
+                }
                 Err(error) => {
-                    log::warn!("could not copy folder {id} to {}: {error}", destination.display());
+                    log::warn!(
+                        "could not copy {} to {}: {error}",
+                        source.display(),
+                        destination.display()
+                    );
                     report.failed += 1;
                 }
             }
+            transfer.settle(measure);
         }
         let copies: Vec<PathBuf> = copies.iter().filter_map(|copy| folders::normalize(copy).ok()).collect();
         if !copies.is_empty() {
             self.inner.indexer.queue_paths(copies);
         }
-        Ok(report)
     }
 
     /// Moves items, files and folders into a folder under their names, or ` (2)`, ` (3)` where a name is taken: nothing
     /// is replaced. Into a library folder they keep their rows (an item its albums, a folder its album); anywhere else
     /// they leave the library. What is in that folder already stays where it is; a library folder itself is not moved.
     pub fn move_to(&self, selection: &Selection, destination: &Path) -> Result<MoveReport> {
-        let mut report = self.move_items(&selection.items, destination)?;
-        if selection.files.is_empty() && selection.folders.is_empty() {
-            return Ok(report);
+        self.move_to_watched(selection, destination, &Transfer::unwatched())
+    }
+
+    /// `move_to`, telling `transfer` how far it is as it goes. On the same drive a move is a rename, done at once; to
+    /// another drive each file, and each folder with everything in it, is copied before its original goes. Told to
+    /// stop, it stops between them: what moved stays moved, and the rest stays where it was, a folder whole.
+    pub fn move_to_watched(
+        &self,
+        selection: &Selection,
+        destination: &Path,
+        transfer: &Transfer,
+    ) -> Result<MoveReport> {
+        if !destination.is_dir() {
+            return Err(Error::NotFound(format!("folder {}", destination.display())));
         }
         let destination = folders::normalize(destination)?;
         let place = self.inner.place_of(&destination)?;
+        let mut report = MoveReport {
+            moved: 0,
+            failed: 0,
+            already_there: 0,
+            in_library: place.is_some(),
+            destination: destination.to_string_lossy().into_owned(),
+            stopped: false,
+        };
         let in_destination = |path: &Path| {
             path.parent()
                 .is_some_and(|folder| folders::key(folder) == folders::key(&destination))
         };
+        let items = self.inner.item_paths(&selection.items)?;
+        let files = self.inner.paths("file", &selection.files)?;
+        let mut folder_moves = Vec::new();
+        for &id in &selection.folders {
+            match self.inner.folder_place(id) {
+                // A library folder itself stays where it is: Settings removes it.
+                Ok((library_folder, relative)) if !relative.is_empty() => {
+                    let path = folders::absolute(&library_folder.path, &relative);
+                    folder_moves.push((library_folder, relative, path));
+                }
+                _ => report.failed += 1,
+            }
+        }
+        let measure_of = |path: &Option<PathBuf>| path.as_deref().map(Measure::of).unwrap_or_default();
+        let item_measures: Vec<Measure> = items.iter().map(|(_, path)| measure_of(path)).collect();
+        let file_measures: Vec<Measure> = files.iter().map(|(_, path)| measure_of(path)).collect();
+        let folder_measures: Vec<Measure> = folder_moves.iter().map(|(_, _, path)| Measure::of(path)).collect();
+        transfer.expect(
+            item_measures
+                .iter()
+                .chain(&file_measures)
+                .chain(&folder_measures)
+                .fold(Measure::default(), |all, one| all.plus(*one)),
+        );
+
         let mut queued: Vec<PathBuf> = Vec::new();
+        let mut files_moved = false;
         {
-            // Not in the middle of the indexer's scan, reading or thumbnails (`move_items`).
+            // Not in the middle of the indexer's scan, reading or thumbnails: each would find a file gone from where it
+            // was listed.
             let _files = self.inner.indexer.hold_files();
-            let mut moved: Vec<(i64, PathBuf, PathBuf)> = Vec::new();
-            for (id, path) in self.inner.paths("file", &selection.files)? {
-                let Some(path) = path else {
-                    report.failed += 1;
-                    continue;
-                };
-                if in_destination(&path) {
-                    report.already_there += 1;
-                    continue;
-                }
-                match operations::move_file(&path, &destination) {
-                    Ok(target) => moved.push((id, path, target)),
-                    Err(error) => {
-                        log::warn!(
-                            "could not move {} to {}: {error}",
-                            path.display(),
-                            destination.display()
-                        );
-                        report.failed += 1;
+            for (table, paths, measures) in [("item", &items, &item_measures), ("file", &files, &file_measures)] {
+                let mut moved: Vec<(i64, PathBuf, PathBuf)> = Vec::new();
+                for ((id, path), measure) in paths.iter().zip(measures) {
+                    if transfer.stopped() {
+                        report.stopped = true;
+                        break;
                     }
+                    match path {
+                        None => report.failed += 1,
+                        Some(path) if in_destination(path) => report.already_there += 1,
+                        Some(path) => match operations::move_file(path, &destination, transfer) {
+                            Ok(target) => moved.push((*id, path.clone(), target)),
+                            Err(error) if transfer::is_stop(&error) => {
+                                report.stopped = true;
+                                break;
+                            }
+                            Err(error) => {
+                                log::warn!(
+                                    "could not move {} to {}: {error}",
+                                    path.display(),
+                                    destination.display()
+                                );
+                                report.failed += 1;
+                            }
+                        },
+                    }
+                    transfer.settle(*measure);
                 }
-            }
-            if let Err(error) = self.inner.record_file_moves(&moved, place.as_ref()) {
-                log::error!("the library could not follow {} moved files: {error}", moved.len());
-            }
-            report.moved += u32::try_from(moved.len()).unwrap_or(u32::MAX);
-            queued.extend(moved.into_iter().flat_map(|(_, from, to)| [from, to]));
-            for &id in &selection.folders {
-                let Ok((library_folder, relative)) = self.inner.folder_place(id) else {
-                    report.failed += 1;
-                    continue;
+                // The files have moved: a database that cannot follow is put right by the scan below.
+                let recorded = if table == "item" {
+                    self.inner.record_moves(&moved, place.as_ref())
+                } else {
+                    self.inner.record_file_moves(&moved, place.as_ref())
                 };
-                let path = folders::absolute(&library_folder.path, &relative);
-                if relative.is_empty() {
-                    report.failed += 1;
-                    continue;
+                if let Err(error) = recorded {
+                    log::error!("the library could not follow {} moved files: {error}", moved.len());
                 }
-                if in_destination(&path) {
+                report.moved += u32::try_from(moved.len()).unwrap_or(u32::MAX);
+                files_moved |= table == "file" && !moved.is_empty();
+                queued.extend(moved.into_iter().flat_map(|(_, from, to)| [from, to]));
+                if report.stopped {
+                    break;
+                }
+            }
+            for ((library_folder, relative, path), measure) in folder_moves.iter().zip(&folder_measures) {
+                if report.stopped || transfer.stopped() {
+                    report.stopped = true;
+                    break;
+                }
+                if in_destination(path) {
                     report.already_there += 1;
-                    continue;
-                }
-                match operations::move_folder(&path, &destination) {
-                    Ok(target) => {
-                        let target_place = self.inner.place_of(&target)?;
-                        if let Err(error) =
-                            self.inner
-                                .record_folder_move(&library_folder, &relative, target_place.as_ref())
-                        {
-                            log::error!(
-                                "the library could not follow the moved folder {}: {error}",
-                                path.display()
-                            );
+                } else {
+                    match operations::move_folder(path, &destination, transfer) {
+                        Ok(target) => {
+                            let target_place = self.inner.place_of(&target)?;
+                            if let Err(error) =
+                                self.inner
+                                    .record_folder_move(library_folder, relative, target_place.as_ref())
+                            {
+                                log::error!(
+                                    "the library could not follow the moved folder {}: {error}",
+                                    path.display()
+                                );
+                            }
+                            report.moved += 1;
+                            files_moved = true;
+                            queued.push(path.clone());
+                            queued.push(target);
                         }
-                        report.moved += 1;
-                        queued.push(path);
-                        queued.push(target);
-                    }
-                    Err(error) => {
-                        log::warn!(
-                            "could not move {} to {}: {error}",
-                            path.display(),
-                            destination.display()
-                        );
-                        report.failed += 1;
+                        Err(error) if transfer::is_stop(&error) => {
+                            report.stopped = true;
+                            break;
+                        }
+                        Err(error) => {
+                            log::warn!(
+                                "could not move {} to {}: {error}",
+                                path.display(),
+                                destination.display()
+                            );
+                            report.failed += 1;
+                        }
                     }
                 }
+                transfer.settle(*measure);
             }
         }
         if !queued.is_empty() {
+            // Both ends are scanned too: what a row cannot know, as a file kept online only that arrived downloaded.
             self.inner.indexer.queue_paths(queued);
             self.inner.changed(true, true, true);
-            self.files_changed();
+            if files_moved {
+                self.files_changed();
+            }
         }
         Ok(report)
     }

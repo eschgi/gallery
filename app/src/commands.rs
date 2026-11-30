@@ -198,37 +198,81 @@ pub async fn hide_folder_album(state: State<'_, AppState>, folder_id: i64, hidde
 }
 
 /// Copies items, files and folders into a folder of the library, or with none given one the user picks now; `None`
-/// when the user cancels the picker.
+/// when the user cancels the picker. With a `transfer` id the UI follows it (`transfer-progress`) and may stop it.
 #[tauri::command]
 pub async fn copy_to(
+    app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
     selection: Selection,
     destination: Option<String>,
+    transfer: Option<u32>,
 ) -> CommandResult<Option<CopyReport>> {
     let Some(destination) = destination_of(&window, destination).await else {
         return Ok(None);
     };
-    with_library(&state, move |library| library.copy_to(&selection, &destination))
-        .await
-        .map(Some)
+    let transfers = state.transfers.clone();
+    with_library(&state, move |library| {
+        transfers.run(&app, transfer, |watch| {
+            library.copy_to_watched(&selection, &destination, watch)
+        })
+    })
+    .await
+    .map(Some)
 }
 
 /// Moves items, files and folders into a folder of the library, or with none given one the user picks now; `None`
-/// when the user cancels the picker.
+/// when the user cancels the picker. With a `transfer` id the UI follows it (`transfer-progress`) and may stop it.
 #[tauri::command]
 pub async fn move_to(
+    app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
     selection: Selection,
     destination: Option<String>,
+    transfer: Option<u32>,
 ) -> CommandResult<Option<MoveReport>> {
     let Some(destination) = destination_of(&window, destination).await else {
         return Ok(None);
     };
-    with_library(&state, move |library| library.move_to(&selection, &destination))
-        .await
-        .map(Some)
+    let transfers = state.transfers.clone();
+    with_library(&state, move |library| {
+        transfers.run(&app, transfer, |watch| {
+            library.move_to_watched(&selection, &destination, watch)
+        })
+    })
+    .await
+    .map(Some)
+}
+
+/// Copies what was last dropped onto the window from Explorer into a folder of the library, by its id: the paths are
+/// the window's own, never the WebView's. With a `transfer` id the UI follows it and may stop it.
+#[tauri::command]
+pub async fn copy_dropped(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folder_id: i64,
+    transfer: Option<u32>,
+) -> CommandResult<CopyReport> {
+    let paths = state.transfers.take_dropped();
+    if paths.is_empty() {
+        return Err(gallery_core::Error::NotFound("what was dropped".into()).into());
+    }
+    let transfers = state.transfers.clone();
+    with_library(&state, move |library| {
+        let destination = library.folder_path(folder_id)?;
+        transfers.run(&app, transfer, |watch| {
+            library.copy_paths_to(&paths, &destination, watch)
+        })
+    })
+    .await
+}
+
+/// Stops a copy or a move the UI started with this `transfer` id: it stops between files, and keeps what it did.
+#[tauri::command]
+pub async fn stop_transfer(state: State<'_, AppState>, transfer: u32) -> CommandResult<()> {
+    state.transfers.stop(transfer);
+    Ok(())
 }
 
 /// Moves items, files and folders to the Recycle Bin; returns how many went.

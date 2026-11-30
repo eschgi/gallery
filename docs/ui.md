@@ -119,9 +119,22 @@ the repository; what was decided is written down here.
   Alps weekend*, each step a way back up) with what it holds (*2 folders, 9 items and 2 files*), *New folder*, *Show in
   Explorer*, the sort and the size; its subfolders as tiles (*Camera Roll · 963 items*, a click selects one, a
   double-click opens it), then its photos, videos and other files as the timeline shows a day, all of them. The
-  selection holds subfolders too, with the same bar. *Show in Folders*, from the timeline, the viewer, the search or From
-  phone, opens the folder with what it showed selected and in view. A folder with nothing in it says *Nothing in this
-  folder*.
+  selection holds subfolders too, with the same bar. *Show in Folders*, from the timeline, the viewer, the search or
+  From phone, opens the folder with what it showed selected and in view. A folder with nothing in it says *Nothing in
+  this folder*. What is selected, a tile pressed, or a folder's row in the tree, dragged onto a folder (a row of the
+  tree, a subfolder's tile, or the folder shown) moves there, and with Ctrl it is copied, as in Explorer. Beside the
+  pointer go its thumbnails with how many, and what a drop does: *Move to Trips* (*Ctrl: copy instead*), *Copy to
+  Trips*, *A folder cannot go into itself*, *Already here*, or *Onto a folder in the tree, or a folder's tile*; the
+  folder under it is marked in the accent. Held over a closed folder of the tree for a moment, it opens; near the edge
+  of the tree or the grid, they scroll; Esc cancels. A library folder is not dragged. Files and folders dragged from
+  Explorer onto a folder are copied in (*Copy to Screenshots*, then *Copied what you dropped to …*).
+- **A copy or a move that takes long** (to another drive, or many bytes) shows a card at the bottom of the window once
+  it has taken more than a moment: *Moving Camera Roll to Photos*, how far in percent, *Stop*, a bar, *181 of 963 files
+  · 1.3 GB of 6.9 GB · less than a minute left*, and for a folder going to another drive *Another drive: all of it is
+  copied first, and only then does Camera Roll leave its place.* The folder on its way fades in the tree and on its tile
+  (*On its way · 20%*). *Stop* stops it between files: what is done stays, a folder half copied goes again, so that
+  *Stopped: the folder is where it was, whole* (or *Stopped: copied 2 of 5 to …*). Gallery goes on meanwhile; a toast
+  shows above the card.
 - **From phone**: the title with the state (*Receiving*, *Off*, *Could not start*, the first in green) and, at the
   right, *Receive* and its switch; one column. Off, a card says what it does: *Send from your phone to this PC*, photos,
   videos and any other file over one's own Wi-Fi, *Turn on receiving*, and that only phones on this network can send and
@@ -176,6 +189,7 @@ the repository; what was decided is written down here.
 | Shift-click | selects every item between the last one clicked and this one |
 | Double-click, or Enter | opens it: an item in the viewer, a file in its own program, a subfolder on the page Folders |
 | Click where there is nothing | clears the selection |
+| Drag onto a folder (Folders) | moves what is selected, or the tile dragged, into it; with Ctrl copies it; Esc cancels |
 | Ctrl+A, Esc | selects everything shown, files and subfolders too; clears the selection (in the viewer: back to the timeline) |
 | Ctrl+B | collapses the sidebar to a rail of icons, and opens it again (*Strg B* in German) |
 | Ctrl+K | goes to *Search albums* (the German UI writes *Strg K*, as German keyboards do); in its list ↑ ↓ choose, Enter opens, Esc closes |
@@ -263,6 +277,7 @@ in every language, though Italian writes its weekdays and months small inside a 
 | *Arrivals*, delivery | *Angekommen*, Lieferung | *Arrivi*, consegna | what arrived this week; the files a phone chose at once |
 | *Copy to…* | *Kopieren nach…* | *Copia in…* | copies the selection into a folder |
 | *Move to…* | *Verschieben nach…* | *Sposta in…* | moves the selection's files and folders into a folder, as Explorer's *Move to* |
+| *Stop* | *Stoppen* | *Interrompi* | ends a long copy or move between files, keeping what is done |
 | *Move to the Recycle Bin* | *In den Papierkorb verschieben* | *Sposta nel Cestino* | delete: the file can be put back from the Recycle Bin |
 | *Show in Explorer* | *Im Explorer anzeigen* | *Mostra in Esplora file* | opens the folder with the file selected (*Show in Finder* on a Mac) |
 | *Open in the default app* | *In der Standard-App öffnen* | *Apri nell’app predefinita* | opens the file in the program Windows opens it with |

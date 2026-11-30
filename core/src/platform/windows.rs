@@ -9,7 +9,7 @@ use std::net::Ipv4Addr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
-use windows::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, SIZE};
+use windows::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, HANDLE, SIZE};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits, GetObjectW, HBITMAP,
     HGDIOBJ, ReleaseDC,
@@ -24,8 +24,10 @@ use windows::Win32::Networking::NetworkListManager::{
 };
 use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
 use windows::Win32::Storage::FileSystem::{
-    FILE_ATTRIBUTE_HIDDEN, FILE_FLAGS_AND_ATTRIBUTES, GetDiskFreeSpaceExW, GetFileAttributesW, GetVolumeInformationW,
-    GetVolumePathNameW, INVALID_FILE_ATTRIBUTES, MOVEFILE_WRITE_THROUGH, MoveFileExW, SetFileAttributesW,
+    COPYFILE_FLAGS, COPYPROGRESSROUTINE_PROGRESS, CopyFileExW, FILE_ATTRIBUTE_HIDDEN, FILE_FLAGS_AND_ATTRIBUTES,
+    GetDiskFreeSpaceExW, GetFileAttributesW, GetVolumeInformationW, GetVolumePathNameW, INVALID_FILE_ATTRIBUTES,
+    LPPROGRESS_ROUTINE_CALLBACK_REASON, MOVEFILE_WRITE_THROUGH, MoveFileExW, PROGRESS_CANCEL, PROGRESS_CONTINUE,
+    SetFileAttributesW,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, IBindCtx};
@@ -366,6 +368,65 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
         )
     }
     .map_err(|error| io::Error::from_raw_os_error(error.code().0 & 0xffff))
+}
+
+/// What `copy_file_watched` hands its progress routine: whom to tell, and whether that one said to stop.
+struct CopyWatch<'a> {
+    watch: &'a mut dyn FnMut(u64) -> bool,
+    cancelled: bool,
+}
+
+/// `CopyFileExW`'s progress routine: tells the bytes copied so far, and cancels the copy when told to stop.
+unsafe extern "system" fn copy_progress(
+    _total_size: i64,
+    transferred: i64,
+    _stream_size: i64,
+    _stream_transferred: i64,
+    _stream: u32,
+    _reason: LPPROGRESS_ROUTINE_CALLBACK_REASON,
+    _source: HANDLE,
+    _destination: HANDLE,
+    data: *const c_void,
+) -> COPYPROGRESSROUTINE_PROGRESS {
+    // SAFETY: `data` is the `CopyWatch` of `copy_file_watched`, alive for the whole call, which runs this routine on its
+    // own thread while nothing else touches it.
+    let state = unsafe { &mut *(data as *mut CopyWatch<'_>) };
+    let done = u64::try_from(transferred).unwrap_or(0);
+    // A panic must not unwind into the system's code.
+    let go_on = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (state.watch)(done))).unwrap_or(false);
+    if go_on {
+        PROGRESS_CONTINUE
+    } else {
+        state.cancelled = true;
+        PROGRESS_CANCEL
+    }
+}
+
+/// Copies a file with the system's own copy, which brings its alternate streams (the Mark of the Web), its attributes
+/// and its modified time along, as Explorer's does, telling `watch` the bytes copied so far. When `watch` answers false
+/// the copy is cancelled and the system removes what it had written.
+pub fn copy_file_watched(from: &Path, to: &Path, watch: &mut dyn FnMut(u64) -> bool) -> io::Result<()> {
+    let (from, to) = (wide(from), wide(to));
+    let mut state = CopyWatch {
+        watch,
+        cancelled: false,
+    };
+    // SAFETY: two NUL-terminated paths, and `state`, which outlives the call; the routine runs on this thread alone.
+    let copied = unsafe {
+        CopyFileExW(
+            PCWSTR(from.as_ptr()),
+            PCWSTR(to.as_ptr()),
+            Some(copy_progress),
+            Some((&raw mut state).cast::<c_void>().cast_const()),
+            None,
+            COPYFILE_FLAGS(0),
+        )
+    };
+    match copied {
+        Ok(()) => Ok(()),
+        Err(_) if state.cancelled => Err(io::Error::new(io::ErrorKind::Interrupted, "stopped")),
+        Err(error) => Err(io::Error::from_raw_os_error(error.code().0 & 0xffff)),
+    }
 }
 
 /// Hides a file or folder in Explorer, as a dot hides it elsewhere.

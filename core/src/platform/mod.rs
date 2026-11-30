@@ -203,6 +203,54 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// Copies a file's bytes to a path, made or replaced, telling `watch` the bytes copied so far as they go; when `watch`
+/// answers false the copy ends with `Interrupted` and leaves no file behind. On Windows it is the system's own copy,
+/// which brings the file's alternate streams (the Mark of the Web) and attributes along, as Explorer's does.
+pub fn copy_file_watched(from: &Path, to: &Path, watch: &mut dyn FnMut(u64) -> bool) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        windows::copy_file_watched(from, to, watch)
+    }
+    #[cfg(not(windows))]
+    {
+        copy_in_chunks(from, to, watch)
+    }
+}
+
+/// A copy a chunk at a time, which the system's own copy is elsewhere: the bytes and the permissions.
+#[cfg(not(windows))]
+fn copy_in_chunks(from: &Path, to: &Path, watch: &mut dyn FnMut(u64) -> bool) -> io::Result<()> {
+    use std::io::{Read, Write};
+    let mut source = std::fs::File::open(from)?;
+    let permissions = source.metadata()?.permissions();
+    let mut target = std::fs::File::create(to)?;
+    let mut buffer = vec![0u8; 1 << 20];
+    let mut done = 0u64;
+    let copied = loop {
+        let read = match source.read(&mut buffer) {
+            Ok(0) => break Ok(()),
+            Ok(read) => read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => break Err(error),
+        };
+        if let Err(error) = target.write_all(&buffer[..read]) {
+            break Err(error);
+        }
+        done += read as u64;
+        if !watch(done) {
+            break Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
+        }
+    };
+    drop(target);
+    match copied.and_then(|()| std::fs::set_permissions(to, permissions)) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = std::fs::remove_file(to);
+            Err(error)
+        }
+    }
+}
+
 /// Marks a file a phone sent as from elsewhere, as a browser marks a download (the *Mark of the Web*: the stream
 /// `Zone.Identifier`, zone 3): Windows asks before it runs a program, and Office opens a document protected. A drive
 /// without streams (FAT32, exFAT) takes no mark; other systems have none.
