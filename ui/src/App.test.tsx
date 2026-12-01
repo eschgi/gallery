@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockBackend, type MockBackend } from "./api/mock";
 import { App } from "./App";
 import { EXPLORER_CLICKS, PHONE_CLICKS } from "./clicks/clicks";
@@ -18,9 +18,29 @@ function start(options: Parameters<typeof createMockBackend>[0] = {}) {
   return backend;
 }
 
+/** `Date` on a clock that reads `at` when it is made and goes on at time's own pace, as a copy that takes time needs:
+ * fake timers' clock falls behind while the tests keep the thread busy. */
+function dateFrom(at: string): DateConstructor {
+  const RealDate = Date;
+  const shift = RealDate.parse(at) - RealDate.now();
+  const now = () => RealDate.now() + shift;
+  return new Proxy(RealDate, {
+    construct: (target, args, newTarget) => Reflect.construct(target, args.length === 0 ? [now()] : args, newTarget),
+    apply: () => new RealDate(now()).toString(),
+    get: (target, property, receiver) => (property === "now" ? now : Reflect.get(target, property, receiver)),
+  });
+}
+
+// The mock dates what arrived from a phone, and some files, from now: on a clock set to the afternoon it was made for,
+// each day of the timeline holds the same items and files whatever the day the tests run on.
+beforeEach(() => {
+  vi.stubGlobal("Date", dateFrom("2026-11-30T16:00:00Z"));
+});
+
 afterEach(() => {
   backend?.dispose();
   backend = null;
+  vi.unstubAllGlobals();
 });
 
 /** A file of the library that is no photo or video, by its name: its id, if it is there. */
