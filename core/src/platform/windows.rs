@@ -155,25 +155,8 @@ pub fn on_battery() -> bool {
 const IF_TYPE_ETHERNET: u32 = 6;
 const IF_TYPE_WIFI: u32 = 71;
 
-/// What adapters for virtual machines, VPNs and tunnels call themselves: a phone is never on their networks.
-const VIRTUAL_ADAPTERS: &[&str] = &[
-    "virtual",
-    "hyper-v",
-    "vmware",
-    "virtualbox",
-    "vpn",
-    "tap-",
-    "wireguard",
-    "tailscale",
-    "zerotier",
-    "loopback",
-    "bluetooth",
-    "wan miniport",
-    "npcap",
-];
-
-/// The PC's IPv4 addresses on its Wi-Fi and Ethernet adapters that are up, with each network's name and whether
-/// Windows treats it as public.
+/// The PC's IPv4 addresses on its Wi-Fi and Ethernet adapters that are up, a Hyper-V external switch's among them
+/// (`adapters::is_virtual`), with each network's name and whether Windows treats it as public.
 pub fn local_addresses() -> Vec<super::LocalAddress> {
     let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_INCLUDE_GATEWAYS;
     let mut size: u32 = 16 * 1024;
@@ -223,8 +206,8 @@ pub fn local_addresses() -> Vec<super::LocalAddress> {
                 current.AdapterName.to_string().unwrap_or_default(),
             )
         };
-        let lower = description.to_lowercase();
-        if VIRTUAL_ADAPTERS.iter().any(|word| lower.contains(word)) {
+        let gateway = !current.FirstGatewayAddress.is_null();
+        if super::adapters::is_virtual(&description, gateway) {
             continue;
         }
         let network = networks.get(&guid.to_uppercase());
@@ -247,7 +230,7 @@ pub fn local_addresses() -> Vec<super::LocalAddress> {
                 interface: interface.clone(),
                 network: network.map(|(name, _)| name.clone()),
                 kind,
-                gateway: !current.FirstGatewayAddress.is_null(),
+                gateway,
                 public: network.map(|(_, public)| *public),
             });
         }

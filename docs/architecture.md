@@ -333,8 +333,11 @@ page *Folders* shows: a program, a script or a shortcut as well, marked as from 
   most likely shared with a phone (Wi-Fi with a router first; Ethernet next), so nobody types an address; another
   network is a click away, and the address stands beside the code for a phone without a camera. The addresses come
   from the adapters that are up, private ones only, without virtual machines', containers' and VPNs'
-  (`platform::local_addresses`); the network's name and whether Windows treats it as public come from the Network List
-  Manager. The WLAN API would tell the Wi-Fi's name too, but asks for the location since Windows 11 24H2.
+  (`platform::local_addresses`). The PC's own adapter on a Hyper-V switch counts when it has a gateway: the switch is
+  then an external one, which carries the PC's connection in place of the Wi-Fi or Ethernet adapter it is bound to (an
+  internal one, the Default Switch or WSL's, has none). The network's name and whether Windows treats it as public come
+  from the Network List Manager. The WLAN API would tell the Wi-Fi's name too, but asks for the location since
+  Windows 11 24H2.
 - **The phone's page** (`ui/src/phone/`, built into `ui/dist/phone` and served from Gallery.exe's own files) sends with
   [Uppy](https://uppy.io) and its tus plugin, set up as [Share](https://github.com/eschgi/share) sets it up: pieces of
   20 MiB, three files at a time, a failed piece tried again after 0, 1, 3, 5, 10, 20, 30 and 60 seconds, an answer that
