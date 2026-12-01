@@ -5,11 +5,14 @@
 //! no thumbnail yet; macOS's QuickLook and Linux's ffmpeg are for later (`docs/architecture.md`).
 //!
 //! Receiving from a phone asks for the PC's network addresses and a few things of the file system: free space, the
-//! largest file a drive takes, a rename that never replaces a file, and hiding a folder.
+//! largest file a drive takes, a rename that never replaces a file, and hiding a folder. Which of Windows' adapters are
+//! virtual machines', VPNs' and tunnels' is told by their descriptions alone (`adapters.rs`), tested on any system.
 //!
 //! A video the WebView does not play as it is, Windows' Media Foundation reads and converts (`media_foundation.rs`);
 //! macOS and Linux do without for now.
 
+#[cfg(any(windows, test))]
+mod adapters;
 #[cfg(windows)]
 mod media_foundation;
 #[cfg(unix)]
