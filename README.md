@@ -1,5 +1,8 @@
 # Shoebox
 
+> [!WARNING]
+> Shoebox is in early development (version 0.1). Expect rough edges and changes. See [eschgi/share](https://github.com/eschgi/share).
+
 A simple viewer for the photos and videos on your PC: everything in one timeline, grouped by day, newest first. One
 click on a day selects all of it, to put it into an album, copy it or move it somewhere. Shoebox reads your folders
 where they are and changes a file only when you ask: copied, moved or put in the Recycle Bin.
