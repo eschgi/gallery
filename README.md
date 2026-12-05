@@ -11,7 +11,7 @@
 >   migration path.
 >
 > Shoebox reads your files where they are and changes one only when you ask, but keep your own copies of anything you
-> can't afford to lose. See also [eschgi/share](https://github.com/eschgi/share), which is in early development too.
+> can't afford to lose.
 
 A simple viewer for the photos and videos on your PC: everything in one timeline, grouped by day, newest first. One
 click on a day selects all of it, to put it into an album, copy it or move it somewhere. Shoebox reads your folders
