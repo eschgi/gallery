@@ -1,7 +1,17 @@
 # Shoebox
 
 > [!WARNING]
-> Shoebox is in early development (version 0.1). Expect rough edges and changes. See [eschgi/share](https://github.com/eschgi/share).
+> **Shoebox is in early development and has not reached version 1.0.0.**
+>
+> Until the 1.0.0 release:
+> - **Updates may not install smoothly.** A new version can require manual steps, such as setting up its data folder
+>   again.
+> - **Bugs are to be expected.** Features may be incomplete or behave unexpectedly.
+> - **The structure can change considerably** between versions, including the database and the settings, without a
+>   migration path.
+>
+> Shoebox reads your files where they are and changes one only when you ask, but keep your own copies of anything you
+> can't afford to lose. See also [eschgi/share](https://github.com/eschgi/share), which is in early development too.
 
 A simple viewer for the photos and videos on your PC: everything in one timeline, grouped by day, newest first. One
 click on a day selects all of it, to put it into an album, copy it or move it somewhere. Shoebox reads your folders
