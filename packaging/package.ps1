@@ -55,8 +55,10 @@ function Assert-Crlf([string] $Path) {
     if ($text -match '(?<!\r)\n') { throw "$Path has lines that do not end in CRLF; check it out again (.gitattributes)." }
 }
 
-$config = Get-Content -LiteralPath (Join-Path $Root 'app\tauri.conf.json') -Raw | ConvertFrom-Json
-$version = $config.version
+# The one version is the workspace's, in Cargo.toml; Tauri takes it from there for the exe too.
+$versionLine = Select-String -LiteralPath (Join-Path $Root 'Cargo.toml') -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+if (-not $versionLine) { throw 'No version found in Cargo.toml.' }
+$version = $versionLine.Matches[0].Groups[1].Value
 $name = "Shoebox-$version-windows-x64"
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $Root 'out' }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
