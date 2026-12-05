@@ -1,6 +1,6 @@
 // The phone's page (docs/ui.md, The phone's page): what the phone's browser opens from the QR code on the page From
-// phone. It sends photos and videos to Gallery on the PC, nothing else: no app, no account, the password only when
-// Gallery asks for one.
+// phone. It sends photos and videos to Shoebox on the PC, nothing else: no app, no account, the password only when
+// Shoebox asks for one.
 
 import {
   CircleAlert,
@@ -14,6 +14,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Logo } from "../components/Logo";
 import { createSender, type PhoneInfo, type Row, type Sender, type SenderEvents, type Snapshot } from "./sender";
 import { phoneLanguage, phoneWords, type PhoneWords } from "./words";
 
@@ -186,7 +187,7 @@ export function PhoneApp({
     document.documentElement.lang = language;
   }, [language]);
 
-  // One sender for the page's life, made when the page's facts first arrive. Gallery ending the session asks for them
+  // One sender for the page's life, made when the page's facts first arrive. Shoebox ending the session asks for them
   // again: the password, or a session the browser lost.
   const made = useRef<Sender | null>(null);
   const load = useCallback(() => {
@@ -244,9 +245,9 @@ export function PhoneApp({
   const header = (
     <header className="phone-header">
       <span className="phone-brand-mark" aria-hidden>
-        <ImageIcon size={16} strokeWidth={2.25} />
+        <Logo size={28} />
       </span>
-      <span className="phone-brand">Gallery</span>
+      <span className="phone-brand">Shoebox</span>
       {info && (
         <span className="phone-chip">
           <span className="phone-dot" aria-hidden />

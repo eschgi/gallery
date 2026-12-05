@@ -79,7 +79,7 @@ pub(crate) fn finish(folder: &Path, record: &UploadRecord) -> io::Result<Finishe
 fn place(data: &Path, target: &Path) -> io::Result<()> {
     match platform::rename_no_replace(data, target) {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            let temporary = target.with_file_name(format!(".{}.gallery-copy", super::tus::random_id()?));
+            let temporary = target.with_file_name(format!(".{}.shoebox-copy", super::tus::random_id()?));
             // Flushed through a handle that may write: Windows flushes no file opened only to read.
             let copied =
                 fs::copy(data, &temporary).and_then(|_| File::options().write(true).open(&temporary)?.sync_all());

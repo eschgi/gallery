@@ -87,7 +87,7 @@ export function buildLocale(language: Language, regionLocale: string): string {
   }
 }
 
-/** `Same as Windows`: the first of Windows' display languages that Gallery speaks, else English. */
+/** `Same as Windows`: the first of Windows' display languages that Shoebox speaks, else English. */
 export function resolveLanguage(choice: string, uiLanguages: readonly string[]): Language {
   if (choice === "en" || choice === "de" || choice === "it") {
     return choice;

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Captures the key screens on the mock backend for review (the timeline and its menu Show, Gallery's menu on a
+// Captures the key screens on the mock backend for review (the timeline and its menu Show, Shoebox's menu on a
 // right-click, a day selected, the timeline by month, the viewer, a slideshow, Albums, Folders with a folder dragged
 // onto another and a long move, the search window and its page of results, From phone, Settings and the first start),
 // in English and the timeline, Folders and From phone in German and Italian, where longer words find a button too
-// narrow; and the phone's page, from its build (npm run build), with Gallery's answers stood in for:
+// narrow; and the phone's page, from its build (npm run build), with Shoebox's answers stood in for:
 //
 //     node scripts/screenshots.mjs <folder>
 //
@@ -22,7 +22,7 @@ const { chromium } = require("playwright");
 
 const uiDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDirectory = path.resolve(process.argv[2] ?? "screenshots");
-const base = process.env.GALLERY_UI_URL ?? "http://localhost:27320/";
+const base = process.env.SHOEBOX_UI_URL ?? "http://localhost:27320/";
 
 async function reachable(url) {
   try {
@@ -85,7 +85,7 @@ async function openTimeline(page, query) {
 const PHONE_TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
 
 /**
- * The phone's page from dist/phone at a made-up address, with Gallery's answers stood in for: `/api/info` says what
+ * The phone's page from dist/phone at a made-up address, with Shoebox's answers stood in for: `/api/info` says what
  * `info` holds, a password given is right, and every file is taken at once.
  */
 async function phonePage(browser, info, language) {
@@ -100,7 +100,7 @@ async function phonePage(browser, info, language) {
   const page = await context.newPage();
   let allowed = info.allowed;
   let uploads = 0;
-  await page.route("http://gallery.test/**", async (route) => {
+  await page.route("http://shoebox.test/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.pathname === "/api/info") {
@@ -128,7 +128,7 @@ async function phonePage(browser, info, language) {
       headers: { "content-type": PHONE_TYPES[path.extname(file)] ?? "application/octet-stream" },
     });
   });
-  await page.goto("http://gallery.test/");
+  await page.goto("http://shoebox.test/");
   return { context, page };
 }
 
@@ -156,7 +156,7 @@ async function main() {
     await capture(page, "show");
     await page.keyboard.press("Escape");
 
-    // Gallery's menu on a right-click, with Add to album open beside it; the click selected the photo.
+    // Shoebox's menu on a right-click, with Add to album open beside it; the click selected the photo.
     const pressed = await centre(page.locator(".tile").nth(2));
     await page.mouse.click(pressed.x, pressed.y, { button: "right" });
     await page.waitForSelector(".context-menu[data-placed]");

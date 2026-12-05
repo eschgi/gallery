@@ -29,7 +29,7 @@ export function copyMessage(t: Dictionary, report: CopyReport, asked: Asked): st
   return report.failed > 0 ? `${done} · ${t.copyFailed(report.failed)}` : done;
 }
 
-/** Also what was in that folder already, and, moved out of the library, that Gallery no longer shows it. */
+/** Also what was in that folder already, and, moved out of the library, that Shoebox no longer shows it. */
 export function moveMessage(t: Dictionary, report: MoveReport, asked: Asked): string {
   if (report.stopped) {
     // Folders alone stay whole where they were.

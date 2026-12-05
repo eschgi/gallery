@@ -1,4 +1,4 @@
-//! When Gallery cannot start: a message box that says so, in the language Windows speaks, since the UI that would put it
+//! When Shoebox cannot start: a message box that says so, in the language Windows speaks, since the UI that would put it
 //! into words never came up. The only words the app itself shows, in English, German and Italian as the UI's are.
 
 use std::path::Path;
@@ -9,19 +9,19 @@ struct Words {
 }
 
 const ENGLISH: Words = Words {
-    failed: "Gallery could not start.",
+    failed: "Shoebox could not start.",
     log: "Details are in the log in",
 };
 const GERMAN: Words = Words {
-    failed: "Gallery konnte nicht gestartet werden.",
+    failed: "Shoebox konnte nicht gestartet werden.",
     log: "Details stehen im Protokoll in",
 };
 const ITALIAN: Words = Words {
-    failed: "Impossibile avviare Gallery.",
+    failed: "Impossibile avviare Shoebox.",
     log: "I dettagli sono nel registro in",
 };
 
-/// Shows why Gallery cannot start, with where its log is when the data folder is known, and writes it to the console.
+/// Shows why Shoebox cannot start, with where its log is when the data folder is known, and writes it to the console.
 pub fn report_failure(error: &str, data_dir: Option<&Path>) {
     let language = sys_locale::get_locale().unwrap_or_default();
     let words = words_for(&language);
@@ -32,7 +32,7 @@ pub fn report_failure(error: &str, data_dir: Option<&Path>) {
     eprintln!("{text}");
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
-        .set_title("Gallery")
+        .set_title("Shoebox")
         .set_description(text)
         .set_buttons(rfd::MessageButtons::Ok)
         .show();
@@ -57,9 +57,9 @@ mod tests {
 
     #[test]
     fn speaks_windows_language_or_english() {
-        assert_eq!(words_for("de-CH").failed, "Gallery konnte nicht gestartet werden.");
-        assert_eq!(words_for("it_IT.UTF-8").failed, "Impossibile avviare Gallery.");
-        assert_eq!(words_for("fr-FR").failed, "Gallery could not start.");
-        assert_eq!(words_for("").failed, "Gallery could not start.");
+        assert_eq!(words_for("de-CH").failed, "Shoebox konnte nicht gestartet werden.");
+        assert_eq!(words_for("it_IT.UTF-8").failed, "Impossibile avviare Shoebox.");
+        assert_eq!(words_for("fr-FR").failed, "Shoebox could not start.");
+        assert_eq!(words_for("").failed, "Shoebox could not start.");
     }
 }

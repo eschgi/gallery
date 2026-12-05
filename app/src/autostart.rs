@@ -1,7 +1,7 @@
-//! Starting with Windows (Settings, *Window*): the current user's startup entry, which runs `Gallery.exe --background`
-//! at sign-in. Windows' own *Startup apps* lists it and can switch it off there, and what Gallery shows follows Windows.
-//! Only an installed Gallery offers it: not a portable copy, a development build, one whose data folder
-//! `GALLERY_DATA_DIR` names, or Gallery off Windows.
+//! Starting with Windows (Settings, *Window*): the current user's startup entry, which runs `Shoebox.exe --background`
+//! at sign-in. Windows' own *Startup apps* lists it and can switch it off there, and what Shoebox shows follows Windows.
+//! Only an installed Shoebox offers it: not a portable copy, a development build, one whose data folder
+//! `SHOEBOX_DATA_DIR` names, or Shoebox off Windows.
 
 use std::path::Path;
 
@@ -9,17 +9,17 @@ use serde::Serialize;
 
 use crate::platform;
 
-/// The argument Windows starts Gallery with: in the notification area, without its window.
+/// The argument Windows starts Shoebox with: in the notification area, without its window.
 pub const BACKGROUND_ARGUMENT: &str = "--background";
 
 /// The entry's name among the current user's startup entries.
-const ENTRY_NAME: &str = "Gallery";
+const ENTRY_NAME: &str = "Shoebox";
 
-/// Whether Gallery starts with Windows, as Settings shows it.
+/// Whether Shoebox starts with Windows, as Settings shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartupState {
-    /// Whether this Gallery can start with Windows at all.
+    /// Whether this Shoebox can start with Windows at all.
     pub available: bool,
     /// Whether it does: its entry is there, runs this program, and Windows has not switched it off.
     pub enabled: bool,
@@ -33,16 +33,16 @@ pub fn state() -> StartupState {
     }
 }
 
-/// Makes Gallery start with Windows, or not. Turned on here, it is on in Windows' *Startup apps* too.
+/// Makes Shoebox start with Windows, or not. Turned on here, it is on in Windows' *Startup apps* too.
 pub fn set(on: bool) -> Result<StartupState, String> {
     if !available() {
-        return Err("this Gallery does not start with Windows: it is portable or a development build".into());
+        return Err("this Shoebox does not start with Windows: it is portable or a development build".into());
     }
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
     let command = on.then(|| command_for(&program));
     platform::set_startup_entry(ENTRY_NAME, command.as_deref()).map_err(|error| error.to_string())?;
     log::info!(
-        "Gallery {} with Windows",
+        "Shoebox {} with Windows",
         if on { "starts" } else { "no longer starts" }
     );
     Ok(state())
@@ -69,7 +69,7 @@ fn command_for(program: &Path) -> String {
 }
 
 /// Whether an entry's command runs this program: its program part, quoted or not, compared without case as Windows
-/// compares paths. An entry left by a Gallery installed elsewhere is not this one's.
+/// compares paths. An entry left by a Shoebox installed elsewhere is not this one's.
 fn runs_program(command: &str, program: &Path) -> bool {
     let command = command.trim();
     let named = match command.strip_prefix('"') {
@@ -93,22 +93,22 @@ mod tests {
 
     #[test]
     fn the_command_runs_this_program_in_the_background() {
-        let program = Path::new(r"C:\Users\Anna\AppData\Local\Programs\Gallery\Gallery.exe");
+        let program = Path::new(r"C:\Users\Anna\AppData\Local\Programs\Shoebox\Shoebox.exe");
         let command = command_for(program);
         assert_eq!(
             command,
-            r#""C:\Users\Anna\AppData\Local\Programs\Gallery\Gallery.exe" --background"#
+            r#""C:\Users\Anna\AppData\Local\Programs\Shoebox\Shoebox.exe" --background"#
         );
         assert!(runs_program(&command, program));
         assert!(runs_program(
-            r#""c:\users\anna\appdata\local\programs\gallery\GALLERY.EXE" --background"#,
+            r#""c:\users\anna\appdata\local\programs\shoebox\SHOEBOX.EXE" --background"#,
             program
         ));
         assert!(runs_program(
-            r"C:\Users\Anna\AppData\Local\Programs\Gallery\Gallery.exe",
+            r"C:\Users\Anna\AppData\Local\Programs\Shoebox\Shoebox.exe",
             program
         ));
-        assert!(!runs_program(r#""D:\Old\Gallery\Gallery.exe" --background"#, program));
+        assert!(!runs_program(r#""D:\Old\Shoebox\Shoebox.exe" --background"#, program));
         assert!(!runs_program("", program));
         assert!(!runs_program(r#""" --background"#, program));
     }

@@ -137,7 +137,7 @@ fn migrate(connection: &Connection, kind: Kind) -> Result<()> {
     let version = usize::try_from(version).unwrap_or(usize::MAX);
     if version > migrations.len() {
         return Err(Error::Invalid(format!(
-            "the database is of a newer Gallery (schema {version}, this one knows {})",
+            "the database is of a newer Shoebox (schema {version}, this one knows {})",
             migrations.len()
         )));
     }

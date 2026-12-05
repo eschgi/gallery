@@ -34,13 +34,13 @@ describe("what Move to… tells", () => {
   it("says when the folder is outside the library, in every language", () => {
     const outside = report({ moved: 1, inLibrary: false, destination: "E:\\Archive" });
     expect(moveMessage(en, outside, items(1))).toBe(
-      "Moved 1 item to E:\\Archive. That folder is not in the library, so Gallery no longer shows it.",
+      "Moved 1 item to E:\\Archive. That folder is not in the library, so Shoebox no longer shows it.",
     );
     expect(moveMessage(createI18n("de", "").t, outside, items(1))).toBe(
-      "1 Element nach E:\\Archive verschoben. Der Ordner gehört nicht zur Bibliothek, darum zeigt Gallery es nicht mehr.",
+      "1 Element nach E:\\Archive verschoben. Der Ordner gehört nicht zur Bibliothek, darum zeigt Shoebox es nicht mehr.",
     );
     expect(moveMessage(createI18n("it", "").t, { ...outside, moved: 2 }, items(2))).toBe(
-      "2 elementi spostati in E:\\Archive. La cartella non fa parte della raccolta, quindi Gallery non li mostra più.",
+      "2 elementi spostati in E:\\Archive. La cartella non fa parte della raccolta, quindi Shoebox non li mostra più.",
     );
   });
 });

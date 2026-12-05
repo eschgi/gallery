@@ -1,9 +1,9 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Gallery",
-  "mainBinaryName": "Gallery",
+  "productName": "Shoebox",
+  "mainBinaryName": "Shoebox",
   "version": "0.1.0",
-  "identifier": "com.eschgi.gallery",
+  "identifier": "com.eschgi.shoebox",
   "build": {
     "frontendDist": "../ui/dist",
     "devUrl": "http://localhost:27320",
@@ -22,7 +22,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Gallery",
+        "title": "Shoebox",
         "width": 1440,
         "height": 900,
         "minWidth": 960,

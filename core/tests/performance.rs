@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use common::TestLibrary;
-use gallery_core::{AlbumRef, SearchFilter, SearchQuery, ShowFilter, SortField, SortOrder, TimelineQuery};
 use rusqlite::params;
+use shoebox_core::{AlbumRef, SearchFilter, SearchQuery, ShowFilter, SortField, SortOrder, TimelineQuery};
 
 const ITEMS: i64 = 100_000;
 const FOLDERS: i64 = 500;

@@ -132,7 +132,7 @@ export interface MockFile {
   folderPath: string;
   kind: FileKind;
   sizeBytes: number;
-  /** When Gallery first found it, RFC 3339. */
+  /** When Shoebox first found it, RFC 3339. */
   addedAt: string;
   modifiedAt: string;
   stamp: number;

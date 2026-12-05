@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 
-use gallery_core::{ErrorCode, Library, ThumbnailSize};
+use shoebox_core::{ErrorCode, Library, ThumbnailSize};
 use tauri::http::{Request, Response, StatusCode, Uri, header};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 

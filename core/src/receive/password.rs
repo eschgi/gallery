@@ -11,7 +11,7 @@ pub(crate) const ITERATIONS: u32 = 600_000;
 
 const BLOCK: usize = 64;
 
-/// A password as Gallery keeps it.
+/// A password as Shoebox keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PasswordHash {

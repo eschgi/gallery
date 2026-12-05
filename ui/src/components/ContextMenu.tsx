@@ -1,4 +1,4 @@
-// Gallery's own menu at a point: a right-click's, a press held's, a finger held's, the menu key's. Each action shows
+// Shoebox's own menu at a point: a right-click's, a press held's, a finger held's, the menu key's. Each action shows
 // its key at its end, the one a double-click does in bold; a submenu opens beside it. It closes on a press elsewhere,
 // Esc, a scroll and when the window loses the focus, and gives the focus back to what had it. Up and Down go through
 // it, Right opens a submenu and Left closes it.

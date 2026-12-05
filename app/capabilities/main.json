@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "What Gallery's window may do: the app's own commands, listening to its events, and three calls on itself: show, give the native title bar the theme's light or dark, and fill the screen. No file system, dialog or shell access of its own: the app's commands do that in Rust.",
+  "description": "What Shoebox's window may do: the app's own commands, listening to its events, and three calls on itself: show, give the native title bar the theme's light or dark, and fill the screen. No file system, dialog or shell access of its own: the app's commands do that in Rust.",
   "windows": [
     "main"
   ],

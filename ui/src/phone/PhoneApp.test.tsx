@@ -84,7 +84,7 @@ describe("the phone's page", () => {
     const user = userEvent.setup();
     const sender = start();
     expect(await screen.findByRole("heading", { name: "Send to ANNA-PC" })).toBeInTheDocument();
-    expect(screen.getByText("Pictures › From phone, in Gallery’s timeline")).toBeInTheDocument();
+    expect(screen.getByText("Pictures › From phone, in Shoebox’s timeline")).toBeInTheDocument();
     expect(screen.getByText("Downloads › From phone")).toBeInTheDocument();
     expect(screen.getByText("ANNA-PC")).toBeInTheDocument();
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -137,11 +137,11 @@ describe("the phone's page", () => {
     expect(sender.cleared).toBe(1);
   });
 
-  it("says so when Gallery does not answer, and tries again", async () => {
+  it("says so when Shoebox does not answer, and tries again", async () => {
     const user = userEvent.setup();
     let calls = 0;
     start({}, { info: () => (++calls === 1 ? Promise.reject(new Error("offline")) : Promise.resolve(INFO)) }, ["it"]);
-    expect(await screen.findByRole("heading", { name: "Gallery non risponde" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Shoebox non risponde" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Riprova" }));
     expect(await screen.findByRole("heading", { name: "Invia a ANNA-PC" })).toBeInTheDocument();
   });
@@ -162,7 +162,7 @@ describe("the phone's page", () => {
     });
     expect(screen.getByRole("heading", { name: "2 files sent" })).toBeInTheDocument();
     expect(
-      screen.getByText("They are on ANNA-PC now: the photos and videos in Gallery’s timeline, the rest in Downloads › From phone."),
+      screen.getByText("They are on ANNA-PC now: the photos and videos in Shoebox’s timeline, the rest in Downloads › From phone."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/waits on ANNA-PC/)).not.toBeInTheDocument();
   });

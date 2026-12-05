@@ -1,4 +1,4 @@
-# cargo-about's settings for the Rust crates Gallery.exe ships (licenses.mjs beside this file runs it). A crate under a
+# cargo-about's settings for the Rust crates Shoebox.exe ships (licenses.mjs beside this file runs it). A crate under a
 # license not accepted here fails the list, and with it the release ZIP: taking one in is a decision, not a fix.
 
 # Licenses that ask for their text and the copyright to go with the program, and no more.
@@ -27,6 +27,6 @@ targets = ["x86_64-pc-windows-msvc"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
 
-# Gallery's own crates (publish = false) are what the list is for, not on it.
+# Shoebox's own crates (publish = false) are what the list is for, not on it.
 [private]
 ignore = true

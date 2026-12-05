@@ -1,4 +1,4 @@
-"""Procedural stand-in photos for the gallery mockups: landscapes, cities at night, fields, the sky.
+"""Procedural stand-in photos for the Shoebox mockups: landscapes, cities at night, fields, the sky.
 
 No people, no real places, nothing copied: every image is drawn from gradients, noise and shapes, so the mockups can
 show a photo library without using anyone's pictures.

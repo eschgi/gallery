@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use gallery_core::{FileKind, IndexState, Library, LibraryEvent, ShowFilter, TimelineQuery};
 use image::{Rgb, RgbImage};
+use shoebox_core::{FileKind, IndexState, Library, LibraryEvent, ShowFilter, TimelineQuery};
 
 /// A JPEG's EXIF, as far as the tests need it.
 #[derive(Default, Clone)]

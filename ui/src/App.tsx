@@ -1,4 +1,4 @@
-// Gallery's UI: loads the system's facts and the settings, then shows the first start or the library. The window
+// Shoebox's UI: loads the system's facts and the settings, then shows the first start or the library. The window
 // starts hidden and is shown once the first screen has drawn.
 
 // The frame's styles before the screens' own.
@@ -119,7 +119,7 @@ function Library() {
 }
 
 /**
- * The first time the window is closed while Gallery stays in the notification area, the app asks the UI to say so
+ * The first time the window is closed while Shoebox stays in the notification area, the app asks the UI to say so
  * (`close-requested`) before the window hides; afterwards it hides at once.
  */
 function CloseHint() {
@@ -133,7 +133,7 @@ function CloseHint() {
     () =>
       backend.onCloseRequested(() => {
         setAsked(true);
-        // Offered here once, unticked, to a Gallery that can start with Windows and does not yet.
+        // Offered here once, unticked, to a Shoebox that can start with Windows and does not yet.
         backend.startupState().then(setStartup, () => undefined);
       }),
     [backend],
@@ -144,7 +144,7 @@ function CloseHint() {
   const answer = (quit: boolean) => {
     setAsked(false);
     update({ closeHintShown: true });
-    // Set before Gallery quits or hides, so that quitting cannot cut it short.
+    // Set before Shoebox quits or hides, so that quitting cannot cut it short.
     const started = startWithWindows ? backend.setStartWithWindows(true) : Promise.resolve();
     void started
       .catch(() => undefined)
@@ -156,7 +156,7 @@ function CloseHint() {
       title={t.closeHintTitle}
       detail={t.closeHintDetail}
       confirmLabel={t.closeHintOk}
-      cancelLabel={t.quitGallery}
+      cancelLabel={t.quitShoebox}
       onConfirm={() => answer(false)}
       onCancel={() => answer(true)}
       onDismiss={() => setAsked(false)}
@@ -228,7 +228,7 @@ function BootFailed({ backend, error, onRetry }: { backend: Backend; error: unkn
 
 type Boot = { system: SystemInfo; settings: Settings; attempt: number } | { error: unknown; attempt: number };
 
-/** No menu of the browser's: a right-click shows Gallery's own menu where it has one, else nothing; a field and text
+/** No menu of the browser's: a right-click shows Shoebox's own menu where it has one, else nothing; a field and text
  * that can be selected keep the browser's, for Copy and Paste. */
 function noBrowserMenu(event: MouseEvent) {
   const target = event.target;

@@ -5,10 +5,10 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use gallery_core::{PageAsset, PageAssets, ReceiveSetup};
+use shoebox_core::{PageAsset, PageAssets, ReceiveSetup};
 use tauri::AppHandle;
 
-/// Gallery receives on 27330; a development build on 27331, so that it runs beside an installed Gallery.
+/// Shoebox receives on 27330; a development build on 27331, so that it runs beside an installed Shoebox.
 pub const PORT: u16 = if cfg!(debug_assertions) { 27331 } else { 27330 };
 
 pub fn setup(app: &AppHandle, language: &str) -> ReceiveSetup {

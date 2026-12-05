@@ -46,7 +46,7 @@ export interface CellHandlers {
   onOpenTile(pressed: Pressed): void;
   /** Its circle: one more or one less, with Shift all up to it. */
   onCircle(pressed: Pressed, shift: boolean): void;
-  /** A right-click, a finger held, Shift F10 or the menu key: Gallery's menu at a point, or it selected, as set. */
+  /** A right-click, a finger held, Shift F10 or the menu key: Shoebox's menu at a point, or it selected, as set. */
   onTileMenu(pressed: Pressed, at: MenuPoint, way: MenuWay): void;
   /** The page Folders at the folder a file is in, the file selected. */
   onShowFile(fileId: number, folderId: number): void;

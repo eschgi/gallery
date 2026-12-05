@@ -173,7 +173,7 @@ describe("the timeline", () => {
 });
 
 describe("clicks", () => {
-  it("opens Gallery's menu with a right-click, for the tile or for all that is selected", async () => {
+  it("opens Shoebox's menu with a right-click, for the tile or for all that is selected", async () => {
     const user = userEvent.setup();
     start();
     const tiles = await screen.findAllByRole("button", { name: /^(Photo|Video) of / });
@@ -476,7 +476,7 @@ describe("from phone", () => {
     expect(screen.getAllByText("Concert tickets.pdf").length).toBeGreaterThan(0);
     expect(screen.getByText("Files go to Downloads › From phone and show up in Folders. The phone’s page has to stay open until it is done.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show the code" }));
-    expect(screen.getByRole("img", { name: "Code that opens Gallery’s page on the phone" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Code that opens Shoebox’s page on the phone" })).toBeInTheDocument();
     expect(screen.getByText("Home")).toBeInTheDocument();
     expect(screen.getByText("192.168.1.23:27330")).toBeInTheDocument();
 
@@ -552,12 +552,12 @@ describe("from phone", () => {
     expect(screen.getByText("The phone asks for the password once.")).toBeInTheDocument();
   });
 
-  it("says once that closing leaves Gallery in the notification area", async () => {
+  it("says once that closing leaves Shoebox in the notification area", async () => {
     const user = userEvent.setup();
     const mock = start();
     await screen.findByRole("heading", { level: 1, name: "Timeline" });
     mock.requestClose();
-    const hint = await screen.findByRole("dialog", { name: "Gallery stays in the notification area" });
+    const hint = await screen.findByRole("dialog", { name: "Shoebox stays in the notification area" });
     await user.click(within(hint).getByRole("button", { name: "OK" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await expect.poll(() => mock.windowHidden).toBe(true);
@@ -571,8 +571,8 @@ describe("from phone", () => {
     const mock = start();
     await screen.findByRole("heading", { level: 1, name: "Timeline" });
     mock.requestClose();
-    const hint = await screen.findByRole("dialog", { name: "Gallery stays in the notification area" });
-    const option = await within(hint).findByRole("checkbox", { name: "Also start Gallery with Windows" });
+    const hint = await screen.findByRole("dialog", { name: "Shoebox stays in the notification area" });
+    const option = await within(hint).findByRole("checkbox", { name: "Also start Shoebox with Windows" });
     expect(option).not.toBeChecked();
     await user.click(option);
     await user.click(within(hint).getByRole("button", { name: "OK" }));
@@ -580,7 +580,7 @@ describe("from phone", () => {
     expect((await mock.startupState()).enabled).toBe(true);
   });
 
-  it("starts with Windows from Settings, and only where Gallery can", async () => {
+  it("starts with Windows from Settings, and only where Shoebox can", async () => {
     const user = userEvent.setup();
     const mock = start();
     await user.click(await screen.findByRole("button", { name: "Settings" }));
@@ -591,14 +591,14 @@ describe("from phone", () => {
     expect((await mock.startupState()).enabled).toBe(true);
   });
 
-  it("offers no start with Windows to a portable Gallery", async () => {
+  it("offers no start with Windows to a portable Shoebox", async () => {
     const user = userEvent.setup();
     const mock = start({ startup: { available: false } });
     await user.click(await screen.findByRole("button", { name: "Settings" }));
     await screen.findByRole("switch", { name: "Stay in the notification area" });
     expect(screen.queryByRole("switch", { name: "Start with Windows" })).not.toBeInTheDocument();
     mock.requestClose();
-    const hint = await screen.findByRole("dialog", { name: "Gallery stays in the notification area" });
+    const hint = await screen.findByRole("dialog", { name: "Shoebox stays in the notification area" });
     expect(within(hint).queryByRole("checkbox")).not.toBeInTheDocument();
   });
 });
@@ -793,7 +793,7 @@ describe("search", () => {
 describe("the first start", () => {
   it("offers Windows' folders, counted, in Windows' language", async () => {
     start({ firstRun: true, language: "it" });
-    expect(await screen.findByRole("heading", { name: "Benvenuto in Gallery" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Benvenuto in Shoebox" })).toBeInTheDocument();
     expect(screen.getByText("Immagini")).toBeInTheDocument();
     expect(await screen.findByText("1011 file")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Inizia" })).toBeEnabled();

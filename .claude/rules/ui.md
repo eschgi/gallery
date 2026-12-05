@@ -61,7 +61,7 @@ paths:
   shares, so a new tile or a new way to click goes through both. Ctrl, Shift, the double-click, Enter and Space stay as
   they are whatever is set. A double-click counts only where both of its clicks were (`countsHere`,
   `src/components/doubleClick.ts`): a second click on what the first one opened does nothing. A press held is
-  `holdPress` (`src/clicks/press.ts`), which swallows the click its release makes. Gallery's menu is
+  `holdPress` (`src/clicks/press.ts`), which swallows the click its release makes. Shoebox's menu is
   `src/components/ContextMenu.tsx`; a tile's entries are made in `TimelineView.tsx`, a folder's in
   `src/folders/folderMenu.tsx`; the browser's own menu shows only in fields and in `.selectable` text (`App.tsx`).
 - A day's files follow its items as tiles of one size (`cellFor`), their padding reaching into the margin so that

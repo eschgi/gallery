@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use common::{Exif, TestLibrary, id_of, other_files, timeline_ids, write_jpeg};
-use gallery_core::{
+use shoebox_core::{
     AlbumRef, ErrorCode, FileKind, Library, Selection, SettingsPatch, ShowFilter, SortField, SortOrder, Target,
     TimelineQuery, Transfer,
 };
@@ -326,7 +326,7 @@ fn files_and_folders_are_made_moved_renamed_copied_and_recycled() {
 fn what_is_dropped_from_explorer_is_copied_in_and_a_stop_keeps_what_came() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use gallery_core::TransferProgress;
+    use shoebox_core::TransferProgress;
 
     let test = TestLibrary::new();
     no_watching(&test);

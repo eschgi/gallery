@@ -4,7 +4,7 @@
 
 import type { ClickPreset, ClickSettings, HoldTime } from "../api/types";
 
-/** As in Explorer, the default: one click selects, a double-click opens, a right-click opens Gallery's menu. */
+/** As in Explorer, the default: one click selects, a double-click opens, a right-click opens Shoebox's menu. */
 export const EXPLORER_CLICKS: ClickSettings = {
   preset: "explorer",
   photoClick: "select",
@@ -113,7 +113,7 @@ export function spaceAct(keys: { ctrl: boolean; shift: boolean }): ClickAct {
 /** What a tile's menu was asked for with: the right mouse button, a finger or a pen held, or the keyboard. */
 export type MenuWay = "right" | "touch" | "key";
 
-/** What asking for a tile's menu does: Gallery's menu, or the tile selected (one more or one less), as set. */
+/** What asking for a tile's menu does: Shoebox's menu, or the tile selected (one more or one less), as set. */
 export function menuAct(clicks: ClickSettings, way: MenuWay): "menu" | "toggle" {
   if (way === "right") {
     return clicks.rightClick === "select" ? "toggle" : "menu";

@@ -6,7 +6,7 @@ mod common;
 use std::time::{Duration, SystemTime};
 
 use common::{Exif, TestLibrary, Video, id_of, write_heic, write_jpeg, write_png, write_video};
-use gallery_core::{ItemKind, TakenSource};
+use shoebox_core::{ItemKind, TakenSource};
 
 /// 2024-05-24T08:00:00Z.
 const MOVIE_HEADER_UNIX: i64 = 1_716_537_600;
@@ -210,7 +210,7 @@ fn the_day_is_the_one_where_it_was_taken() {
     test.library.start();
     test.library.add_library_folders(&[photos]).unwrap();
     test.wait_until_idle();
-    let timeline = test.library.timeline(&gallery_core::TimelineQuery::default()).unwrap();
+    let timeline = test.library.timeline(&shoebox_core::TimelineQuery::default()).unwrap();
     assert_eq!(timeline.groups.len(), 1);
     assert_eq!(timeline.groups[0].day.as_deref(), Some("2024-05-21"));
     assert_eq!(timeline.groups[0].items[0].4, 23 * 60 + 30);

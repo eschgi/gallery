@@ -390,7 +390,7 @@ mark.hit {
   color: var(--text-3);
 }
 
-/* Gallery's own menu at a point (components/ContextMenu.tsx): placed inside the window once measured. */
+/* Shoebox's own menu at a point (components/ContextMenu.tsx): placed inside the window once measured. */
 .context-menu {
   position: fixed;
   z-index: 60;

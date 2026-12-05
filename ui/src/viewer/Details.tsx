@@ -1,5 +1,5 @@
 // The details beside the viewer: when it was taken and where that date comes from, the camera, a video's picture and
-// sound and how Gallery plays it, the file, the place, the albums it is in, and when the file changed and Gallery found
+// sound and how Shoebox plays it, the file, the place, the albums it is in, and when the file changed and Shoebox found
 // it.
 
 import {

@@ -1,5 +1,5 @@
 // Sending from the phone: Uppy without its own screens, as in Share (https://github.com/eschgi/share, web/src/
-// uploader.ts). tus sends each file in pieces of the size Gallery says, three files at a time, and tries a failed piece
+// uploader.ts). tus sends each file in pieces of the size Shoebox says, three files at a time, and tries a failed piece
 // again after 0, 1, 3, 5, 10, 20, 30 and 60 seconds; an answer that trying again cannot change ends the file instead.
 // Golden Retriever keeps the queue when the page closes: files of up to 20 MiB come back by themselves, larger ones
 // must be chosen again and go on where they stopped (a service worker would keep those too, but needs HTTPS).
@@ -69,7 +69,7 @@ export interface Sender {
 }
 
 export interface SenderEvents {
-  /** Gallery no longer takes this phone's session: it gives the password again, or opens the page anew. */
+  /** Shoebox no longer takes this phone's session: it gives the password again, or opens the page anew. */
   onSessionEnded(code: string | undefined): void;
 }
 
@@ -78,7 +78,7 @@ const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000, 20000, 30000, 60000, 60000, 60
 /** No byte for this long while files wait: the PC is not answering. */
 const STALLED_MS = 12_000;
 
-/** The error code in Gallery's JSON answer: `{"error": {"code": …}}`. */
+/** The error code in Shoebox's JSON answer: `{"error": {"code": …}}`. */
 export function errorCode(body: string | undefined | null): string | undefined {
   if (!body) {
     return undefined;
@@ -108,7 +108,7 @@ export function refusal(status: number, code: string | undefined): Failure | nul
   return null;
 }
 
-/** The batch a file was chosen in: Gallery's page From phone says "sending 9 of 14" from it. */
+/** The batch a file was chosen in: Shoebox's page From phone says "sending 9 of 14" from it. */
 interface Batch {
   id: string;
   files: number;
@@ -122,7 +122,7 @@ function batchId(): string {
 }
 
 export function createSender(info: PhoneInfo, events: SenderEvents, keepQueue = true): Sender {
-  const uppy = new Uppy<Meta, Body>({ id: "gallery", autoProceed: false, allowMultipleUploadBatches: true });
+  const uppy = new Uppy<Meta, Body>({ id: "shoebox", autoProceed: false, allowMultipleUploadBatches: true });
   const failures = new Map<string, Failure>();
   const listeners = new Set<() => void>();
   let allowed = info.allowed;

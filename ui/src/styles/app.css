@@ -50,9 +50,6 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 .brand-name {

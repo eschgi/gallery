@@ -1,5 +1,5 @@
 #!/bin/bash
-# SessionStart hook: install the Linux libraries Tauri builds against, for Gallery on Claude Code on the web.
+# SessionStart hook: install the Linux libraries Tauri builds against, for Shoebox on Claude Code on the web.
 #
 # Only runs in remote (web) sessions. Idempotent: does nothing when the libraries are installed.
 set -euo pipefail

@@ -6,7 +6,6 @@ import {
   BookImage,
   CircleCheck,
   FolderTree,
-  Image as ImageIcon,
   Images,
   LoaderCircle,
   PanelLeftClose,
@@ -32,6 +31,7 @@ import {
 import { useReceive } from "../state/receive";
 import { AlbumCover } from "../timeline/AlbumPicker";
 import { NameDialog } from "./Dialog";
+import { Logo } from "./Logo";
 
 /** The sidebar's way into the search window, which Ctrl K opens from any page too. */
 function SearchButton({ onSearch }: { onSearch(): void }) {
@@ -260,7 +260,7 @@ function ProgressRing({ onExpand }: { onExpand(): void }) {
   );
 }
 
-const RAIL_KEY = "gallery.sidebar.rail";
+const RAIL_KEY = "shoebox.sidebar.rail";
 
 /** Whether the sidebar was left collapsed, which this PC remembers. */
 function useRail(): [boolean, (rail: boolean) => void] {
@@ -320,9 +320,9 @@ export function Sidebar({ onSearch }: { onSearch(): void }) {
     <aside className="sidebar" data-rail={rail || undefined}>
       <div className="sidebar-brand">
         <span className="brand-mark">
-          <ImageIcon size={17} strokeWidth={2.25} aria-hidden />
+          <Logo size={30} />
         </span>
-        <span className="brand-name">Gallery</span>
+        <span className="brand-name">Shoebox</span>
       </div>
       <SearchButton onSearch={onSearch} />
       <nav className="sidebar-nav">

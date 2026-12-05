@@ -1,9 +1,10 @@
 // The first start: the folders to show, each counted through all its subfolders, albums from folders and watching,
 // and Start. Browsing starts at once while indexing runs.
 
-import { Folder, FolderPlus, Globe, Image as ImageIcon } from "lucide-react";
+import { Folder, FolderPlus, Globe } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FolderCount, SuggestedFolderKind } from "../api/types";
+import { Logo } from "../components/Logo";
 import { LANGUAGES, type Language } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
 import { errorText, useBackend, useLibrary, useSettings, useSystem, useToast } from "../state/app";
@@ -121,7 +122,7 @@ export function FirstStart() {
       <div className="first-start-column">
         <div className="first-start-top">
           <span className="first-start-icon">
-            <ImageIcon size={26} strokeWidth={2.25} aria-hidden />
+            <Logo size={56} />
           </span>
           <div className="segmented" role="group" aria-label={t.language}>
             <Globe size={15} strokeWidth={2} className="segmented-icon" aria-hidden />

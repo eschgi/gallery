@@ -137,22 +137,22 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = Get-ChildItem out -Filter 'Gallery-*-windows-x64.zip' | Select-Object -First 1
+          $zip = Get-ChildItem out -Filter 'Shoebox-*-windows-x64.zip' | Select-Object -First 1
           $unzipped = Join-Path $env:RUNNER_TEMP 'unzipped'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unzipped
-          $directory = Join-Path $env:RUNNER_TEMP 'Programs\Gallery'
+          $directory = Join-Path $env:RUNNER_TEMP 'Programs\Shoebox'
 
           # Windows PowerShell 5.1 installs, as most users' PCs run it.
           powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $unzipped 'install.ps1') -Quiet -InstallDirectory $directory -DesktopShortcut
           if ($LASTEXITCODE -ne 0) { throw "install.ps1 ended with exit code $LASTEXITCODE" }
-          foreach ($file in 'Gallery.exe', 'uninstall.ps1', 'README.txt', 'LICENSES.txt', 'en\install.psd1', 'de\install.psd1', 'it\install.psd1') {
+          foreach ($file in 'Shoebox.exe', 'uninstall.ps1', 'README.txt', 'LICENSES.txt', 'en\install.psd1', 'de\install.psd1', 'it\install.psd1') {
             if (-not (Test-Path (Join-Path $directory $file))) { throw "$file was not installed" }
           }
-          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Gallery'
-          Write-Host "Settings > Apps lists Gallery $($entry.DisplayVersion) in $($entry.InstallLocation)"
-          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Gallery.lnk'))) { throw 'No Start menu shortcut' }
+          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Shoebox'
+          Write-Host "Settings > Apps lists Shoebox $($entry.DisplayVersion) in $($entry.InstallLocation)"
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Shoebox.lnk'))) { throw 'No Start menu shortcut' }
 
-          # Windows counts as visible windows of Gallery's that are never drawn (tao's for its event loop, the single
+          # Windows counts as visible windows of Shoebox's that are never drawn (tao's for its event loop, the single
           # instance's): its own window is told apart by its title, and its WebView by the msedgewebview2.exe it starts.
           Add-Type -TypeDefinition @'
           using System;
@@ -160,7 +160,7 @@ jobs:
           using System.Runtime.InteropServices;
           using System.Text;
 
-          public static class GalleryWindows
+          public static class ShoeboxWindows
           {
               private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
 
@@ -198,82 +198,82 @@ jobs:
               }
           }
           '@
-          function Test-GalleryWindow([System.Diagnostics.Process] $process, [bool] $visibleOnly) {
-            [GalleryWindows]::Titles($process.Id, $visibleOnly) -contains 'Gallery'
+          function Test-ShoeboxWindow([System.Diagnostics.Process] $process, [bool] $visibleOnly) {
+            [ShoeboxWindows]::Titles($process.Id, $visibleOnly) -contains 'Shoebox'
           }
           function Get-WebViewCount([System.Diagnostics.Process] $process) {
             @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id) AND Name = 'msedgewebview2.exe'").Count
           }
 
           # The program starts, opens its library in a data folder of its own, shows its window and keeps running.
-          $data = Join-Path $env:RUNNER_TEMP 'gallery-data'
-          $env:GALLERY_DATA_DIR = $data
-          $gallery = Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -PassThru
+          $data = Join-Path $env:RUNNER_TEMP 'shoebox-data'
+          $env:SHOEBOX_DATA_DIR = $data
+          $shoebox = Start-Process -FilePath (Join-Path $directory 'Shoebox.exe') -PassThru
           Start-Sleep -Seconds 15
-          $log = Join-Path $data 'logs\gallery.log'
+          $log = Join-Path $data 'logs\shoebox.log'
           if (Test-Path $log) { Get-Content $log }
-          if ($gallery.HasExited) { throw "Gallery.exe ended with exit code $($gallery.ExitCode)" }
-          if (-not (Test-Path (Join-Path $data 'library.sqlite'))) { throw 'Gallery.exe made no library.sqlite' }
-          if (-not (Test-GalleryWindow $gallery $true)) { throw 'Gallery.exe showed no window' }
-          if ((Get-WebViewCount $gallery) -eq 0) { throw 'Gallery.exe started no WebView' }
+          if ($shoebox.HasExited) { throw "Shoebox.exe ended with exit code $($shoebox.ExitCode)" }
+          if (-not (Test-Path (Join-Path $data 'library.sqlite'))) { throw 'Shoebox.exe made no library.sqlite' }
+          if (-not (Test-ShoeboxWindow $shoebox $true)) { throw 'Shoebox.exe showed no window' }
+          if ((Get-WebViewCount $shoebox) -eq 0) { throw 'Shoebox.exe started no WebView' }
 
           # Closing the window only hides it in the notification area; --quit, as install.ps1 and uninstall.ps1 run it,
-          # ends the Gallery running.
-          Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -ArgumentList '--quit' -Wait
-          if (-not $gallery.WaitForExit(15000)) {
-            Stop-Process -Id $gallery.Id -Force
-            throw 'Gallery.exe did not quit when asked to'
+          # ends the Shoebox running.
+          Start-Process -FilePath (Join-Path $directory 'Shoebox.exe') -ArgumentList '--quit' -Wait
+          if (-not $shoebox.WaitForExit(15000)) {
+            Stop-Process -Id $shoebox.Id -Force
+            throw 'Shoebox.exe did not quit when asked to'
           }
-          Write-Host 'Gallery quit when asked to.'
+          Write-Host 'Shoebox quit when asked to.'
 
-          # Started as Windows starts it at sign-in, Gallery runs in the notification area: no window and no WebView
+          # Started as Windows starts it at sign-in, Shoebox runs in the notification area: no window and no WebView
           # until it is opened.
-          $background = Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -ArgumentList '--background' -PassThru
+          $background = Start-Process -FilePath (Join-Path $directory 'Shoebox.exe') -ArgumentList '--background' -PassThru
           Start-Sleep -Seconds 10
-          if ($background.HasExited) { throw "Gallery.exe --background ended with exit code $($background.ExitCode)" }
-          if (Test-GalleryWindow $background $false) { throw 'Gallery.exe --background made a window' }
-          if ((Get-WebViewCount $background) -ne 0) { throw 'Gallery.exe --background started a WebView' }
+          if ($background.HasExited) { throw "Shoebox.exe --background ended with exit code $($background.ExitCode)" }
+          if (Test-ShoeboxWindow $background $false) { throw 'Shoebox.exe --background made a window' }
+          if ((Get-WebViewCount $background) -ne 0) { throw 'Shoebox.exe --background started a WebView' }
 
-          # Started again, as from the Start menu, the Gallery running makes its window then, on a thread of its own.
-          Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -Wait
+          # Started again, as from the Start menu, the Shoebox running makes its window then, on a thread of its own.
+          Start-Process -FilePath (Join-Path $directory 'Shoebox.exe') -Wait
           $shown = $false
           for ($second = 0; ($second -lt 30) -and (-not $shown); $second++) {
             Start-Sleep -Seconds 1
-            $shown = Test-GalleryWindow $background $true
+            $shown = Test-ShoeboxWindow $background $true
           }
           if (-not $shown) {
             if (Test-Path $log) { Get-Content $log }
-            throw 'Gallery.exe --background showed no window when started again'
+            throw 'Shoebox.exe --background showed no window when started again'
           }
-          if ((Get-WebViewCount $background) -eq 0) { throw 'Gallery.exe --background started no WebView when started again' }
-          Start-Process -FilePath (Join-Path $directory 'Gallery.exe') -ArgumentList '--quit' -Wait
+          if ((Get-WebViewCount $background) -eq 0) { throw 'Shoebox.exe --background started no WebView when started again' }
+          Start-Process -FilePath (Join-Path $directory 'Shoebox.exe') -ArgumentList '--quit' -Wait
           if (-not $background.WaitForExit(15000)) {
             Stop-Process -Id $background.Id -Force
-            throw 'Gallery.exe --background did not quit when asked to'
+            throw 'Shoebox.exe --background did not quit when asked to'
           }
-          Write-Host 'Gallery started in the background without its window, showed it when started again and quit.'
-          Remove-Item Env:\GALLERY_DATA_DIR
+          Write-Host 'Shoebox started in the background without its window, showed it when started again and quit.'
+          Remove-Item Env:\SHOEBOX_DATA_DIR
 
-          # Started with Windows, Gallery has an entry among the startup apps, as it writes it: the uninstall removes it.
+          # Started with Windows, Shoebox has an entry among the startup apps, as it writes it: the uninstall removes it.
           $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-          Set-ItemProperty -LiteralPath $runKey -Name 'Gallery' -Value ('"' + (Join-Path $directory 'Gallery.exe') + '" --background')
+          Set-ItemProperty -LiteralPath $runKey -Name 'Shoebox' -Value ('"' + (Join-Path $directory 'Shoebox.exe') + '" --background')
 
           # PowerShell 7 uninstalls.
           pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $directory 'uninstall.ps1') -Quiet
           if ($LASTEXITCODE -ne 0) { throw "uninstall.ps1 ended with exit code $LASTEXITCODE" }
           if (Test-Path $directory) { throw "$directory is still there: $(Get-ChildItem -Recurse $directory)" }
-          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Gallery') { throw 'Settings > Apps still lists Gallery' }
-          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Gallery.lnk')) { throw 'The Start menu shortcut is still there' }
-          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Gallery.lnk')) { throw 'The desktop shortcut is still there' }
-          if ($null -ne (Get-ItemProperty -LiteralPath $runKey -Name 'Gallery' -ErrorAction SilentlyContinue)) { throw 'Gallery is still among the startup apps' }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Shoebox') { throw 'Settings > Apps still lists Shoebox' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Shoebox.lnk')) { throw 'The Start menu shortcut is still there' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Shoebox.lnk')) { throw 'The desktop shortcut is still there' }
+          if ($null -ne (Get-ItemProperty -LiteralPath $runKey -Name 'Shoebox' -ErrorAction SilentlyContinue)) { throw 'Shoebox is still among the startup apps' }
           Write-Host 'Installed, started and uninstalled.'
 
       - name: Upload the ZIP
         uses: actions/upload-artifact@v6
         with:
-          name: gallery-windows-x64-${{ github.event.pull_request.head.sha || github.sha }}
+          name: shoebox-windows-x64-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
-            out/Gallery-*-windows-x64.zip
-            out/Gallery-*-windows-x64.zip.sha256
+            out/Shoebox-*-windows-x64.zip
+            out/Shoebox-*-windows-x64.zip.sha256
           retention-days: 14
           if-no-files-found: error

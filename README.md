@@ -1,7 +1,7 @@
-# Gallery
+# Shoebox
 
 A simple viewer for the photos and videos on your PC: everything in one timeline, grouped by day, newest first. One
-click on a day selects all of it, to put it into an album, copy it or move it somewhere. Gallery reads your folders
+click on a day selects all of it, to put it into an album, copy it or move it somewhere. Shoebox reads your folders
 where they are and changes a file only when you ask: copied, moved or put in the Recycle Bin.
 
 ![The timeline](docs/screenshots/timeline.jpg)
@@ -21,13 +21,13 @@ where they are and changes a file only when you ask: copied, moved or put in the
 - **Video player** with its speed, repeat, the time or the time left, a frame under the pointer on the track, keyboard
   shortcuts, and *Save this frame as a photo*, beside the video. Videos the window cannot play as they are (old
   cameras' AVI and MTS, WMV, MKV, MPEG, HEVC without the graphics card's decoder) are converted once with Windows' own
-  codecs, and where Windows lacks one, Gallery says which of Microsoft's extensions plays them.
+  codecs, and where Windows lacks one, Shoebox says which of Microsoft's extensions plays them.
 - **Slideshow and full screen**: play a day, an album, a selection or everything, full screen, with the seconds per
-  photo and shuffle; F11 fills the screen with Gallery anywhere.
+  photo and shuffle; F11 fills the screen with Shoebox anywhere.
 - **From your phone**: turn on *Receive*, scan the code on the page *From phone* with the phone's camera and choose
   photos and videos. They arrive as they are, in full size, in an upload folder of the library, and show up in the
   timeline. The phone needs no app, only the same network as the PC: its hotspot, or your Wi-Fi; a password, off at
-  first, keeps other phones out. With its window closed, Gallery waits in the notification area and goes on receiving;
+  first, keeps other phones out. With its window closed, Shoebox waits in the notification area and goes on receiving;
   with *Start with Windows* on, it does so from sign-in, without its window.
 - **Background indexing** of the chosen folders and all their subfolders, with thumbnails made on the fly and kept in
   one file, the newest and what is on screen first; new files and folders show up by themselves.
@@ -42,8 +42,8 @@ where they are and changes a file only when you ask: copied, moved or put in the
 | ![A day selected](docs/screenshots/selected-day-de.jpg) | ![The viewer](docs/screenshots/viewer.jpg) |
 | **Albums, your own and from folders** | **A slideshow** |
 | ![Albums](docs/screenshots/albums.jpg) | ![A slideshow](docs/screenshots/slideshow.jpg) |
-| **Show: every kind of file, with how many** | **Gallery's own menu on a right-click** |
-| ![The menu Show](docs/screenshots/show.jpg) | ![Gallery's menu](docs/screenshots/menu.jpg) |
+| **Show: every kind of file, with how many** | **Shoebox's own menu on a right-click** |
+| ![The menu Show](docs/screenshots/show.jpg) | ![Shoebox's menu](docs/screenshots/menu.jpg) |
 | **Folders: every folder, with all its files** | **A folder dragged onto another** |
 | ![Folders](docs/screenshots/folders.jpg) | ![A folder dragged](docs/screenshots/drag.jpg) |
 | **A long move, with how far it is and Stop** | **Settings › Clicks and selection** |
@@ -53,9 +53,10 @@ where they are and changes a file only when you ask: copied, moved or put in the
 
 ## Installing
 
-Gallery runs on 64-bit Windows 10 and 11. Unzip `Gallery-<version>-windows-x64.zip`, right-click `install.ps1` and choose
-*Run with PowerShell*: it installs Gallery for you alone, without admin rights, with a Start menu shortcut and an entry
-under *Settings → Apps* to remove it. Or keep it portable on a USB stick. [docs/installation.md](docs/installation.md)
+Shoebox runs on 64-bit Windows 10 and 11. Unzip `Shoebox-<version>-windows-x64.zip`, right-click `install.ps1` and choose
+*Run with PowerShell*: it installs Shoebox for you alone, without admin rights, with a Start menu shortcut and an entry
+under *Settings → Apps* to remove it. Or keep it portable on a USB stick. Shoebox was called Gallery in its first
+version: installing it on a PC that has Gallery replaces it and keeps its library and albums. [docs/installation.md](docs/installation.md)
 has the details.
 
 ## How it is built
@@ -64,7 +65,7 @@ A [Tauri 2](https://v2.tauri.app) app: a Rust core (scanning, metadata, SQLite, 
 WebView2 that Windows 10 and 11 normally have, so the whole program is some 10 to 20 MB.
 
 ```
-core/        gallery-core: the library, its database, the date taken, albums, the timeline, thumbnails, receiving
+core/        shoebox-core: the library, its database, the date taken, albums, the timeline, thumbnails, receiving
 app/         the Tauri app: the window, the commands and events the UI uses, the thumbnail protocol, the tray icon
 ui/          the React UI (TypeScript, Vite), with a mock backend to run it in a browser; and the phone's page
 packaging/   install.ps1, uninstall.ps1 and package.ps1, which builds the release ZIP
@@ -85,5 +86,5 @@ npx tauri dev                   # in app/: the app itself
 
 ## License
 
-Gallery is under the [MIT License](LICENSE), Copyright (c) 2026 Stefan Eschgfäller. The release ZIP carries it in
-`LICENSES.txt`, followed by the open-source components Gallery ships and their licenses.
+Shoebox is under the [MIT License](LICENSE), Copyright (c) 2026 Stefan Eschgfäller. The release ZIP carries it in
+`LICENSES.txt`, followed by the open-source components Shoebox ships and their licenses.

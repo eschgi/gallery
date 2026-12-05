@@ -5,7 +5,7 @@ use std::ffi::{OsString, c_void};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
-use gallery_core::{SuggestedFolder, SuggestedFolderKind};
+use shoebox_core::{SuggestedFolder, SuggestedFolderKind};
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::System::Com::{
@@ -33,7 +33,7 @@ const LOCALE_NAME_MAX_LENGTH: usize = 85;
 /// The variables OneDrive sets to its folders: the one it started with, the personal one and the work or school one.
 const ONE_DRIVE_VARIABLES: [&str; 3] = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"];
 
-/// The names OneDrive gives its pictures folder, in the languages Gallery speaks.
+/// The names OneDrive gives its pictures folder, in the languages Shoebox speaks.
 const ONE_DRIVE_PICTURES: [&str; 3] = ["Pictures", "Bilder", "Immagini"];
 
 /// The user's regional format (*Settings → Time & language → Region*), which may differ from the display language.
@@ -325,32 +325,32 @@ mod tests {
     #[test]
     fn a_startup_entry_is_written_read_switched_and_removed() {
         // Keys of the test's own, never the user's real startup entries.
-        let base = format!(r"Software\Gallery tests {}", std::process::id());
+        let base = format!(r"Software\Shoebox tests {}", std::process::id());
         let (run, approved) = (format!(r"{base}\Run"), format!(r"{base}\Approved"));
-        let command = r#""C:\Program Files\Gallery\Gallery.exe" --background"#;
-        assert_eq!(startup_entry_in(&run, &approved, "Gallery"), None);
+        let command = r#""C:\Program Files\Shoebox\Shoebox.exe" --background"#;
+        assert_eq!(startup_entry_in(&run, &approved, "Shoebox"), None);
 
-        set_startup_entry_in(&run, &approved, "Gallery", Some(command)).unwrap();
-        let entry = startup_entry_in(&run, &approved, "Gallery").unwrap();
+        set_startup_entry_in(&run, &approved, "Shoebox", Some(command)).unwrap();
+        let entry = startup_entry_in(&run, &approved, "Shoebox").unwrap();
         assert_eq!((entry.command.as_str(), entry.approval), (command, None));
 
         // Switched off in Startup apps, Windows notes it beside the entry; turned on again here, the note goes.
         let switched_off = [3u8, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
-        write_value(&approved, "Gallery", REG_BINARY, &switched_off).unwrap();
+        write_value(&approved, "Shoebox", REG_BINARY, &switched_off).unwrap();
         assert_eq!(
-            startup_entry_in(&run, &approved, "Gallery")
+            startup_entry_in(&run, &approved, "Shoebox")
                 .unwrap()
                 .approval
                 .as_deref(),
             Some(&switched_off[..])
         );
-        set_startup_entry_in(&run, &approved, "Gallery", Some(command)).unwrap();
-        assert_eq!(startup_entry_in(&run, &approved, "Gallery").unwrap().approval, None);
+        set_startup_entry_in(&run, &approved, "Shoebox", Some(command)).unwrap();
+        assert_eq!(startup_entry_in(&run, &approved, "Shoebox").unwrap().approval, None);
 
-        set_startup_entry_in(&run, &approved, "Gallery", None).unwrap();
-        assert_eq!(startup_entry_in(&run, &approved, "Gallery"), None);
+        set_startup_entry_in(&run, &approved, "Shoebox", None).unwrap();
+        assert_eq!(startup_entry_in(&run, &approved, "Shoebox"), None);
         // Removing what is not there is no failure.
-        set_startup_entry_in(&run, &approved, "Gallery", None).unwrap();
+        set_startup_entry_in(&run, &approved, "Shoebox", None).unwrap();
 
         let base = wide(&base);
         // SAFETY: a NUL-terminated name of the test's own key.

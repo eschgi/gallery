@@ -1,6 +1,6 @@
 [package]
-name = "gallery"
-description = "Gallery: the photos and videos in your folders, in a timeline grouped by day."
+name = "shoebox"
+description = "Shoebox: the photos and videos in your folders, in a timeline grouped by day."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [lib]
-name = "gallery_app"
+name = "shoebox_app"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -16,7 +16,7 @@ tauri-build = "2.8.0"
 
 [dependencies]
 dirs = "7.0.0"
-gallery-core = { version = "0.1.0", path = "../core" }
+shoebox-core = { version = "0.1.0", path = "../core" }
 log = "0.4.35"
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 serde = { version = "1.0.229", features = ["derive"] }

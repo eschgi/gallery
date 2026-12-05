@@ -536,7 +536,7 @@ fn scope_for_path(library_folders: &[LibraryFolder], path: &Path) -> Option<Scop
         Some(parent) => parent.to_string(),
         None => String::new(),
     };
-    // A change in a folder the scan leaves out (`.gallery-receiving`, `$RECYCLE.BIN`) asks for nothing.
+    // A change in a folder the scan leaves out (`.shoebox-receiving`, `$RECYCLE.BIN`) asks for nothing.
     if relative_dir
         .split('/')
         .any(|name| !name.is_empty() && !files::folder_is_scanned(name))

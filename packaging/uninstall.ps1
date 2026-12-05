@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Removes Gallery: the program, its shortcuts and its entry under Settings > Apps.
+    Removes Shoebox: the program, its shortcuts and its entry under Settings > Apps.
 
 .DESCRIPTION
     Removes what install.ps1 put in place, and asks whether to delete the library and the thumbnails in
-    %LOCALAPPDATA%\Gallery too, with the albums and the settings. The photos and videos themselves are never touched.
-    Settings > Apps runs it to uninstall Gallery.
+    %LOCALAPPDATA%\Shoebox too, with the albums and the settings. The photos and videos themselves are never touched.
+    Settings > Apps runs it to uninstall Shoebox.
 
     Of the install directory it removes only the files install.ps1 copied there, and the directory once it is empty.
 
@@ -16,11 +16,11 @@
     Keeps the library and the thumbnails without asking.
 
 .PARAMETER Quiet
-    Asks nothing: a running Gallery stops the removal, and the library and the thumbnails are kept unless -RemoveData
+    Asks nothing: a running Shoebox stops the removal, and the library and the thumbnails are kept unless -RemoveData
     is given.
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Gallery\uninstall.ps1"
+    powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Shoebox\uninstall.ps1"
 #>
 [CmdletBinding()]
 param(
@@ -32,18 +32,18 @@ param(
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 
-# Where Settings > Apps finds Gallery, as install.ps1 registers it.
-$UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Gallery'
+# Where Settings > Apps finds Shoebox, as install.ps1 registers it.
+$UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Shoebox'
 # Where Windows keeps the user's startup entries, and what Startup apps noted about each (app\src\autostart.rs).
 $RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $StartupApprovedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
 # What install.ps1 copies, and what a WebView without a data folder of its own would leave beside the program.
-$ProgramFiles = @('Gallery.exe', 'install.ps1', 'uninstall.ps1', 'README.txt', 'LICENSES.txt')
+$ProgramFiles = @('Shoebox.exe', 'install.ps1', 'uninstall.ps1', 'README.txt', 'LICENSES.txt')
 $LanguageFolders = @('en', 'de', 'it')
 $LanguageFile = 'install.psd1'
-$ProgramFolders = @('Gallery.exe.WebView2')
+$ProgramFolders = @('Shoebox.exe.WebView2')
 # The library, the thumbnails, the log and the WebView's data; and the folder Tauri names after the app's identifier.
-$DataFolders = @('Gallery', 'com.eschgi.gallery')
+$DataFolders = @('Shoebox', 'com.eschgi.shoebox')
 # The programs a console is opened from; started from anything else (Explorer, Settings), the window waits at the end.
 $Shells = @('powershell', 'pwsh', 'cmd', 'WindowsTerminal', 'OpenConsole', 'Code', 'bash')
 
@@ -96,39 +96,39 @@ function Write-Step([string] $Text) {
 }
 
 function Find-InstallDirectory {
-    # Where install.ps1 registered Gallery, else its default directory; none when Gallery.exe is in neither.
+    # Where install.ps1 registered Shoebox, else its default directory; none when Shoebox.exe is in neither.
     $candidates = @()
     $entry = Get-ItemProperty -LiteralPath $UninstallKey -ErrorAction SilentlyContinue
     if ($null -ne $entry -and $entry.PSObject.Properties['InstallLocation'] -and $entry.InstallLocation) {
         $candidates += $entry.InstallLocation
     }
-    $candidates += Join-Path $env:LOCALAPPDATA 'Programs\Gallery'
+    $candidates += Join-Path $env:LOCALAPPDATA 'Programs\Shoebox'
     foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath (Join-Path $candidate 'Gallery.exe') -PathType Leaf) {
+        if (Test-Path -LiteralPath (Join-Path $candidate 'Shoebox.exe') -PathType Leaf) {
             return [IO.Path]::GetFullPath($candidate)
         }
     }
     return $null
 }
 
-function Get-GalleryProcess([string] $Directory) {
-    $program = [IO.Path]::GetFullPath((Join-Path $Directory 'Gallery.exe'))
-    @(Get-Process -Name 'Gallery' -ErrorAction SilentlyContinue | Where-Object {
+function Get-ShoeboxProcess([string] $Directory) {
+    $program = [IO.Path]::GetFullPath((Join-Path $Directory 'Shoebox.exe'))
+    @(Get-Process -Name 'Shoebox' -ErrorAction SilentlyContinue | Where-Object {
             try { $_.Path -and ([IO.Path]::GetFullPath($_.Path) -ieq $program) } catch { $false }
         })
 }
 
-function Close-Gallery([string] $Directory) {
-    $running = @(Get-GalleryProcess $Directory)
+function Close-Shoebox([string] $Directory) {
+    $running = @(Get-ShoeboxProcess $Directory)
     if ($running.Count -eq 0) { return }
     Write-Host $Messages.Running
     if (-not (Read-Answer $Messages.CloseIt)) { throw ($Messages.StillRunning -f 'uninstall.ps1') }
-    # Closing its window only hides Gallery in the notification area: --quit asks the one running to end.
-    $program = Join-Path $Directory 'Gallery.exe'
+    # Closing its window only hides Shoebox in the notification area: --quit asks the one running to end.
+    $program = Join-Path $Directory 'Shoebox.exe'
     try { Start-Process -FilePath $program -ArgumentList '--quit' -Wait } catch { Write-Verbose $_ }
     $deadline = (Get-Date).AddSeconds(15)
-    while (@(Get-GalleryProcess $Directory).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
-    $left = @(Get-GalleryProcess $Directory)
+    while (@(Get-ShoeboxProcess $Directory).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+    $left = @(Get-ShoeboxProcess $Directory)
     if ($left.Count -gt 0) {
         $left | Stop-Process -Force
         Start-Sleep -Seconds 1
@@ -136,7 +136,7 @@ function Close-Gallery([string] $Directory) {
 }
 
 function Remove-Shortcut([string] $Path, [string] $Program) {
-    # Only a shortcut to this Gallery: one of the same name may lead elsewhere.
+    # Only a shortcut to this Shoebox: one of the same name may lead elsewhere.
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
     $shell = New-Object -ComObject WScript.Shell
     $target = $shell.CreateShortcut($Path).TargetPath
@@ -146,14 +146,14 @@ function Remove-Shortcut([string] $Path, [string] $Program) {
 }
 
 function Remove-StartupEntry([string] $Program) {
-    # Gallery's own entry, when it starts with Windows: one of the same name may start another program.
-    $entry = Get-ItemProperty -LiteralPath $RunKey -Name 'Gallery' -ErrorAction SilentlyContinue
+    # Shoebox's own entry, when it starts with Windows: one of the same name may start another program.
+    $entry = Get-ItemProperty -LiteralPath $RunKey -Name 'Shoebox' -ErrorAction SilentlyContinue
     if ($null -eq $entry) { return }
-    $command = [string] $entry.PSObject.Properties['Gallery'].Value
+    $command = [string] $entry.PSObject.Properties['Shoebox'].Value
     if ($command.IndexOf($Program, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return }
     Write-Step $Messages.RemovingStartup
-    Remove-ItemProperty -LiteralPath $RunKey -Name 'Gallery'
-    Remove-ItemProperty -LiteralPath $StartupApprovedKey -Name 'Gallery' -ErrorAction SilentlyContinue
+    Remove-ItemProperty -LiteralPath $RunKey -Name 'Shoebox'
+    Remove-ItemProperty -LiteralPath $StartupApprovedKey -Name 'Shoebox' -ErrorAction SilentlyContinue
 }
 
 function Remove-ProgramFiles([string] $Directory) {
@@ -196,7 +196,7 @@ function Remove-Data {
     }
 }
 
-function Uninstall-Gallery {
+function Uninstall-Shoebox {
     Write-Host $Messages.UninstallTitle
     Write-Host ''
     $directory = Find-InstallDirectory
@@ -207,13 +207,13 @@ function Uninstall-Gallery {
         Remove-Data
         return
     }
-    $program = Join-Path $directory 'Gallery.exe'
+    $program = Join-Path $directory 'Shoebox.exe'
 
-    Close-Gallery $directory
+    Close-Shoebox $directory
 
     Write-Step $Messages.RemovingShortcuts
-    Remove-Shortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Gallery.lnk') $program
-    Remove-Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Gallery.lnk') $program
+    Remove-Shortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Shoebox.lnk') $program
+    Remove-Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Shoebox.lnk') $program
 
     Write-Step $Messages.Unregistering
     if (Test-Path -LiteralPath $UninstallKey) { Remove-Item -LiteralPath $UninstallKey -Recurse -Force }
@@ -233,7 +233,7 @@ function Uninstall-Gallery {
 $Messages = Import-Messages
 $exitCode = 0
 try {
-    Uninstall-Gallery
+    Uninstall-Shoebox
 } catch {
     Write-Host ''
     Write-Host ($Messages.UninstallFailed -f $_.Exception.Message) -ForegroundColor Red

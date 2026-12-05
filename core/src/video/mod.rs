@@ -3,7 +3,7 @@
 //!
 //! The core knows what a file holds; only the WebView knows what it plays (HEVC, for one, only where the graphics card
 //! decodes it). So the core gives the file's type with its codecs, which the UI asks the WebView about, and whether the
-//! system can decode the picture: then Gallery converts the video once, into a copy the WebView plays, kept in the data
+//! system can decode the picture: then Shoebox converts the video once, into a copy the WebView plays, kept in the data
 //! folder. The file itself is only read.
 
 mod cache;

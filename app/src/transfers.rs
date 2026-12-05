@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use gallery_core::{Transfer, TransferProgress};
 use serde::Serialize;
+use shoebox_core::{Transfer, TransferProgress};
 use tauri::{AppHandle, Emitter};
 
 /// The event that tells the UI how far a transfer is (`ui/src/api/tauriBackend.ts`).

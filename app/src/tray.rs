@@ -1,10 +1,10 @@
-//! Gallery in the notification area: its icon, which opens the window with a click, and its menu (*Open Gallery*,
-//! *Receive from phone*, *Quit Gallery*). While it is there, closing the window keeps Gallery running, receiving and
+//! Shoebox in the notification area: its icon, which opens the window with a click, and its menu (*Open Shoebox*,
+//! *Receive from phone*, *Quit Shoebox*). While it is there, closing the window keeps Shoebox running, receiving and
 //! watching; the Start menu and the icon bring the window back.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use gallery_core::ReceiveState;
+use shoebox_core::ReceiveState;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
@@ -20,8 +20,8 @@ pub struct Tray {
     words: std::sync::Mutex<&'static Words>,
 }
 
-/// Puts Gallery's icon in the notification area. `None` where the system has none (a Linux desktop without
-/// AppIndicator): then closing the window quits Gallery, as nothing would bring it back.
+/// Puts Shoebox's icon in the notification area. `None` where the system has none (a Linux desktop without
+/// AppIndicator): then closing the window quits Shoebox, as nothing would bring it back.
 pub fn create(app: &AppHandle, language: &str) -> Option<Tray> {
     let words = words::for_language(language);
     // A Linux tray that cannot load its library panics instead of failing.
@@ -31,8 +31,8 @@ pub fn create(app: &AppHandle, language: &str) -> Option<Tray> {
         let quit = MenuItem::with_id(app, "quit", words.quit, true, None::<&str>)?;
         let separator = PredefinedMenuItem::separator(app)?;
         let menu = Menu::with_items(app, &[&open, &receive, &separator, &quit])?;
-        let mut builder = TrayIconBuilder::with_id("gallery")
-            .tooltip("Gallery")
+        let mut builder = TrayIconBuilder::with_id("shoebox")
+            .tooltip("Shoebox")
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_menu_event(|app, event| menu_event(app, event.id().as_ref()))
@@ -96,7 +96,7 @@ impl Tray {
         let _ = self.receive.set_checked(on);
         let _ = self
             .icon
-            .set_tooltip(Some(if on { words.tooltip_receiving } else { "Gallery" }));
+            .set_tooltip(Some(if on { words.tooltip_receiving } else { "Shoebox" }));
     }
 
     /// The menu in the language the UI speaks now.

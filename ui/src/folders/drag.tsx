@@ -7,7 +7,7 @@
 // and folders dragged from Explorer are copied or moved into the folder they are dropped on, or a menu asks, as set.
 //
 // Dragging is the pointer's, not the browser's: the WebView's own drag and drop is the window's on Windows, which
-// gives Gallery the files dragged from Explorer. Its state is a small store, so that only the ghost follows the pointer
+// gives Shoebox the files dragged from Explorer. Its state is a small store, so that only the ghost follows the pointer
 // and the page draws again only when the folder under it changes.
 
 import { Ban, Copy, Folder, FolderInput, Plus } from "lucide-react";
@@ -73,7 +73,7 @@ interface Keys {
 export type DropPlace = "tree" | "tile" | "shown";
 
 interface DragState {
-  /** What is dragged in Gallery, where the pointer is, and the keys held. */
+  /** What is dragged in Shoebox, where the pointer is, and the keys held. */
   inApp: { payload: DragPayload; x: number; y: number; keys: Keys } | null;
   /** Files and folders dragged from Explorer over the window. */
   explorer: { x: number; y: number; count: number } | null;

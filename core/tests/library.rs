@@ -12,7 +12,7 @@ use chrono::{Local, TimeZone};
 use common::{Exif, TestLibrary, Video, file_names, id_of, timeline_ids, wait_for, write_jpeg, write_png, write_video};
 use image::GenericImageView;
 
-use gallery_core::{
+use shoebox_core::{
     AlbumRef, Error, ErrorCode, FileKind, FolderState, IndexState, Library, LibraryEvent, PageAsset, PauseReason,
     PreparationState, ReceiveSetup, SearchFilter, SearchQuery, SettingsPatch, ShowFilter, SortField, SortOrder,
     TakenSource, ThumbnailSize, TimelineQuery,
@@ -842,7 +842,7 @@ fn indexing_quietly_finishes_as_well() {
     for n in 0..12 {
         photo_taken(&photos.join(format!("IMG_{n}.jpg")), "2026:01:01 10:00:00", 64, 48);
     }
-    // As Gallery started with Windows indexes: quietly, until its window opens.
+    // As Shoebox started with Windows indexes: quietly, until its window opens.
     test.library.set_quiet_indexing(true);
     test.library.start();
     test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
@@ -923,7 +923,7 @@ fn a_video_the_system_cannot_convert_says_so() {
     let test = TestLibrary::new();
     no_watching(&test);
     let photos = test.folder("Photos");
-    // An AVI file with nothing in it Gallery can read: no system decodes it, Windows' Media Foundation least of all.
+    // An AVI file with nothing in it Shoebox can read: no system decodes it, Windows' Media Foundation least of all.
     fs::write(photos.join("MVI_2041.AVI"), b"RIFF\x04\0\0\0AVI ").unwrap();
     test.library.start();
     test.library.add_library_folders(std::slice::from_ref(&photos)).unwrap();
@@ -1044,7 +1044,7 @@ fn the_search_finds_albums_items_and_files() {
         text: text.into(),
         ..SearchFilter::default()
     };
-    let item_ids = |results: &gallery_core::SearchResults| -> Vec<i64> {
+    let item_ids = |results: &shoebox_core::SearchResults| -> Vec<i64> {
         results
             .items
             .iter()

@@ -12,24 +12,24 @@ pub struct Words {
 }
 
 const ENGLISH: Words = Words {
-    open: "Open Gallery",
+    open: "Open Shoebox",
     receive: "Receive from phone",
-    quit: "Quit Gallery",
-    tooltip_receiving: "Gallery · Receiving from phone",
+    quit: "Quit Shoebox",
+    tooltip_receiving: "Shoebox · Receiving from phone",
     upload_folder: "From phone",
 };
 const GERMAN: Words = Words {
-    open: "Gallery öffnen",
+    open: "Shoebox öffnen",
     receive: "Vom Handy empfangen",
-    quit: "Gallery beenden",
-    tooltip_receiving: "Gallery · Empfängt vom Handy",
+    quit: "Shoebox beenden",
+    tooltip_receiving: "Shoebox · Empfängt vom Handy",
     upload_folder: "Vom Handy",
 };
 const ITALIAN: Words = Words {
-    open: "Apri Gallery",
+    open: "Apri Shoebox",
     receive: "Ricevi dal telefono",
-    quit: "Esci da Gallery",
-    tooltip_receiving: "Gallery · Riceve dal telefono",
+    quit: "Esci da Shoebox",
+    tooltip_receiving: "Shoebox · Riceve dal telefono",
     upload_folder: "Dal telefono",
 };
 
@@ -61,7 +61,7 @@ mod tests {
     #[test]
     fn speaks_the_chosen_language() {
         assert_eq!(for_language("de").upload_folder, "Vom Handy");
-        assert_eq!(for_language("it").quit, "Esci da Gallery");
+        assert_eq!(for_language("it").quit, "Esci da Shoebox");
         assert_eq!(for_language("en").receive, "Receive from phone");
         assert_eq!(primary("de_CH.UTF-8"), "de");
     }

@@ -11,7 +11,7 @@ const repository = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function bundledPackages(name: string): Plugin {
   return {
-    name: "gallery-bundled-packages",
+    name: "shoebox-bundled-packages",
     apply: "build",
     generateBundle(_options, bundle) {
       const folders = new Set<string>();

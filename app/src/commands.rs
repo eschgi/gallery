@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gallery_core::{
+use shoebox_core::{
     AlbumList, AlbumSummary, CacheInfo, CopyReport, ErrorCode, FolderCount, FolderNode, IndexStatus, ItemDetails,
     Library, LibraryFolderInfo, MissingCodec, MoveReport, ReceiveState, ReceiveStatus, SavedFrame, SearchOverview,
     SearchQuery, SearchResults, Selection, Settings, SettingsPatch, SystemInfo, Target, Timeline, TimelineQuery,
@@ -37,7 +37,7 @@ where
 async fn with_library<T, F>(state: &State<'_, AppState>, work: F) -> CommandResult<T>
 where
     T: Send + 'static,
-    F: FnOnce(&Library) -> gallery_core::Result<T> + Send + 'static,
+    F: FnOnce(&Library) -> shoebox_core::Result<T> + Send + 'static,
 {
     let library = state.library.clone();
     blocking(move || work(&library).map_err(CommandError::from)).await
@@ -64,7 +64,7 @@ pub async fn system_info(app: AppHandle, state: State<'_, AppState>) -> CommandR
     blocking(move || Ok(crate::system_info::collect(version, &data_dir))).await
 }
 
-/// Whether Gallery starts with Windows, and whether this Gallery can.
+/// Whether Shoebox starts with Windows, and whether this Shoebox can.
 #[tauri::command]
 pub async fn startup_state() -> CommandResult<StartupState> {
     blocking(|| Ok(autostart::state())).await
@@ -256,7 +256,7 @@ pub async fn copy_dropped(
 ) -> CommandResult<CopyReport> {
     let paths = state.transfers.take_dropped();
     if paths.is_empty() {
-        return Err(gallery_core::Error::NotFound("what was dropped".into()).into());
+        return Err(shoebox_core::Error::NotFound("what was dropped".into()).into());
     }
     let transfers = state.transfers.clone();
     with_library(&state, move |library| {
@@ -279,7 +279,7 @@ pub async fn move_dropped(
 ) -> CommandResult<MoveReport> {
     let paths = state.transfers.take_dropped();
     if paths.is_empty() {
-        return Err(gallery_core::Error::NotFound("what was dropped".into()).into());
+        return Err(shoebox_core::Error::NotFound("what was dropped".into()).into());
     }
     let transfers = state.transfers.clone();
     with_library(&state, move |library| {
@@ -399,7 +399,7 @@ pub async fn save_video_frame(state: State<'_, AppState>, request: Request<'_>) 
 }
 
 /// Opens what lets Windows decode a video: the Microsoft Store at its extension, or, on a Windows N, Settings at its
-/// optional features, where the Media Feature Pack is. Gallery itself fetches nothing.
+/// optional features, where the Media Feature Pack is. Shoebox itself fetches nothing.
 #[tauri::command]
 pub async fn open_codec_page(codec: MissingCodec) -> CommandResult<()> {
     let page = match codec {
@@ -436,7 +436,7 @@ pub async fn open_licenses() -> CommandResult<()> {
         let licenses = program
             .parent()
             .map(|folder| folder.join(LICENSES_FILE))
-            .ok_or_else(|| CommandError::new(gallery_core::ErrorCode::NotFound, "the program's folder is unknown"))?;
+            .ok_or_else(|| CommandError::new(shoebox_core::ErrorCode::NotFound, "the program's folder is unknown"))?;
         Ok(tauri_plugin_opener::open_path(licenses, None::<&str>)?)
     })
     .await
@@ -554,7 +554,7 @@ pub async fn search_overview(state: State<'_, AppState>) -> CommandResult<Search
     with_library(&state, |library| library.search_overview()).await
 }
 
-/// Hides the window: Gallery goes on in the notification area.
+/// Hides the window: Shoebox goes on in the notification area.
 #[tauri::command]
 pub async fn hide_window(window: WebviewWindow) -> CommandResult<()> {
     window.hide().map_err(CommandError::other)

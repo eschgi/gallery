@@ -1,4 +1,4 @@
-// Le parole dell'interfaccia in italiano, tipizzate da en.ts. Gallery dà del tu, come Windows.
+// Le parole dell'interfaccia in italiano, tipizzate da en.ts. Shoebox dà del tu, come Windows.
 
 import type { Dictionary } from "./en";
 import type { Formatter } from "./format";
@@ -114,7 +114,7 @@ export function makeIt(f: Formatter): Dictionary {
     sortDetails: {
       taken: "Dai dati della foto o del video",
       modified: "Quando il file è cambiato l’ultima volta",
-      added: "Quando Gallery l’ha trovato la prima volta",
+      added: "Quando Shoebox l’ha trovato la prima volta",
       name: "Il nome del file",
       size: "Quanto è grande il file",
     },
@@ -197,8 +197,8 @@ export function makeIt(f: Formatter): Dictionary {
     alreadyIn: (destination) => `Già in ${destination}`,
     movedOutside: (count) =>
       one(count)
-        ? "La cartella non fa parte della raccolta, quindi Gallery non lo mostra più."
-        : "La cartella non fa parte della raccolta, quindi Gallery non li mostra più.",
+        ? "La cartella non fa parte della raccolta, quindi Shoebox non lo mostra più."
+        : "La cartella non fa parte della raccolta, quindi Shoebox non li mostra più.",
     copiedWhat: (destination, itemCount, fileCount, folderCount) =>
       `${what(itemCount, fileCount, folderCount)} ${agreeing("copiat", itemCount, fileCount, folderCount)} in ${destination}`,
     movedWhat: (destination, itemCount, fileCount, folderCount) =>
@@ -254,7 +254,7 @@ export function makeIt(f: Formatter): Dictionary {
         ? "Su una cartella, per copiarlo lì"
         : mode === "move"
           ? "Su una cartella, per spostarlo lì"
-          : "Su una cartella: Gallery chiede cosa fare",
+          : "Su una cartella: Shoebox chiede cosa fare",
     dragAskTitle: (things, where) => `${things} in ${where}`,
     dropAskTitle: (where) => `Ciò che hai trascinato, in ${where}`,
     recycleWhatQuestion: (itemCount, fileCount, folderCount) =>
@@ -313,7 +313,7 @@ export function makeIt(f: Formatter): Dictionary {
     deselectItem: (kind: ItemKind, time) => `Deseleziona ${kind === "video" ? "il video" : "la foto"} delle ${time}`,
     emptyLibraryTitle: "Ancora nessuna foto o video",
     emptyLibraryText:
-      "Aggiungi una cartella, e Gallery mostra le foto e i video che contiene, anche in tutte le sue sottocartelle.",
+      "Aggiungi una cartella, e Shoebox mostra le foto e i video che contiene, anche in tutte le sue sottocartelle.",
     emptyIndexingText: "Le prime foto e i primi video compaiono qui appena vengono letti.",
     nothingToShow: {
       all: "Qui non ci sono foto o video",
@@ -385,19 +385,19 @@ export function makeIt(f: Formatter): Dictionary {
     preparing: "Preparazione per la riproduzione…",
     preparingWhat: (codec, format) =>
       codec
-        ? `${codec} in ${format}: Gallery lo converte una volta con i codec di Windows e da lì in poi lo riproduce subito. Il file resta com’è.`
-        : "Gallery converte questo video una volta con i codec di Windows e da lì in poi lo riproduce subito. Il file resta com’è.",
+        ? `${codec} in ${format}: Shoebox lo converte una volta con i codec di Windows e da lì in poi lo riproduce subito. Il file resta com’è.`
+        : "Shoebox converte questo video una volta con i codec di Windows e da lì in poi lo riproduce subito. Il file resta com’è.",
     preparingSilent: (sound) => `Windows non sa decodificare l’audio (${sound}): il video viene riprodotto senza.`,
-    prepareFailed: "Gallery non è riuscita a preparare questo video per la riproduzione.",
-    cannotPlayTitle: "Gallery non può riprodurre questo video",
+    prepareFailed: "Shoebox non è riuscito a preparare questo video per la riproduzione.",
+    cannotPlayTitle: "Shoebox non può riprodurre questo video",
     windowsCannotPlay: "Windows non può ancora riprodurre questo video",
     missingCodec: {
-      hevc: "È HEVC (H.265), il formato in cui registrano gli iPhone. Appena Windows ha le Estensioni video HEVC di Microsoft, Gallery lo riproduce qui e ne mostra la miniatura.",
-      av1: "È AV1. Appena Windows ha l’Estensione video AV1 di Microsoft, Gallery lo riproduce qui e ne mostra la miniatura.",
-      vp9: "È VP9. Appena Windows ha le Estensioni video VP9 di Microsoft, Gallery lo riproduce qui e ne mostra la miniatura.",
-      mpeg2: "È MPEG-2. Appena Windows ha l’Estensione video MPEG-2 di Microsoft, Gallery lo riproduce qui e ne mostra la miniatura.",
+      hevc: "È HEVC (H.265), il formato in cui registrano gli iPhone. Appena Windows ha le Estensioni video HEVC di Microsoft, Shoebox lo riproduce qui e ne mostra la miniatura.",
+      av1: "È AV1. Appena Windows ha l’Estensione video AV1 di Microsoft, Shoebox lo riproduce qui e ne mostra la miniatura.",
+      vp9: "È VP9. Appena Windows ha le Estensioni video VP9 di Microsoft, Shoebox lo riproduce qui e ne mostra la miniatura.",
+      mpeg2: "È MPEG-2. Appena Windows ha l’Estensione video MPEG-2 di Microsoft, Shoebox lo riproduce qui e ne mostra la miniatura.",
       mediaFeaturePack:
-        "Questa edizione di Windows è senza le sue funzionalità multimediali. Appena aggiungi il Media Feature Pack nelle Impostazioni, in “Funzionalità facoltative”, Gallery riproduce qui video come questo.",
+        "Questa edizione di Windows è senza le sue funzionalità multimediali. Appena aggiungi il Media Feature Pack nelle Impostazioni, in “Funzionalità facoltative”, Shoebox riproduce qui video come questo.",
     },
     getCodec: {
       hevc: "Scaricale da Microsoft Store",
@@ -422,9 +422,9 @@ export function makeIt(f: Formatter): Dictionary {
     noSound: "Senza audio",
     channels: (count) => (count === 1 ? "mono" : count === 2 ? "stereo" : count === 6 ? "5.1" : `${n(count)} canali`),
     playback: {
-      direct: "Si riproduce in Gallery così com’è",
+      direct: "Si riproduce in Shoebox così com’è",
       convert: "Convertito per la riproduzione con i codec di Windows",
-      unsupported: "Gallery non può riprodurlo",
+      unsupported: "Shoebox non può riprodurlo",
       missing: "A Windows manca il decodificatore",
     },
     file: "File",
@@ -496,7 +496,7 @@ export function makeIt(f: Formatter): Dictionary {
     folderTileMeta: (itemCount, fileCount) => (itemCount + fileCount === 0 ? "Vuota" : itemsAndFiles(itemCount, fileCount)),
     emptyFolder: "Niente in questa cartella",
     noFoldersTitle: "Ancora nessuna cartella",
-    noFoldersText: "Aggiungi una cartella, e Gallery la mostra qui con tutto ciò che contiene.",
+    noFoldersText: "Aggiungi una cartella, e Shoebox la mostra qui con tutto ciò che contiene.",
     selectFolder: (name) => `Seleziona ${name}`,
     deselectFolder: (name) => `Deseleziona ${name}`,
     expandFolder: (name) => `Mostra le cartelle in “${name}”`,
@@ -506,13 +506,13 @@ export function makeIt(f: Formatter): Dictionary {
     removeFromLibrary: "Rimuovi dalla raccolta…",
 
     library: "Raccolta",
-    libraryNote: "Le cartelle che Gallery mostra, ognuna con tutte le sue sottocartelle.",
+    libraryNote: "Le cartelle che Shoebox mostra, ognuna con tutte le sue sottocartelle.",
     folderIndexing: (fraction) => (fraction === null ? "Indicizzazione" : `Indicizzazione · ${f.percent(fraction)}`),
     folderMissing: "Non trovata",
     readItAgain: "Rileggila",
     libraryFolderMeta: (itemCount, fileCount, folderCount) => `${itemsAndFiles(itemCount, fileCount)} in ${folders(folderCount)}`,
     removeFolderQuestion: (path) => `Rimuovere ${path} dalla raccolta?`,
-    removeFolderDetail: "I suoi file restano dove sono; Gallery non li mostra più.",
+    removeFolderDetail: "I suoi file restano dove sono; Shoebox non li mostra più.",
     filesStay: "I suoi file restano dove sono.",
     phoneFoldersShown: "Anche ciò che invia un telefono è mostrato: le sue cartelle sono sotto Dal telefono.",
     remove: "Rimuovi",
@@ -531,7 +531,7 @@ export function makeIt(f: Formatter): Dictionary {
     makeThemAgain: "Ricrea",
     convertedVideos: "Video convertiti",
     convertedVideosNote: (limit) =>
-      `I video che la finestra non riproduce così come sono, Gallery li converte una volta con i codec di Windows e li tiene qui, fino a ${limit}; quelli riprodotti meno di recente fanno posto. I file restano come sono.`,
+      `I video che la finestra non riproduce così come sono, Shoebox li converte una volta con i codec di Windows e li tiene qui, fino a ${limit}; quelli riprodotti meno di recente fanno posto. I file restano come sono.`,
     forVideos: (count) => `per ${n(count)} video`,
     deleteThem: "Eliminali",
     convertedDeleted: "I video convertiti sono stati eliminati. Vengono riconvertiti quando li riproduci.",
@@ -565,15 +565,15 @@ export function makeIt(f: Formatter): Dictionary {
       storage: "Archiviazione",
     },
     readingTitle: "Lettura delle cartelle",
-    readingNote: "Come Gallery segue ciò che contengono.",
+    readingNote: "Come Shoebox segue ciò che contengono.",
     arrivesTitle: "Dove arriva",
     receivingTitle: "Ricezione",
-    receivingNote: "Quando Gallery ascolta un telefono, e cosa chiede prima.",
+    receivingNote: "Quando Shoebox ascolta un telefono, e cosa chiede prima.",
     openFromPhonePage: "Apri la pagina Dal telefono",
     themeNote: "Foto e video si aprono sempre su nero, qualunque sia il tema.",
     accentNote: "Segna l’azione principale, ciò che è selezionato, la pagina in cui sei e lo stato attivo.",
     clicksTitle: "Clic e selezione",
-    clicksNote: "Come funzionano un clic, una pressione e un trascinamento su foto, file e cartelle, ovunque in Gallery.",
+    clicksNote: "Come funzionano un clic, una pressione e un trascinamento su foto, file e cartelle, ovunque in Shoebox.",
     clickPresets: { explorer: "Come in Esplora file", phone: "Come sul telefono", own: "Personalizzate" },
     clickPresetDetails: {
       explorer: "Un clic seleziona, un doppio clic apre, Ctrl + clic ne aggiunge un altro.",
@@ -598,7 +598,7 @@ export function makeIt(f: Formatter): Dictionary {
       circles: { label: "Il cerchio su ogni riquadro", detail: "Un clic lì ne aggiunge o ne toglie uno" },
       emptyClickClears: { label: "Un clic dove non c’è nulla", detail: "Annulla la selezione" },
       drag: { label: "Trascinare su una cartella", detail: "Un riquadro o una cartella dell’albero" },
-      fromExplorer: { label: "Rilasciato da Esplora file", detail: "File e cartelle da fuori Gallery" },
+      fromExplorer: { label: "Rilasciato da Esplora file", detail: "File e cartelle da fuori Shoebox" },
       tap: { label: "Un tocco", detail: "Con un dito o una penna" },
       touchHold: { label: "Tocca e tieni premuto", detail: "Un dito tenuto su un riquadro" },
     },
@@ -657,18 +657,18 @@ export function makeIt(f: Formatter): Dictionary {
       added: (name) => `aggiunto ${name}`,
       tookAway: (name) => `tolto ${name}`,
       range: "selezionato tutto ciò che sta in mezzo",
-      menu: "si apre il menu di Gallery",
+      menu: "si apre il menu di Shoebox",
       cleared: "ora non è selezionato nulla",
       kept: "la selezione resta",
     },
     sameAsWindows: "Come Windows",
     about: "Informazioni",
-    version: (version) => `Gallery ${version}`,
+    version: (version) => `Shoebox ${version}`,
     openSourceLicenses: "Licenze open source",
 
-    welcome: "Benvenuto in Gallery",
+    welcome: "Benvenuto in Shoebox",
     welcomeIntro:
-      "Scegli le cartelle in cui si trovano le tue foto e i tuoi video. Gallery le esamina tutte, con tutte le loro sottocartelle, e mostra i file dove sono: non ne sposta, rinomina o modifica nessuno.",
+      "Scegli le cartelle in cui si trovano le tue foto e i tuoi video. Shoebox le esamina tutte, con tutte le loro sottocartelle, e mostra i file dove sono: non ne sposta, rinomina o modifica nessuno.",
     oneDriveNote: "I file salvati solo online restano esclusi finché non sono su questo PC.",
     files,
     inFolders: (count) => `in ${folders(count)}`,
@@ -682,7 +682,7 @@ export function makeIt(f: Formatter): Dictionary {
     startSummary: (folderCount, fileCount) => `${folders(folderCount)} · circa ${files(fileCount)}`,
     chooseAtLeastOne: "Scegli almeno una cartella.",
     dataNote: (directory) =>
-      `Gallery conserva la raccolta e le miniature in ${directory}. L’indicizzazione avviene in background: puoi già sfogliare mentre lavora.`,
+      `Shoebox conserva la raccolta e le miniature in ${directory}. L’indicizzazione avviene in background: puoi già sfogliare mentre lavora.`,
 
     // Dal telefono
     fromPhone: "Dal telefono",
@@ -692,7 +692,7 @@ export function makeIt(f: Formatter): Dictionary {
     scanCode: "Inquadra questo codice con la fotocamera del telefono",
     scanCodeDetail:
       "Apre nel browser del telefono una pagina per inviare foto, video e qualsiasi altro file. Niente da installare.",
-    qrCodeLabel: "Codice che apre la pagina di Gallery sul telefono",
+    qrCodeLabel: "Codice che apre la pagina di Shoebox sul telefono",
     sameNetwork: "Anche il telefono deve essere su questo Wi-Fi, oppure questo PC sull’hotspot del telefono.",
     sameWiredNetwork: "Anche il telefono deve essere sulla rete di questo PC, sul suo Wi-Fi.",
     networkKinds: { wifi: "Wi-Fi", ethernet: "Ethernet", other: "Rete" },
@@ -715,7 +715,7 @@ export function makeIt(f: Formatter): Dictionary {
       "Il telefono sullo stesso Wi-Fi di questo PC, oppure questo PC sull’hotspot del telefono. Un Wi-Fi ospiti tiene separati i suoi dispositivi: usa quello principale.",
     helpFirewallTitle: "La domanda di Windows",
     helpFirewall:
-      "La prima volta su una rete, Windows chiede se Gallery può ricevere su di essa: scegli Consenti, anche per le reti pubbliche. L’hotspot di un telefono conta come una di queste.",
+      "La prima volta su una rete, Windows chiede se Shoebox può ricevere su di essa: scegli Consenti, anche per le reti pubbliche. L’hotspot di un telefono conta come una di queste.",
     helpAddressTitle: "Scrivi l’indirizzo",
     helpAddress: "Niente fotocamera, o il codice non si legge? Scrivi questo nel browser del telefono:",
     codeIsFor: "Il codice vale per",
@@ -759,7 +759,7 @@ export function makeIt(f: Formatter): Dictionary {
     changeFolder: "Cambia…",
     receiveFailures: {
       portInUse: (port) =>
-        `Un altro programma, o un secondo Gallery, usa la porta ${port}. Chiudilo, poi riattiva la ricezione.`,
+        `Un altro programma, o un secondo Shoebox, usa la porta ${port}. Chiudilo, poi riattiva la ricezione.`,
       folder: "Una cartella per ciò che arriva non può essere creata o scritta. Scegline un’altra nelle Impostazioni.",
       other: "La ricezione non è partita. Riattivala.",
     },
@@ -779,18 +779,18 @@ export function makeIt(f: Formatter): Dictionary {
     passwordSaved: "Ora i telefoni danno questa password una volta.",
     passwordRemoved: "Ora i telefoni inviano senza password.",
     windowCard: "Finestra",
-    windowNote: "Quando Gallery è attivo e cosa fa quando chiudi la sua finestra.",
+    windowNote: "Quando Shoebox è attivo e cosa fa quando chiudi la sua finestra.",
     stayInTray: "Resta nell’area di notifica",
-    stayInTrayDetail: "Chiudendo la finestra, Gallery continua a ricevere e a seguire le cartelle. Lo chiudi dalla sua icona.",
-    closeHintTitle: "Gallery resta nell’area di notifica",
+    stayInTrayDetail: "Chiudendo la finestra, Shoebox continua a ricevere e a seguire le cartelle. Lo chiudi dalla sua icona.",
+    closeHintTitle: "Shoebox resta nell’area di notifica",
     closeHintDetail:
-      "Continua a ricevere dal tuo telefono e a seguire le tue cartelle. La sua icona e il menu Start riaprono la finestra; Esci da Gallery, sulla sua icona, lo chiude.",
+      "Continua a ricevere dal tuo telefono e a seguire le tue cartelle. La sua icona e il menu Start riaprono la finestra; Esci da Shoebox, sulla sua icona, lo chiude.",
     closeHintOk: "OK",
     startWithWindows: "Avvia con Windows",
     startWithWindowsDetail:
-      "All’accesso Gallery si avvia nell’area di notifica, senza finestra, e tiene aggiornate le cartelle. Windows lo elenca in Impostazioni > App > Avvio.",
-    closeHintStartWithWindows: "Avvia Gallery anche con Windows",
-    quitGallery: "Esci da Gallery",
+      "All’accesso Shoebox si avvia nell’area di notifica, senza finestra, e tiene aggiornate le cartelle. Windows lo elenca in Impostazioni > App > Avvio.",
+    closeHintStartWithWindows: "Avvia Shoebox anche con Windows",
+    quitShoebox: "Esci da Shoebox",
 
     // File
     fileKinds: {

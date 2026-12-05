@@ -1,4 +1,4 @@
-// Inside Gallery's window the UI talks to the app over Tauri's IPC; in a browser (npm run dev:mock) to the mock
+// Inside Shoebox's window the UI talks to the app over Tauri's IPC; in a browser (npm run dev:mock) to the mock
 // backend, which is loaded only there.
 
 // The tokens and the base styles come first, so that every screen's own styles follow them.

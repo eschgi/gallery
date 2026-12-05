@@ -40,7 +40,7 @@ export function makeEn(f: Formatter) {
     );
 
   return {
-    loadFailed: "Gallery could not open its library.",
+    loadFailed: "Shoebox could not open its library.",
     tryAgain: "Try again",
     errors: {
       notFound: "It is no longer there.",
@@ -118,7 +118,7 @@ export function makeEn(f: Formatter) {
     sortDetails: {
       taken: "From the photo’s or video’s own data",
       modified: "When the file last changed",
-      added: "When Gallery first found it",
+      added: "When Shoebox first found it",
       name: "The file name",
       size: "How large the file is",
     },
@@ -154,7 +154,7 @@ export function makeEn(f: Formatter) {
     removeFromAlbum: "Remove from album",
     renameEllipsis: "Rename…",
     moreActions: "More",
-    // Gallery's menu on a tile or a folder, and the keys it names
+    // Shoebox's menu on a tile or a folder, and the keys it names
     pathsCopied: (count: number) => (one(count) ? "Copied the path" : `Copied ${n(count)} paths`),
     pathsNotCopied: "The path could not be copied",
     slideshowFromHere: "Slideshow from here",
@@ -202,8 +202,8 @@ export function makeEn(f: Formatter) {
     alreadyIn: (destination: string) => `Already in ${destination}`,
     movedOutside: (count: number): string =>
       one(count)
-        ? "That folder is not in the library, so Gallery no longer shows it."
-        : "That folder is not in the library, so Gallery no longer shows them.",
+        ? "That folder is not in the library, so Shoebox no longer shows it."
+        : "That folder is not in the library, so Shoebox no longer shows them.",
     copiedWhat: (destination: string, itemCount: number, fileCount: number, folderCount: number) =>
       `Copied ${what(itemCount, fileCount, folderCount)} to ${destination}`,
     movedWhat: (destination: string, itemCount: number, fileCount: number, folderCount: number) =>
@@ -259,7 +259,7 @@ export function makeEn(f: Formatter) {
         ? "Onto a folder, to copy it there"
         : mode === "move"
           ? "Onto a folder, to move it there"
-          : "Onto a folder: Gallery asks what to do",
+          : "Onto a folder: Shoebox asks what to do",
     // A drop that asks
     dragAskTitle: (things: string, where: string) => `${things} into ${where}`,
     dropAskTitle: (where: string) => `What you dropped, into ${where}`,
@@ -317,7 +317,7 @@ export function makeEn(f: Formatter) {
     selectItem: (kind: ItemKind, time: string) => `Select the ${thing(kind)} of ${time}`,
     deselectItem: (kind: ItemKind, time: string) => `Deselect the ${thing(kind)} of ${time}`,
     emptyLibraryTitle: "No photos or videos yet",
-    emptyLibraryText: "Add a folder, and Gallery shows the photos and videos in it and in all its subfolders.",
+    emptyLibraryText: "Add a folder, and Shoebox shows the photos and videos in it and in all its subfolders.",
     emptyIndexingText: "The first photos and videos show up here as they are read.",
     nothingToShow: {
       all: "No photos or videos here",
@@ -391,19 +391,19 @@ export function makeEn(f: Formatter) {
     preparing: "Preparing for playback…",
     preparingWhat: (codec: string | null, format: string) =>
       codec
-        ? `${codec} in ${format}: Gallery converts it once with Windows’ own codecs and then plays it straight away. The file itself stays as it is.`
-        : "Gallery converts this video once with Windows’ own codecs and then plays it straight away. The file itself stays as it is.",
+        ? `${codec} in ${format}: Shoebox converts it once with Windows’ own codecs and then plays it straight away. The file itself stays as it is.`
+        : "Shoebox converts this video once with Windows’ own codecs and then plays it straight away. The file itself stays as it is.",
     preparingSilent: (sound: string) => `Windows can’t decode its ${sound} sound, so it plays without it.`,
-    prepareFailed: "Gallery couldn’t prepare this video for playback.",
-    cannotPlayTitle: "Gallery can’t play this video",
+    prepareFailed: "Shoebox couldn’t prepare this video for playback.",
+    cannotPlayTitle: "Shoebox can’t play this video",
     windowsCannotPlay: "Windows can’t play this video yet",
     missingCodec: {
-      hevc: "It’s HEVC (H.265), the format iPhones record in. Once Windows has Microsoft’s HEVC Video Extensions, Gallery plays it here and shows its thumbnail.",
-      av1: "It’s AV1. Once Windows has Microsoft’s AV1 Video Extension, Gallery plays it here and shows its thumbnail.",
-      vp9: "It’s VP9. Once Windows has Microsoft’s VP9 Video Extensions, Gallery plays it here and shows its thumbnail.",
-      mpeg2: "It’s MPEG-2. Once Windows has Microsoft’s MPEG-2 Video Extension, Gallery plays it here and shows its thumbnail.",
+      hevc: "It’s HEVC (H.265), the format iPhones record in. Once Windows has Microsoft’s HEVC Video Extensions, Shoebox plays it here and shows its thumbnail.",
+      av1: "It’s AV1. Once Windows has Microsoft’s AV1 Video Extension, Shoebox plays it here and shows its thumbnail.",
+      vp9: "It’s VP9. Once Windows has Microsoft’s VP9 Video Extensions, Shoebox plays it here and shows its thumbnail.",
+      mpeg2: "It’s MPEG-2. Once Windows has Microsoft’s MPEG-2 Video Extension, Shoebox plays it here and shows its thumbnail.",
       mediaFeaturePack:
-        "This edition of Windows comes without its media features. Once its Media Feature Pack is added in Settings, under Optional features, Gallery plays videos like this one here.",
+        "This edition of Windows comes without its media features. Once its Media Feature Pack is added in Settings, under Optional features, Shoebox plays videos like this one here.",
     } satisfies Record<MissingCodec, string>,
     getCodec: {
       hevc: "Get them in the Microsoft Store",
@@ -429,9 +429,9 @@ export function makeEn(f: Formatter) {
     channels: (count: number) =>
       count === 1 ? "mono" : count === 2 ? "stereo" : count === 6 ? "5.1" : `${n(count)} channels`,
     playback: {
-      direct: "Plays in Gallery as it is",
+      direct: "Plays in Shoebox as it is",
       convert: "Converted for playback with Windows’ codecs",
-      unsupported: "Gallery can’t play it",
+      unsupported: "Shoebox can’t play it",
       missing: "Windows lacks its decoder",
     },
     file: "File",
@@ -518,7 +518,7 @@ export function makeEn(f: Formatter) {
           ),
     emptyFolder: "Nothing in this folder",
     noFoldersTitle: "No folders yet",
-    noFoldersText: "Add a folder, and Gallery shows it here with everything in it.",
+    noFoldersText: "Add a folder, and Shoebox shows it here with everything in it.",
     selectFolder: (name: string) => `Select ${name}`,
     deselectFolder: (name: string) => `Deselect ${name}`,
     expandFolder: (name: string) => `Show the folders in ${name}`,
@@ -529,14 +529,14 @@ export function makeEn(f: Formatter) {
 
     // Settings
     library: "Library",
-    libraryNote: "The folders Gallery shows, each with all its subfolders.",
+    libraryNote: "The folders Shoebox shows, each with all its subfolders.",
     folderIndexing: (fraction: number | null) => (fraction === null ? "Indexing" : `Indexing · ${f.percent(fraction)}`),
     folderMissing: "Not found",
     readItAgain: "Read it again",
     libraryFolderMeta: (itemCount: number, fileCount: number, folderCount: number) =>
       `${fileCount === 0 ? items(itemCount) : itemCount === 0 ? files(fileCount) : f.list([items(itemCount), files(fileCount)])} in ${folders(folderCount)}`,
     removeFolderQuestion: (path: string) => `Remove ${path} from the library?`,
-    removeFolderDetail: "Its files stay where they are; Gallery no longer shows them.",
+    removeFolderDetail: "Its files stay where they are; Shoebox no longer shows them.",
     filesStay: "Its files stay where they are.",
     phoneFoldersShown: "What a phone sends is shown too: its folders are under From phone.",
     remove: "Remove",
@@ -555,7 +555,7 @@ export function makeEn(f: Formatter) {
     makeThemAgain: "Make them again",
     convertedVideos: "Converted videos",
     convertedVideosNote: (limit: string) =>
-      `Videos the window can’t play as they are, Gallery converts once with Windows’ own codecs and keeps here, up to ${limit}; the ones played longest ago make way. The files themselves stay as they are.`,
+      `Videos the window can’t play as they are, Shoebox converts once with Windows’ own codecs and keeps here, up to ${limit}; the ones played longest ago make way. The files themselves stay as they are.`,
     forVideos: (count: number) => (one(count) ? `for ${n(count)} video` : `for ${n(count)} videos`),
     deleteThem: "Delete them",
     convertedDeleted: "The converted videos are deleted. They’re converted again when they’re played.",
@@ -583,16 +583,16 @@ export function makeEn(f: Formatter) {
       storage: "Storage",
     },
     readingTitle: "Reading the folders",
-    readingNote: "How Gallery follows what is in them.",
+    readingNote: "How Shoebox follows what is in them.",
     arrivesTitle: "Where it arrives",
     receivingTitle: "Receiving",
-    receivingNote: "When Gallery listens for a phone, and what it asks first.",
+    receivingNote: "When Shoebox listens for a phone, and what it asks first.",
     openFromPhonePage: "Open the page From phone",
     themeNote: "Photos and videos always open on black, whatever the theme.",
     accentNote: "Marks the primary action, what is selected, the page you are on and the focus.",
     // Settings › Clicks and selection
     clicksTitle: "Clicks and selection",
-    clicksNote: "How a click, a press and a drag work on photos, files and folders, everywhere in Gallery.",
+    clicksNote: "How a click, a press and a drag work on photos, files and folders, everywhere in Shoebox.",
     clickPresets: { explorer: "As in Explorer", phone: "As on a phone", own: "My own" },
     clickPresetDetails: {
       explorer: "One click selects, a double-click opens, Ctrl + click adds one more.",
@@ -611,7 +611,7 @@ export function makeEn(f: Formatter) {
       circles: { label: "The circle on each tile", detail: "A click on it adds or takes away one" },
       emptyClickClears: { label: "A click where there is nothing", detail: "Clears the selection" },
       drag: { label: "Dragging onto a folder", detail: "A tile, or a folder of the tree" },
-      fromExplorer: { label: "Dropped from Explorer", detail: "Files and folders from outside Gallery" },
+      fromExplorer: { label: "Dropped from Explorer", detail: "Files and folders from outside Shoebox" },
       tap: { label: "A tap", detail: "With a finger or a pen" },
       touchHold: { label: "Touch and hold", detail: "A finger held on a tile" },
     },
@@ -672,19 +672,19 @@ export function makeEn(f: Formatter) {
       added: (name: string) => `added ${name}`,
       tookAway: (name: string) => `took away ${name}`,
       range: "selected all between",
-      menu: "Gallery’s menu opens",
+      menu: "Shoebox’s menu opens",
       cleared: "nothing is selected now",
       kept: "the selection stays",
     },
     sameAsWindows: "Same as Windows",
     about: "About",
-    version: (version: string) => `Gallery ${version}`,
+    version: (version: string) => `Shoebox ${version}`,
     openSourceLicenses: "Open source licenses",
 
     // First start
-    welcome: "Welcome to Gallery",
+    welcome: "Welcome to Shoebox",
     welcomeIntro:
-      "Choose the folders that hold your photos and videos. Gallery looks through each of them with all its subfolders and shows the files where they are: none is moved, renamed or changed.",
+      "Choose the folders that hold your photos and videos. Shoebox looks through each of them with all its subfolders and shows the files where they are: none is moved, renamed or changed.",
     oneDriveNote: "Files kept only online are left out until they are on this PC.",
     files,
     inFolders: (count: number) => `in ${folders(count)}`,
@@ -698,7 +698,7 @@ export function makeEn(f: Formatter) {
     startSummary: (folderCount: number, fileCount: number) => `${folders(folderCount)} · about ${files(fileCount)}`,
     chooseAtLeastOne: "Choose at least one folder.",
     dataNote: (directory: string) =>
-      `Gallery keeps its library and thumbnails in ${directory}. Indexing runs in the background: browse while it works.`,
+      `Shoebox keeps its library and thumbnails in ${directory}. Indexing runs in the background: browse while it works.`,
 
     // From phone
     fromPhone: "From phone",
@@ -707,7 +707,7 @@ export function makeEn(f: Formatter) {
     receiveSwitch: "Receive from the phone",
     scanCode: "Scan this code with the phone’s camera",
     scanCodeDetail: "It opens a page in the phone’s browser for sending photos, videos and any other file. Nothing to install.",
-    qrCodeLabel: "Code that opens Gallery’s page on the phone",
+    qrCodeLabel: "Code that opens Shoebox’s page on the phone",
     sameNetwork: "The phone needs to be on this Wi-Fi too, or this PC on the phone’s hotspot.",
     sameWiredNetwork: "The phone needs to be on this PC’s network too, on its Wi-Fi.",
     networkKinds: { wifi: "Wi-Fi", ethernet: "Ethernet", other: "Network" } satisfies Record<NetworkKind, string>,
@@ -729,7 +729,7 @@ export function makeEn(f: Formatter) {
       "The phone on the same Wi-Fi as this PC, or this PC on the phone’s hotspot. A guest Wi-Fi keeps its devices apart: use the main one.",
     helpFirewallTitle: "Windows’ question",
     helpFirewall:
-      "The first time on a network, Windows asks whether Gallery may receive on it: choose Allow, for public networks too. A phone’s hotspot counts as one.",
+      "The first time on a network, Windows asks whether Shoebox may receive on it: choose Allow, for public networks too. A phone’s hotspot counts as one.",
     helpAddressTitle: "Type the address instead",
     helpAddress: "No camera, or the code won’t scan? Type this in the phone’s browser:",
     codeIsFor: "The code is for",
@@ -769,7 +769,7 @@ export function makeEn(f: Formatter) {
     changeFolder: "Change…",
     receiveFailures: {
       portInUse: (port: number) =>
-        `Another program, or a second Gallery, uses port ${port}. Close it, then turn Receive on again.`,
+        `Another program, or a second Shoebox, uses port ${port}. Close it, then turn Receive on again.`,
       folder: "A folder for what arrives cannot be made or written to. Choose another one in Settings.",
       other: "Receiving could not start. Turn it on again.",
     },
@@ -789,18 +789,18 @@ export function makeEn(f: Formatter) {
     passwordSaved: "Phones now give this password once.",
     passwordRemoved: "Phones now send without a password.",
     windowCard: "Window",
-    windowNote: "When Gallery runs, and what it does when you close its window.",
+    windowNote: "When Shoebox runs, and what it does when you close its window.",
     stayInTray: "Stay in the notification area",
-    stayInTrayDetail: "Closed, Gallery goes on receiving and watching the folders. Quit it from its icon.",
-    closeHintTitle: "Gallery stays in the notification area",
+    stayInTrayDetail: "Closed, Shoebox goes on receiving and watching the folders. Quit it from its icon.",
+    closeHintTitle: "Shoebox stays in the notification area",
     closeHintDetail:
-      "It goes on receiving from your phone and watching your folders. Its icon and the Start menu bring the window back; Quit Gallery, on its icon, ends it.",
+      "It goes on receiving from your phone and watching your folders. Its icon and the Start menu bring the window back; Quit Shoebox, on its icon, ends it.",
     closeHintOk: "OK",
     startWithWindows: "Start with Windows",
     startWithWindowsDetail:
-      "At sign-in, Gallery starts in the notification area without its window and keeps the folders up to date. Windows lists it under Settings > Apps > Startup.",
-    closeHintStartWithWindows: "Also start Gallery with Windows",
-    quitGallery: "Quit Gallery",
+      "At sign-in, Shoebox starts in the notification area without its window and keeps the folders up to date. Windows lists it under Settings > Apps > Startup.",
+    closeHintStartWithWindows: "Also start Shoebox with Windows",
+    quitShoebox: "Quit Shoebox",
 
     // Files
     fileKinds: {
