@@ -166,11 +166,11 @@ describe("git reset", () => {
 
 describe("gh api", () => {
   test("merges and branch changes ask", () => {
-    assertAsks("gh api -X PUT repos/eschgi/gallery/pulls/12/merge", /merges a pull request/);
-    assertAsks("gh api --method POST repos/eschgi/gallery/merges -f base=main -f head=feature/x", /merges a branch/);
-    assertAsks("gh api -X PATCH repos/eschgi/gallery/git/refs/heads/main -f sha=abc", /branch or tag/);
-    assertAsks("gh api -X PUT repos/eschgi/gallery/contents/README.md -f message=x -f content=eA==", /contents API/);
-    assertAsks("gh api -X PATCH repos/eschgi/gallery -f default_branch=feature/x", /repository's settings/);
+    assertAsks("gh api -X PUT repos/eschgi/shoebox/pulls/12/merge", /merges a pull request/);
+    assertAsks("gh api --method POST repos/eschgi/shoebox/merges -f base=main -f head=feature/x", /merges a branch/);
+    assertAsks("gh api -X PATCH repos/eschgi/shoebox/git/refs/heads/main -f sha=abc", /branch or tag/);
+    assertAsks("gh api -X PUT repos/eschgi/shoebox/contents/README.md -f message=x -f content=eA==", /contents API/);
+    assertAsks("gh api -X PATCH repos/eschgi/shoebox -f default_branch=feature/x", /repository's settings/);
     assertAsks(
       "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
       /GraphQL/,
@@ -178,9 +178,9 @@ describe("gh api", () => {
   });
 
   test("reads, comments and labels are left to the rules", () => {
-    assertLeavesToRules("gh api repos/eschgi/gallery/pulls/12");
-    assertLeavesToRules("gh api repos/eschgi/gallery/git/refs/heads/main");
-    assertLeavesToRules("gh api repos/eschgi/gallery/issues/12/comments -f body=Done");
+    assertLeavesToRules("gh api repos/eschgi/shoebox/pulls/12");
+    assertLeavesToRules("gh api repos/eschgi/shoebox/git/refs/heads/main");
+    assertLeavesToRules("gh api repos/eschgi/shoebox/issues/12/comments -f body=Done");
     assertLeavesToRules("gh api graphql -f query='query { viewer { login } }'");
   });
 });
