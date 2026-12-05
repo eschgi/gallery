@@ -16,7 +16,7 @@ tauri-build = "2.8.0"
 
 [dependencies]
 dirs = "7.0.0"
-shoebox-core = { version = "0.1.0", path = "../core" }
+shoebox-core = { path = "../core" }
 log = "0.4.35"
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 serde = { version = "1.0.229", features = ["derive"] }

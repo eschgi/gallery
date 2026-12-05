@@ -480,7 +480,8 @@ Shoebox speaks English, German and Italian.
 - **Licenses.** `LICENSES.txt` lists what the program ships: the Rust crates through `cargo-about`, the UI's npm
   packages from `package-lock.json`, and Inter (`packaging/licenses/`). A component under a license not accepted there
   fails the ZIP.
-- **One version** for the app, in the workspace's `Cargo.toml`, `app/tauri.conf.json` and `ui/package.json`. A release is
-  a tag `v<version>` with its ZIP attached.
+- **One version** for the app, in the workspace's `Cargo.toml`: `app/tauri.conf.json` has none, so Tauri takes it from
+  there, and `package.ps1` and `licenses.mjs` read it there. A release is a tag `v<version>` with its ZIP attached.
+  `ui/package.json` keeps a copy that is never shipped: change it with the rest.
 - **Unsigned** at first: `install.ps1` unblocks the files it copies, so that SmartScreen does not stop a program it
   installed itself.

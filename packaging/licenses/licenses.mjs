@@ -41,7 +41,7 @@ const rule = "-".repeat(width);
 
 function main() {
   const { values } = parseArgs({ options: { version: { type: "string" }, output: { type: "string" } } });
-  const version = values.version ?? JSON.parse(readFileSync(join(root, "app", "tauri.conf.json"), "utf8")).version;
+  const version = values.version ?? /^version\s*=\s*"([^"]+)"/m.exec(readFileSync(join(root, "Cargo.toml"), "utf8"))?.[1];
   const own = readFileSync(join(root, "LICENSE"), "utf8").trim();
   const text = render(version, own, rustLicenses(), npmPackages(), assets.map(readAsset));
   if (values.output) {
