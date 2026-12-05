@@ -25,7 +25,7 @@ use super::sessions::{Attempt, Session, device_of};
 use super::tus::{self, BASE_PATH, Caller, Rejection, TusResponse};
 use super::{CHUNK_SIZE, Context};
 
-const COOKIE: &str = "gallery_session";
+const COOKIE: &str = "shoebox_session";
 /// Pieces a phone sends at once, and all phones together; more wait, then hear *503* and try again.
 const PER_PHONE: usize = 4;
 const IN_ALL: usize = 16;
@@ -142,7 +142,7 @@ async fn route(
         return error(
             StatusCode::FORBIDDEN,
             "not_local",
-            "Gallery takes files from its own network only.",
+            "Shoebox takes files from its own network only.",
         );
     }
     if !host_allowed(
@@ -163,10 +163,10 @@ async fn route(
         return error(
             StatusCode::FORBIDDEN,
             "wrong_origin",
-            "Only Gallery's own page sends here.",
+            "Only Shoebox's own page sends here.",
         );
     }
-    // tus clients may send a POST that says it is a PATCH or a DELETE; Gallery takes each method as itself.
+    // tus clients may send a POST that says it is a PATCH or a DELETE; Shoebox takes each method as itself.
     request.headers_mut().remove("x-http-method-override");
     request.headers_mut().remove("x-http-method");
 
@@ -221,7 +221,7 @@ async fn tus_request(context: &Context, request: Request<Incoming>, path: &str) 
     }
     let session = match session_of(context, request.headers()) {
         Some(session) => session,
-        None => return error(StatusCode::UNAUTHORIZED, "no_session", "Open Gallery's page first."),
+        None => return error(StatusCode::UNAUTHORIZED, "no_session", "Open Shoebox's page first."),
     };
     if !context.shared.persisted.sessions.allowed(&session) {
         return error(
@@ -247,7 +247,7 @@ async fn tus_request(context: &Context, request: Request<Incoming>, path: &str) 
                 let mut response = error(
                     StatusCode::SERVICE_UNAVAILABLE,
                     "busy",
-                    "Gallery is busy with other files; this one goes on shortly.",
+                    "Shoebox is busy with other files; this one goes on shortly.",
                 );
                 response
                     .headers_mut()
@@ -275,10 +275,10 @@ async fn tus_request(context: &Context, request: Request<Incoming>, path: &str) 
 /// `POST /api/session` with `{"password": "…"}`.
 async fn give_password(context: &Context, request: Request<Incoming>, from: IpAddr) -> TusResponse {
     let Some(token) = token_of(request.headers()) else {
-        return error(StatusCode::UNAUTHORIZED, "no_session", "Open Gallery's page first.");
+        return error(StatusCode::UNAUTHORIZED, "no_session", "Open Shoebox's page first.");
     };
     if context.shared.persisted.sessions.get(&token).is_none() {
-        return error(StatusCode::UNAUTHORIZED, "no_session", "Open Gallery's page first.");
+        return error(StatusCode::UNAUTHORIZED, "no_session", "Open Shoebox's page first.");
     }
     let Ok(body) = Limited::new(request.into_body(), 4096).collect().await else {
         return error(StatusCode::BAD_REQUEST, "bad_request", "The password did not arrive.");
@@ -519,10 +519,10 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(
             header::COOKIE,
-            HeaderValue::from_static("other=1; gallery_session=0123456789abcdef0123456789abcdef"),
+            HeaderValue::from_static("other=1; shoebox_session=0123456789abcdef0123456789abcdef"),
         );
         assert_eq!(token_of(&headers).as_deref(), Some("0123456789abcdef0123456789abcdef"));
-        headers.insert(header::COOKIE, HeaderValue::from_static("gallery_session=../etc"));
+        headers.insert(header::COOKIE, HeaderValue::from_static("shoebox_session=../etc"));
         assert_eq!(token_of(&headers), None);
     }
 }

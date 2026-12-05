@@ -6,7 +6,7 @@ import type { CommandError, ErrorCode, ItemDetails, VideoInfo } from "../api/typ
 import { useBackend, useSettings } from "../state/app";
 import { decidePlayback, frameSeconds, stepSpeed, webViewCanPlay, type Playback } from "./playback";
 
-const REMAINING_KEY = "gallery.viewer.timeLeft";
+const REMAINING_KEY = "shoebox.viewer.timeLeft";
 
 function readRemaining(): boolean {
   try {

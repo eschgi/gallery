@@ -1,7 +1,7 @@
 // Settings, in tabs across the top: General (the language, the window, the version), Library (the library's folders
 // and how they are read), Clicks and selection (ClicksSettings.tsx), From phone (where it arrives, and receiving),
 // Appearance (the theme and the accent) and Storage (the thumbnails and the converted videos). It shows the tab it was
-// left on, while Gallery runs.
+// left on, while Shoebox runs.
 
 import {
   Check,
@@ -635,7 +635,7 @@ function AppearanceTab() {
   );
 }
 
-/** Storage: what Gallery keeps in its data folder, the thumbnails and the converted videos. */
+/** Storage: what Shoebox keeps in its data folder, the thumbnails and the converted videos. */
 function StorageTab() {
   const backend = useBackend();
   const { t, f } = useI18n();

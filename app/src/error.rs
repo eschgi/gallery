@@ -3,8 +3,8 @@
 
 use std::fmt::Display;
 
-use gallery_core::ErrorCode;
 use serde::Serialize;
+use shoebox_core::ErrorCode;
 
 #[derive(Debug, Serialize)]
 pub struct CommandError {
@@ -24,8 +24,8 @@ impl CommandError {
     }
 }
 
-impl From<gallery_core::Error> for CommandError {
-    fn from(error: gallery_core::Error) -> Self {
+impl From<shoebox_core::Error> for CommandError {
+    fn from(error: shoebox_core::Error) -> Self {
         CommandError::new(error.code(), error)
     }
 }

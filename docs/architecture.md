@@ -1,11 +1,11 @@
 # Architecture
 
-Gallery shows the photos and videos in the folders its user chooses: a timeline grouped by day, albums, and a viewer
+Shoebox shows the photos and videos in the folders its user chooses: a timeline grouped by day, albums, and a viewer
 with each item's details; and every other file of those folders, by its kind in the timeline and folder by folder on the
 page *Folders*. It reads the files where they are and changes none of them; only an operation the user asks for (copy or
 move to a folder, rename, make a folder, move to the Recycle Bin, save a video's frame as a new photo beside it) touches
 the disk, and receiving from a phone, which puts the files the phone sends into the upload folder and the files folder
-as new ones. A video the WebView cannot play is converted with Windows' own codecs into a copy in Gallery's data folder.
+as new ones. A video the WebView cannot play is converted with Windows' own codecs into a copy in Shoebox's data folder.
 It runs on Windows first; macOS and Linux follow from the same code.
 
 This page records the decisions and how the code carries them out. The screens are in [`ui.md`](ui.md), installing in
@@ -23,9 +23,9 @@ This page records the decisions and how the code carries them out. The screens a
 | Thumbnails | `image`, with `jpeg-decoder`'s reduced-scale decoding; the Windows Shell for the rest | Common formats decoded in Rust; HEIC, RAW and videos by the codecs Windows has, so none are shipped. |
 | Watching | `notify` | New, changed and deleted files show up by themselves. |
 | Deleting | `trash` | Delete means the Recycle Bin, never gone. |
-| Receiving | `hyper` on `tokio`; tus of Gallery's own, after [tus-rs](https://github.com/sagikazarmark/tus-rs); Uppy on the phone | A phone sends from its browser, nothing to install, in pieces it resumes after a lost connection; the server is Gallery's own code, so that every rule is ours. |
+| Receiving | `hyper` on `tokio`; tus of Shoebox's own, after [tus-rs](https://github.com/sagikazarmark/tus-rs); Uppy on the phone | A phone sends from its browser, nothing to install, in pieces it resumes after a lost connection; the server is Shoebox's own code, so that every rule is ours. |
 | Languages | Typed dictionaries and the WebView's `Intl` | English, German and Italian without a library: TypeScript holds the three to the same keys, and `Intl` writes dates, numbers and plurals as each language and region does. |
-| Install | A ZIP with `Gallery.exe` and `install.ps1` | No admin rights and no installer framework; an update is the new ZIP's `install.ps1`. |
+| Install | A ZIP with `Shoebox.exe` and `install.ps1` | No admin rights and no installer framework; an update is the new ZIP's `install.ps1`. |
 
 ### What else was weighed
 
@@ -42,14 +42,14 @@ This page records the decisions and how the code carries them out. The screens a
 
 ```
 Cargo.toml        the workspace
-core/             gallery-core: library folders, scanning, metadata and the date taken, the database, thumbnails; no UI
+core/             shoebox-core: library folders, scanning, metadata and the date taken, the database, thumbnails; no UI
 app/              the Tauri app: its window, the commands and events the UI uses, the protocols serving thumbnails and files
 ui/               the React UI: timeline, viewer, albums, Folders, search, From phone, settings; and the phone's page
 packaging/        install.ps1, uninstall.ps1 and package.ps1, which puts the release ZIP together
 docs/
 ```
 
-`core/` builds and tests without a WebView: `cargo test -p gallery-core` runs anywhere, in a cloud session and on a Linux
+`core/` builds and tests without a WebView: `cargo test -p shoebox-core` runs anywhere, in a cloud session and on a Linux
 CI runner too. `app/` needs WebView2 on Windows and WebKitGTK on Linux (the session-start hook installs it in cloud
 sessions).
 
@@ -223,7 +223,7 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   first render, not from an animation frame, which a hidden window never draws. Should the UI never get there, the
   window shows itself after five seconds. Full screen is the window's (`setFullscreen`): F11, the viewer's button and a
   slideshow fill the screen with it, never the DOM's `requestFullscreen`, which would fill only the WebView.
-- **Navigation.** The window shows Gallery's own pages alone; a location's OpenStreetMap page opens in the system's
+- **Navigation.** The window shows Shoebox's own pages alone; a location's OpenStreetMap page opens in the system's
   browser, and any other navigation or new window is refused (`app/src/navigation.rs`).
 
 ### The timeline
@@ -238,12 +238,12 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
   or its circle (on hover, and on every tile while something is selected) one more or one less, Shift-click a range; a
   double-click or Enter opens it; Ctrl+A selects everything shown, and Esc or a press where there is nothing clears. Set
   otherwise, one click opens a photo, a file or a folder, a click while something is selected adds or still opens, the
-  mouse held (`ui/src/clicks/press.ts`) selects or opens Gallery's menu, a right-click selects, the circles show always
+  mouse held (`ui/src/clicks/press.ts`) selects or opens Shoebox's menu, a right-click selects, the circles show always
   or never, a press where there is nothing keeps the selection, and a tap and a finger held (the system's long press, a
   `contextmenu`) go as set for the touchscreen; Ctrl, Shift, the double-click, Enter and Space stay as they are. The
   decision is one pure module, `ui/src/clicks/clicks.ts`: each tile tells what was done to it (`tileEvents`,
   `ui/src/timeline/Cells.tsx`) and the view decides, as do the four tiles of *Try it*. A right-click, the menu key or
-  Shift+F10 opens Gallery's own menu (`ui/src/components/ContextMenu.tsx`) for the tile, selected alone first unless it
+  Shift+F10 opens Shoebox's own menu (`ui/src/components/ContextMenu.tsx`) for the tile, selected alone first unless it
   is selected, or for all that is selected with it; the browser's own menu shows only in a field and in text that can be
   selected. A double-click counts only where both of its clicks were (`ui/src/components/doubleClick.ts`), so that one
   whose first click opened something does nothing to what then lies under the pointer, nor zooms the viewer. While
@@ -270,7 +270,7 @@ build, and every sort under 90 ms (`core/tests/performance.rs`).
 
 The viewer plays a video in the WebView's `<video>`, with controls of its own (`docs/ui.md`, *The video player*). The
 WebView plays H.264 and AAC in MP4 and MOV, VP9 and AV1 in WebM, and through its demuxer Matroska with those codecs;
-HEVC only where the graphics card decodes it. Whatever else Windows decodes, Gallery converts once with Windows' own
+HEVC only where the graphics card decodes it. Whatever else Windows decodes, Shoebox converts once with Windows' own
 codecs, so that it ships none:
 
 - **What a video is** (`core/src/video/`, `Library::video_info`): its tracks' formats from its MP4 or MOV boxes
@@ -285,7 +285,7 @@ codecs, so that it ships none:
   default app. macOS and Linux convert nothing yet.
 - **Converting** (`Library::prepare_video`, `core/src/video/preparation.rs`): Media Foundation's Source Reader decodes
   the picture to NV12 (progressive, resized to what the encoder takes: 4096 × 2304 pixels' worth, even sides) and the
-  sound to 16-bit PCM, which Gallery mixes down to two channels and makes 48 kHz unless it is 44.1 or 48 kHz already;
+  sound to 16-bit PCM, which Shoebox mixes down to two channels and makes 48 kHz unless it is 44.1 or 48 kHz already;
   the Sink Writer encodes H.264 High (about 0.12 bits a pixel a frame, 1 to 40 Mbit/s) and AAC into an MP4 file,
   on the graphics card's encoder where there is one. The rotation a phone wrote is kept. One video at a time, on a
   thread of its own: the viewer asks for the one it shows, and moving on stops it. A sound Windows cannot decode leaves
@@ -294,7 +294,7 @@ codecs, so that it ships none:
   10 GB: beyond it the copies played longest ago go; a copy on its way is a `.partial.mp4` of its own, and what an end
   of the program cut off goes at the next start. Settings shows their space and deletes them.
 - **Media Foundation is loaded when first needed** (`LoadLibraryExW`), not linked: a Windows N without its Media Feature
-  Pack has no `mfplat.dll`, and Gallery starts there all the same.
+  Pack has no `mfplat.dll`, and Shoebox starts there all the same.
 - **A frame saved as a photo** (`Library::save_video_frame`): the UI draws the frame on the screen from a `<video>` of
   its own, which asks for the file with CORS so that the canvas may be read, and sends it as a JPEG; the core writes it
   beside the video, named after it and the moment (`IMG_0931_00m12s.jpg`), numbered where that is taken and never over
@@ -303,23 +303,25 @@ codecs, so that it ships none:
 
 ### Where the data lives
 
-`%LOCALAPPDATA%\Gallery\` holds `library.sqlite`, `thumbnails.sqlite`, `videos\` (the converted videos), `logs\` and
-`webview\`, WebView2's own cache and storage, which the app points there so that nothing of Gallery's lies elsewhere. With an empty file named
-`portable` beside `Gallery.exe`, everything is kept in `data\` beside it instead, for a USB stick. A development build
-keeps its data in `%LOCALAPPDATA%\Gallery Development\`, and `GALLERY_DATA_DIR` names any other folder
-(`app/src/data_dir.rs`).
+`%LOCALAPPDATA%\Shoebox\` holds `library.sqlite`, `thumbnails.sqlite`, `videos\` (the converted videos), `logs\` and
+`webview\`, WebView2's own cache and storage, which the app points there so that nothing of Shoebox's lies elsewhere. With an empty file named
+`portable` beside `Shoebox.exe`, everything is kept in `data\` beside it instead, for a USB stick. A development build
+keeps its data in `%LOCALAPPDATA%\Shoebox Development\`, and `SHOEBOX_DATA_DIR` names any other folder
+(`app/src/data_dir.rs`). Shoebox was called Gallery in its first version: a folder `Gallery` (`Gallery Development`)
+beside no `Shoebox` is renamed to it at the first start, the library with it, and kept in use if that fails; `install.ps1`
+removes an installed Gallery (`docs/installation.md`, *Coming from Gallery*).
 
 ### Privacy
 
-Gallery makes no network requests: no telemetry, no update check unless one is added and switched on, no map tiles (a
+Shoebox makes no network requests: no telemetry, no update check unless one is added and switched on, no map tiles (a
 location opens in the browser when asked). While *Receive* is on, it answers on the local network: the phone's page and
 the files a phone sends, nothing else (*Receiving from a phone*).
 
 ### Ports
 
-Gallery's own, never a tool's default: 27320 the UI's development server (`npm run dev:mock`), 27321 its preview,
+Shoebox's own, never a tool's default: 27320 the UI's development server (`npm run dev:mock`), 27321 its preview,
 27322 the phone's page's development server (`npm run dev:phone`), 27330 receiving from a phone, and 27331 receiving in
-a development build, so that it runs beside an installed Gallery.
+a development build, so that it runs beside an installed Shoebox.
 
 ## Receiving from a phone
 
@@ -338,14 +340,14 @@ page *Folders* shows: a program, a script or a shortcut as well, marked as from 
   internal one, the Default Switch or WSL's, has none). The network's name and whether Windows treats it as public come
   from the Network List Manager. The WLAN API would tell the Wi-Fi's name too, but asks for the location since
   Windows 11 24H2.
-- **The phone's page** (`ui/src/phone/`, built into `ui/dist/phone` and served from Gallery.exe's own files) sends with
+- **The phone's page** (`ui/src/phone/`, built into `ui/dist/phone` and served from Shoebox.exe's own files) sends with
   [Uppy](https://uppy.io) and its tus plugin, set up as [Share](https://github.com/eschgi/share) sets it up: pieces of
   20 MiB, three files at a time, a failed piece tried again after 0, 1, 3, 5, 10, 20, 30 and 60 seconds, an answer that
   trying again cannot change ending the file instead, the upload's address forgotten once it is done. Golden Retriever
   keeps the queue when the page closes: files of up to 20 MiB come back by themselves, larger ones must be chosen again
   and go on where they stopped. The picker has no `accept`, so an iPhone hands over its HEIC files rather than JPEG
   copies, and any file can be chosen. The page says where each kind goes (`/api/info` names both folders).
-- **The protocol** is tus 1.0.0 with *creation*, *termination* and *expiration* (`receive/tus.rs`), Gallery's own code
+- **The protocol** is tus 1.0.0 with *creation*, *termination* and *expiration* (`receive/tus.rs`), Shoebox's own code
   modelled on [tus-rs](https://github.com/sagikazarmark/tus-rs). An upload is a record (JSON) and a data file whose size
   is its offset: a PATCH streams its body into the file and flushes it before it answers; one that breaks off, stays
   silent for 60 seconds or ends before its `Content-Length` keeps nothing of itself (the file is cut back), so the file
@@ -361,7 +363,7 @@ page *Folders* shows: a program, a script or a shortcut as well, marked as from 
   drive's file system of the folder it goes to (FAT32 takes no file of 4 GiB) and leave 256 MiB free there besides
   what is on its way.
 - **The password** is off until it is set (Settings, *Ask for a password*). With one, a session sends once its phone
-  gave it (`/api/session`); Gallery keeps a salted PBKDF2-HMAC-SHA256 hash (600,000 rounds, `receive/password.rs`), and a
+  gave it (`/api/session`); Shoebox keeps a salted PBKDF2-HMAC-SHA256 hash (600,000 rounds, `receive/password.rs`), and a
   new password asks every phone again. Five wrong ones from an address make it wait 30 seconds. Over plain HTTP, the
   password keeps other phones out, not someone recording the Wi-Fi's traffic.
 - **Plain HTTP.** No certificate can be had for an address on a home network, and a self-signed one makes the phone
@@ -381,19 +383,19 @@ page *Folders* shows: a program, a script or a shortcut as well, marked as from 
   Office opens a document protected. A finished upload answers as complete for a week (`received.json`),
   so that a phone whose last answer got lost hears it is done.
 - **Programs** a phone sent run nowhere by themselves: in the files folder, marked, a program runs only when opened,
-  and Windows asks first. What a Gallery before 0.1 kept in `receiving\held\` until the user kept it goes into the files
+  and Windows asks first. What a Shoebox before 0.1 kept in `receiving\held\` until the user kept it goes into the files
   folder at the next start, under a free name and marked again, and its entry in `received.json` follows it
   (`Library::release_held`).
 - **Where things are.** The upload folder is `Pictures\From phone` and the files folder `Downloads\From phone` (in the
   UI's language) until the user chooses others in Settings, both made when receiving first starts; each is a library
   folder of its own unless one holds it already (the files folder joins once even before, at start). The rest is in
   `receiving\` in the data folder: `sessions.json`, `received.json` and `uploads\`, the uploads' records and,
-  when it is their folder's drive, their bytes; on another drive the bytes wait in a hidden `.gallery-receiving` in that
+  when it is their folder's drive, their bytes; on another drive the bytes wait in a hidden `.shoebox-receiving` in that
   folder, so that finishing stays a rename (and OneDrive does not sync a half-sent file kept beside the records).
 - **What arrived** (`received.json`, a week): the page *From phone* lists it as deliveries, the files a phone chose at
-  once (its batch), and leaves out every file no longer where it arrived: deleted in Explorer or in Gallery, moved
+  once (its batch), and leaves out every file no longer where it arrived: deleted in Explorer or in Shoebox, moved
   away. The entries stay for the protocol's answers; whether their files are there is looked at again every few
-  seconds, and at once, with the page told, after Gallery moved or deleted files itself or a scan found files gone
+  seconds, and at once, with the page told, after Shoebox moved or deleted files itself or a scan found files gone
   (`scan::Outcome::files_gone`: what the watcher sees Explorer delete or move away); the page asks again when it opens,
   for a library whose folders are not watched. The week's count counts only what is still there.
 - **The page *From phone*** hears `receive-status`: soon after a change, every second while a phone sends (*iPhone is
@@ -425,25 +427,25 @@ words for the filters they could mean, in its own (`ui/src/search/query.ts`: `no
 a year, `28 november` a day, `iphone` a camera, `pdf` an extension, `videos` a kind), from what there is to search
 (`Library::search_overview`: the counts, the months, the cameras, the extensions), and offers them to add with Tab. The
 latest searches are a setting (`recent_searches`).
-- **The notification area.** Gallery keeps an icon there (*Open Gallery*, *Receive from phone*, *Quit Gallery*); with
-  *Stay in the notification area* on, closing the window hides it and Gallery goes on receiving and watching. The first
-  time, the window says so before it hides. Starting Gallery again (the Start menu) brings the window back, through
-  the single instance, and `Gallery.exe --quit`, which `install.ps1` and `uninstall.ps1` run, ends it. Where the system
+- **The notification area.** Shoebox keeps an icon there (*Open Shoebox*, *Receive from phone*, *Quit Shoebox*); with
+  *Stay in the notification area* on, closing the window hides it and Shoebox goes on receiving and watching. The first
+  time, the window says so before it hides. Starting Shoebox again (the Start menu) brings the window back, through
+  the single instance, and `Shoebox.exe --quit`, which `install.ps1` and `uninstall.ps1` run, ends it. Where the system
   has no notification area, closing quits.
 - **Starting with Windows** (*Start with Windows*, off until it is turned on, `app/src/autostart.rs`): the current
-  user's startup entry, `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Gallery`, runs `"…\Gallery.exe"
+  user's startup entry, `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Shoebox`, runs `"…\Shoebox.exe"
   --background` at sign-in; it needs no administrator, and Windows' *Settings → Apps → Startup* lists it. That page can
   switch it off, which Windows notes beside the entry (`…\Explorer\StartupApproved\Run`, an odd first byte): Settings
-  shows the switch as Windows has it, and turning it on in Gallery takes Windows' note away. Started that way, Gallery
-  makes no window, and with it no WebView, until it is opened (the icon, or starting Gallery again); the indexer waits
+  shows the switch as Windows has it, and turning it on in Shoebox takes Windows' note away. Started that way, Shoebox
+  makes no window, and with it no WebView, until it is opened (the icon, or starting Shoebox again); the indexer waits
   90 seconds for the sign-in to settle, then works at Windows' background priority (`Library::set_quiet_indexing`,
   `THREAD_MODE_BACKGROUND_BEGIN`), at the normal one again once the window opens. Receiving starts at sign-in only with
-  *Receive from the phone at start* on. A portable Gallery, a development build and one whose data folder
-  `GALLERY_DATA_DIR` names do not offer it, and `uninstall.ps1` removes the entry.
+  *Receive from the phone at start* on. A portable Shoebox, a development build and one whose data folder
+  `SHOEBOX_DATA_DIR` names do not offer it, and `uninstall.ps1` removes the entry.
 
 ## Languages
 
-Gallery speaks English, German and Italian.
+Shoebox speaks English, German and Italian.
 
 - **The choice.** *Same as Windows*, the default, takes Windows' display language when it is German or Italian and
   English otherwise; Settings (*Language*) and the first start can choose one of the three instead. A change applies at
@@ -460,7 +462,7 @@ Gallery speaks English, German and Italian.
 - **The core speaks no language.** Errors and states reach the UI as codes (`ReadError::Unsupported`,
   `IndexState::Paused`), which the UI puts into words.
 - **What stays as it is**: file and folder names, and with them the names of albums from folders; the names users give
-  their albums; camera makes and models; the name *Gallery*.
+  their albums; camera makes and models; the name *Shoebox*.
 - **Sorting by name** comes close to Explorer's: a key stored and indexed with each item (`core/src/names.rs`) ignores
   case, folds the accents of Latin letters and takes numbers by their value, so that `IMG_9.jpg` comes before
   `IMG_10.jpg` and *Über* among the *U*s.

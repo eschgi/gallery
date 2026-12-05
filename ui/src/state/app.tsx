@@ -301,7 +301,7 @@ interface NavigationValue {
   navigate(route: Route): void;
   /** Where each timeline was scrolled to, kept while the user is elsewhere. */
   scrollMemory: Map<string, { key: number; offset: number }>;
-  /** The tab Settings shows: the one it was left on, while Gallery runs. */
+  /** The tab Settings shows: the one it was left on, while Shoebox runs. */
   settingsTab: SettingsTab;
   setSettingsTab(tab: SettingsTab): void;
 }

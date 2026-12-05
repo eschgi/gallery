@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Exif, TestLibrary, id_of, other_files, timeline_ids, wait_for, write_jpeg};
-use gallery_core::{FileKind, LibraryEvent, PageAsset, ReceiveSetup, ReceiveState, ReceivedPlace};
+use shoebox_core::{FileKind, LibraryEvent, PageAsset, ReceiveSetup, ReceiveState, ReceivedPlace};
 
 struct Answer {
     status: u16,
@@ -188,7 +188,7 @@ fn receiving(test: &TestLibrary) -> (u16, PathBuf) {
         default_files_folder: files_folder(test),
         page: Arc::new(|path| {
             (path == "index.html").then(|| PageAsset {
-                bytes: b"<!doctype html><title>Gallery</title>".to_vec(),
+                bytes: b"<!doctype html><title>Shoebox</title>".to_vec(),
                 mime_type: "text/html; charset=utf-8".into(),
             })
         }),
@@ -404,7 +404,7 @@ fn a_file_deleted_or_moved_leaves_the_page_from_phone_by_itself() {
         last_listed(&test).is_some_and(|names| names == ["Notes.txt", "Tickets.pdf", "Boarding pass.pdf"])
     }));
 
-    // Deleted in Explorer, by nothing of Gallery's: the folder's watcher tells the page, which asks for nothing.
+    // Deleted in Explorer, by nothing of Shoebox's: the folder's watcher tells the page, which asks for nothing.
     std::fs::remove_file(files.join("Boarding pass.pdf")).unwrap();
     assert!(
         wait_for(10, || last_listed(&test)
@@ -424,12 +424,12 @@ fn a_file_deleted_or_moved_leaves_the_page_from_phone_by_itself() {
     );
     assert_eq!(test.library.receive_status().received_this_week, 1);
 
-    // Moved to the Recycle Bin in Gallery: it leaves the page at once.
+    // Moved to the Recycle Bin in Shoebox: it leaves the page at once.
     let tickets = other_files_with_ids(&test.library, "Tickets.pdf");
     test.library
-        .recycle(&gallery_core::Selection {
+        .recycle(&shoebox_core::Selection {
             files: vec![tickets],
-            ..gallery_core::Selection::default()
+            ..shoebox_core::Selection::default()
         })
         .unwrap();
     assert_eq!(last_listed(&test), Some(Vec::new()));
@@ -437,11 +437,11 @@ fn a_file_deleted_or_moved_leaves_the_page_from_phone_by_itself() {
 }
 
 /// The id of a file of the library that is no photo or video, by its name.
-fn other_files_with_ids(library: &gallery_core::Library, name: &str) -> i64 {
+fn other_files_with_ids(library: &shoebox_core::Library, name: &str) -> i64 {
     library
-        .timeline(&gallery_core::TimelineQuery {
-            show: gallery_core::ShowFilter::Everything,
-            ..gallery_core::TimelineQuery::default()
+        .timeline(&shoebox_core::TimelineQuery {
+            show: shoebox_core::ShowFilter::Everything,
+            ..shoebox_core::TimelineQuery::default()
         })
         .unwrap()
         .groups
@@ -466,7 +466,7 @@ fn what_waited_to_be_kept_goes_into_the_files_folder_at_the_next_start() {
     );
     test.library.set_receiving(false).unwrap();
 
-    // As a Gallery from before left it: a program waiting in the data folder, with its entry, and a file of its name
+    // As a Shoebox from before left it: a program waiting in the data folder, with its entry, and a file of its name
     // in the files folder already.
     let held = test.data().join("receiving").join("held");
     std::fs::create_dir_all(&held).unwrap();

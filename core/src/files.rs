@@ -1,4 +1,4 @@
-//! The files Gallery shows: the names it takes, what their content is, and listing a folder as the scan sees it.
+//! The files Shoebox shows: the names it takes, what their content is, and listing a folder as the scan sees it.
 
 use std::fs::{self, Metadata};
 use std::io;
@@ -341,7 +341,7 @@ pub(crate) fn kind_from_code(code: &str) -> FileKind {
     }
 }
 
-/// What a folder holds, as far as Gallery cares: its files and the folders the scan goes into.
+/// What a folder holds, as far as Shoebox cares: its files and the folders the scan goes into.
 #[derive(Debug, Default)]
 pub(crate) struct Listing {
     pub files: Vec<ListedFile>,

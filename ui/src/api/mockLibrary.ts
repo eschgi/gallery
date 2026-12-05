@@ -438,7 +438,7 @@ function drawTimes(random: () => number, count: number, hours: readonly [number,
     .map((value) => `${pad(Math.floor(value / 3600))}:${pad(Math.floor((value % 3600) / 60))}:${pad(value % 60)}`);
 }
 
-const GALLERY_INSTALLED = Date.parse("2026-10-03T18:20:00Z");
+const SHOEBOX_INSTALLED = Date.parse("2026-10-03T18:20:00Z");
 
 export function generateLibrary(language: MockLanguage): MockLibrary {
   const random = mulberry32(20261128);
@@ -636,7 +636,7 @@ export function generateLibrary(language: MockLanguage): MockLibrary {
 
         const edited = !isHero && random() < 0.08;
         const modified = takenUtc + (edited ? Math.floor(random() * 40 + 1) * 86_400_000 : 2_000);
-        const added = takenUtc < GALLERY_INSTALLED ? GALLERY_INSTALLED + id * 1_000 : takenUtc + 3_600_000 * 5;
+        const added = takenUtc < SHOEBOX_INSTALLED ? SHOEBOX_INSTALLED + id * 1_000 : takenUtc + 3_600_000 * 5;
 
         items.push({
           id,

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gallery_core::SystemInfo;
+use shoebox_core::SystemInfo;
 
 /// Taken when the system names no language at all.
 const FALLBACK_LOCALE: &str = "en-US";

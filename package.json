@@ -1,8 +1,8 @@
 {
-  "name": "gallery",
+  "name": "shoebox",
   "private": true,
   "license": "MIT",
-  "description": "The npm workspace of Gallery: the UI (ui/) and the Tauri CLI that builds the app (app/).",
+  "description": "The npm workspace of Shoebox: the UI (ui/) and the Tauri CLI that builds the app (app/).",
   "engines": {
     "node": ">=22"
   },

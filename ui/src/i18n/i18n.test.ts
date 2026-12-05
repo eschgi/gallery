@@ -148,7 +148,7 @@ describe("dates and numbers", () => {
 });
 
 describe("the language", () => {
-  it("is Windows' when Gallery speaks it, else English", () => {
+  it("is Windows' when Shoebox speaks it, else English", () => {
     expect(resolveLanguage("system", ["de-CH", "en-US"])).toBe("de");
     expect(resolveLanguage("system", ["fr-FR", "it-IT"])).toBe("it");
     expect(resolveLanguage("system", ["fr-FR"])).toBe("en");

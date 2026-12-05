@@ -2,7 +2,7 @@
 //!
 //! While receiving is on, a small HTTP server (`server`) answers on all the PC's addresses: the phone's page, which the
 //! phone's browser opens from a QR code, and the tus protocol (`tus`) Uppy sends the files with, in pieces a phone
-//! resumes after a lost connection. Behind the protocol, Gallery decides who may send (`sessions`) and where a file
+//! resumes after a lost connection. Behind the protocol, Shoebox decides who may send (`sessions`) and where a file
 //! goes once complete (`finish`): a photo or a video into the upload folder, a library folder; any other file into the
 //! files folder, programs, scripts and shortcuts too, marked as from elsewhere. The uploads on their way wait in their
 //! store (`store`), and what arrived is listed for a week (`received`). Everything but the files themselves lives in
@@ -282,7 +282,7 @@ impl Shared {
     }
 }
 
-/// Gallery's side of the tus protocol.
+/// Shoebox's side of the tus protocol.
 pub(crate) struct ReceiverHooks(Arc<Shared>);
 
 impl tus::Hooks for ReceiverHooks {
@@ -553,7 +553,7 @@ impl Receiving {
             let partial_dir = if platform::same_volume(&uploads, &folder) {
                 uploads.clone()
             } else {
-                let hidden = folder.join(".gallery-receiving");
+                let hidden = folder.join(".shoebox-receiving");
                 std::fs::create_dir_all(&hidden).map_err(|_| ReceiveFailure::Folder)?;
                 platform::hide(&hidden);
                 hidden
@@ -567,7 +567,7 @@ impl Receiving {
         let listener = std::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], setup.port))).map_err(|error| {
             if error.kind() == std::io::ErrorKind::AddrInUse {
                 log::warn!(
-                    "port {} is taken: another program, or another Gallery, listens on it",
+                    "port {} is taken: another program, or another Shoebox, listens on it",
                     setup.port
                 );
                 ReceiveFailure::PortInUse
@@ -580,7 +580,7 @@ impl Receiving {
         let port = listener.local_addr().map_err(other)?.port();
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
-            .thread_name("gallery-receive")
+            .thread_name("shoebox-receive")
             .enable_all()
             .build()
             .map_err(other)?;
@@ -631,7 +631,7 @@ impl Receiving {
         // A runtime cannot be dropped inside another's tasks, where the app's commands may run.
         let runtime = running.runtime;
         let stopped = std::thread::Builder::new()
-            .name("gallery-receive-stop".into())
+            .name("shoebox-receive-stop".into())
             .spawn(move || runtime.shutdown_timeout(Duration::from_secs(2)));
         if let Ok(stopped) = stopped {
             let _ = stopped.join();

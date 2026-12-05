@@ -1,4 +1,4 @@
-// What Gallery's menu offers for a folder, on a row of the tree or a subfolder's tile: open it, make a folder in it,
+// What Shoebox's menu offers for a folder, on a row of the tree or a subfolder's tile: open it, make a folder in it,
 // show it in Explorer, copy it, move it, rename it, copy its path and move it to the Recycle Bin. A library folder is
 // neither copied from here, moved, renamed nor recycled: its menu removes it from the library instead.
 

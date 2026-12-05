@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use crate::model::VideoCacheInfo;
 
-/// The most the copies take: about two hours of 4K video at the rate Gallery converts it, or twenty of 1080p.
+/// The most the copies take: about two hours of 4K video at the rate Shoebox converts it, or twenty of 1080p.
 pub(crate) const LIMIT_BYTES: u64 = 10 * 1024 * 1024 * 1024;
 
 const PARTIAL: &str = ".partial.mp4";

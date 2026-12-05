@@ -96,7 +96,7 @@ export interface Backend {
   openFile(fileId: number): Promise<void>;
   revealFile(fileId: number): Promise<void>;
 
-  /** A video's facts, its type with its codecs for the WebView's `canPlayType`, and whether Gallery can convert it. */
+  /** A video's facts, its type with its codecs for the WebView's `canPlayType`, and whether Shoebox can convert it. */
   videoInfo(id: number): Promise<VideoInfo>;
   /** The video converted for the window: ready at once where it was before, else on its way (onVideoProgress). */
   prepareVideo(id: number): Promise<VideoPreparation>;
@@ -148,10 +148,10 @@ export interface Backend {
   search(query: SearchQuery): Promise<SearchResults>;
   /** What there is to search, for the search window's suggestions. */
   searchOverview(): Promise<SearchOverview>;
-  /** Hides the window: Gallery goes on in the notification area. */
+  /** Hides the window: Shoebox goes on in the notification area. */
   hideWindow(): Promise<void>;
   quit(): Promise<void>;
-  /** Whether Gallery starts with Windows, and whether it can. */
+  /** Whether Shoebox starts with Windows, and whether it can. */
   startupState(): Promise<StartupState>;
   setStartWithWindows(on: boolean): Promise<StartupState>;
 
@@ -161,7 +161,7 @@ export interface Backend {
   onReceiveStatus(listener: (status: ReceiveStatus) => void): () => void;
   /** A video being converted came further, is ready or failed. */
   onVideoProgress(listener: (preparation: VideoPreparation) => void): () => void;
-  /** The window was closed the first time while Gallery stays in the notification area: the UI says so, then hides it. */
+  /** The window was closed the first time while Shoebox stays in the notification area: the UI says so, then hides it. */
   onCloseRequested(listener: () => void): () => void;
   /** How far a copy or a move started with a transfer id is. */
   onTransferProgress(listener: (transfer: number, progress: TransferProgress) => void): () => void;

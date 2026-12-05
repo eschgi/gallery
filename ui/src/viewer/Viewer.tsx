@@ -50,7 +50,7 @@ const STRIP_WINDOW = 60;
 const MAX_ZOOM = 8;
 /** The volume a step of the arrow keys changes. */
 const VOLUME_STEP = 0.1;
-const DETAILS_KEY = "gallery.viewer.details";
+const DETAILS_KEY = "shoebox.viewer.details";
 
 function readDetailsOpen(): boolean {
   try {

@@ -1,4 +1,4 @@
-//! gallery-core: Gallery's library without a UI.
+//! shoebox-core: Shoebox's library without a UI.
 //!
 //! The library keeps the folders the user chose, the items and the other files found in them and all their subfolders,
 //! the albums and the thumbnails, in two SQLite databases in its data folder (`docs/architecture.md`). It reads files
@@ -134,7 +134,7 @@ impl Inner {
         self.emit(LibraryEvent::Changed(LibraryChange { items, albums, folders }));
     }
 
-    /// Files went from where they were, by Gallery or in Explorer: the status of receiving looks again at what a phone
+    /// Files went from where they were, by Shoebox or in Explorer: the status of receiving looks again at what a phone
     /// sent, leaves out what is gone, and goes to the UI.
     pub(crate) fn received_may_be_gone(&self) {
         if let Ok(persisted) = self.receiving.persisted() {
@@ -665,7 +665,7 @@ impl Library {
         // The indexer's thread starts watching: a recursive watch walks every folder on Linux.
         let inner = Arc::clone(&self.inner);
         match std::thread::Builder::new()
-            .name("gallery-indexer".into())
+            .name("shoebox-indexer".into())
             .spawn(move || indexer::run(&inner))
         {
             Ok(handle) => lock(&self.inner.threads).push(handle),
@@ -740,7 +740,7 @@ impl Library {
     }
 
     /// Lets the indexer work at the system's background priority (Windows' background mode), so that the PC hardly
-    /// notices it: for a Gallery started with Windows, while its window is not open. Switched back, the work goes on at
+    /// notices it: for a Shoebox started with Windows, while its window is not open. Switched back, the work goes on at
     /// the normal priority from its next step.
     pub fn set_quiet_indexing(&self, quiet: bool) {
         self.inner.indexer.set_quiet(quiet);
@@ -1867,7 +1867,7 @@ impl Library {
                     return Err(Error::Invalid("a library folder keeps its name".into()));
                 }
                 if !files::folder_is_scanned(name) {
-                    return Err(Error::Invalid(format!("{name:?}: Gallery leaves such folders out")));
+                    return Err(Error::Invalid(format!("{name:?}: Shoebox leaves such folders out")));
                 }
                 let path = folders::absolute(&library_folder.path, &relative);
                 if path.file_name().is_some_and(|current| current == name) {

@@ -1,9 +1,9 @@
 //! Windows' Media Foundation, for the videos the WebView does not play as they are: what a video holds and whether
 //! Windows decodes it (`probe`), and a copy of it in H.264 and AAC in an MP4 file, which the WebView plays (`convert`),
-//! made with Windows' own codecs, those the Microsoft Store's extensions add among them. Gallery ships no codec.
+//! made with Windows' own codecs, those the Microsoft Store's extensions add among them. Shoebox ships no codec.
 //!
 //! The DLLs are loaded when first needed rather than linked: a Windows N without its Media Feature Pack has none, and
-//! Gallery starts there all the same and says what Windows lacks.
+//! Shoebox starts there all the same and says what Windows lacks.
 
 use std::ffi::c_void;
 use std::io;
@@ -45,7 +45,7 @@ type CreateMemoryBuffer = unsafe extern "system" fn(u32, *mut *mut c_void) -> HR
 type CreateSourceReader = unsafe extern "system" fn(PCWSTR, *mut c_void, *mut *mut c_void) -> HRESULT;
 type CreateSinkWriter = unsafe extern "system" fn(PCWSTR, *mut c_void, *mut c_void, *mut *mut c_void) -> HRESULT;
 
-/// Media Foundation's functions Gallery calls, from `mfplat.dll` and `mfreadwrite.dll`.
+/// Media Foundation's functions Shoebox calls, from `mfplat.dll` and `mfreadwrite.dll`.
 struct Api {
     create_media_type: CreateMediaType,
     create_attributes: CreateAttributes,

@@ -2,7 +2,7 @@
 //! the startup entry. Windows asks Windows; elsewhere the locale variables and the XDG user folders stand in until
 //! macOS and Linux get their turn, and nothing starts with the system.
 
-use gallery_core::SuggestedFolder;
+use shoebox_core::SuggestedFolder;
 
 #[cfg(windows)]
 mod windows;
@@ -64,7 +64,7 @@ pub fn suggested_folders() -> Vec<SuggestedFolder> {
     }
     #[cfg(not(windows))]
     {
-        use gallery_core::SuggestedFolderKind;
+        use shoebox_core::SuggestedFolderKind;
 
         let mut folders: Vec<SuggestedFolder> = Vec::new();
         for (kind, folder) in [

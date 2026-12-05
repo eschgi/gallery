@@ -1,4 +1,4 @@
-// Writes LICENSES.txt, which ships beside Gallery.exe: Gallery's own license (the repository's LICENSE), then the
+// Writes LICENSES.txt, which ships beside Shoebox.exe: Shoebox's own license (the repository's LICENSE), then the
 // open-source components the program holds and their licenses (docs/installation.md). The Rust crates come from cargo-about (about.toml beside this file: the licenses accepted and
 // the target), the npm packages from what the UI's builds hold (ui/dist-packages, which `npm run build` writes) with
 // their versions from package-lock.json and their own license files, and Inter, the UI's font, from the license beside
@@ -63,7 +63,7 @@ function rustLicenses() {
     stdio: ["ignore", "inherit", "inherit"],
   });
   // Written to a file: started from PowerShell (package.ps1), cargo-about refuses to print into a pipe.
-  const folder = mkdtempSync(join(tmpdir(), "gallery-licenses-"));
+  const folder = mkdtempSync(join(tmpdir(), "shoebox-licenses-"));
   const listed = join(folder, "about.json");
   let output;
   try {
@@ -160,11 +160,11 @@ function readAsset(asset) {
 function render(version, own, rust, npm, files) {
   const lines = [];
   const heading = (title) => lines.push("", title, "=".repeat(title.length), "");
-  lines.push(`Gallery ${version}: its license, and the open-source components it ships with theirs`);
+  lines.push(`Shoebox ${version}: its license, and the open-source components it ships with theirs`);
   lines.push("");
-  lines.push(...wrap("Gallery is under the MIT License, whose text follows. Gallery.exe also holds the open-source components listed after it: the Rust crates of the program, the npm packages of its window and the font it writes with. Each license names the components it covers, and its text follows."));
+  lines.push(...wrap("Shoebox is under the MIT License, whose text follows. Shoebox.exe also holds the open-source components listed after it: the Rust crates of the program, the npm packages of its window and the font it writes with. Each license names the components it covers, and its text follows."));
 
-  heading("Gallery");
+  heading("Shoebox");
   lines.push(own);
 
   heading("Rust crates");

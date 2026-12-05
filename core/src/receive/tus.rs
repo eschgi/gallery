@@ -1,6 +1,6 @@
 //! The tus protocol, version 1.0.0 (https://tus.io/protocols/resumable-upload), with the extensions *creation*,
 //! *termination* and *expiration*: what Uppy's tus plugin speaks on the phone. Its rules and answers follow tus-rs's
-//! (https://github.com/sagikazarmark/tus-rs); what is Gallery's own (who may send, what a new upload is called, where
+//! (https://github.com/sagikazarmark/tus-rs); what is Shoebox's own (who may send, what a new upload is called, where
 //! it goes once complete) is asked of [`Hooks`], as tusd's hooks are in Share.
 //!
 //! Not offered: an upload of unknown length, data in the creation request, concatenation, checksums and downloads.
@@ -27,7 +27,7 @@ const OFFSET_OCTET_STREAM: &str = "application/offset+octet-stream";
 /// Where the uploads are: `POST /tus/` creates one, `/tus/<id>` is one.
 pub(crate) const BASE_PATH: &str = "/tus/";
 
-/// A request Gallery does not take, with the code the phone's page words and a sentence for the log.
+/// A request Shoebox does not take, with the code the phone's page words and a sentence for the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Rejection {
     pub status: StatusCode,
@@ -64,7 +64,7 @@ pub(crate) struct NewUpload<'a> {
     pub caller: &'a Caller,
 }
 
-/// What is Gallery's to decide.
+/// What is Shoebox's to decide.
 pub(crate) trait Hooks: Send + Sync {
     /// Takes a new upload or refuses it: returns its record (name, owner, where its bytes go).
     fn pre_create(&self, upload: NewUpload<'_>) -> impl Future<Output = Result<UploadRecord, Rejection>> + Send;

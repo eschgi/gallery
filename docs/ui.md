@@ -1,7 +1,7 @@
 # The UI
 
-What Gallery shows and how it behaves, as decided from the mockups and built in `ui/`. The mockups are on a Design
-canvas, [Gallery app mockups](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh), private to its owner, the screens as
+What Shoebox shows and how it behaves, as decided from the mockups and built in `ui/`. The mockups are on a Design
+canvas, [Shoebox app mockups](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh), private to its owner, the screens as
 built on its page [Final](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh#page-final); the timeline plays as a
 prototype ([play it](https://claude.ai/artifact/TCgcnp7jcrReMvxND62YEh#play-Main)). Mockups are drafts and stay out of
 the repository; what was decided is written down here.
@@ -24,7 +24,7 @@ the repository; what was decided is written down here.
   taken. Sorted by name or size, items and files share one grid of such tiles, each named. An album and a search show
   photos and videos alone, and *Show* offers only those.
 - **Sidebar**: *Search* (Ctrl K), Timeline (with how many items), Albums, Folders, From phone (with a green dot while
-  Gallery receives), the recent albums, how far the library is, then Settings and *Collapse* (Ctrl B). While Gallery
+  Shoebox receives), the recent albums, how far the library is, then Settings and *Collapse* (Ctrl B). While Shoebox
   indexes, a card says *Indexing* (or *Making thumbnails*, or *Paused*) with a pause button, *Indexed · 1,532 of 2,010
   files* and *Thumbnails · 1,240 of 1,953*, each with a bar, and the folder being read; up to date, *Up to date · 2,010
   files in 4 folders · Watching for new files*. *Collapse* narrows the sidebar to a rail of icons, each named beside it
@@ -56,7 +56,7 @@ the repository; what was decided is written down here.
   and 2 files to*): the library folders and every folder in them as a tree to open, a folder moved neither into itself
   nor below it, *Another folder…* for the system's picker, and *A name taken there gets a number: nothing is replaced*;
   then a toast says what was done, *Moved 9 items to D:\Photos\Sorted* (or *2 of 3*), with how many were there already
-  or could not be moved, and, for a folder outside the library, that Gallery no longer shows them. *Rename…* edits the
+  or could not be moved, and, for a folder outside the library, that Shoebox no longer shows them. *Rename…* edits the
   name before the ending (*Boarding pass* | *.pdf*), refusing a name Windows does not take or another there has. *Move
   to the Recycle Bin* asks first (*Move 2 items and 1 folder to the Recycle Bin?*, a folder going with everything in
   it). Where the actions' names do not fit beside the count (a narrow window, a long language), they become icons named
@@ -76,7 +76,7 @@ the repository; what was decided is written down here.
   (with *Open in a map*, which opens OpenStreetMap in the system's browser), Albums (the album of its folder and the
   user's own it is in), Modified and Added. Where the date comes from is marked in a neutral tone, not the accent. A
   video has the player's controls in place of the strip, and its details a *Video* section: its length, size and frames
-  a second; its codec, HDR and bit rate; its sound; and how Gallery plays it (*Plays in Gallery as it is*, *Converted
+  a second; its codec, HDR and bit rate; its sound; and how Shoebox plays it (*Plays in Shoebox as it is*, *Converted
   for playback with Windows' codecs*, *Windows lacks its decoder*). In full screen the item fills the screen, and the
   bars float over it and fade away with the arrows while the mouse rests.
 - **The video player**: the track across the bottom, with what is read ahead and, under the pointer, the frame there
@@ -89,7 +89,7 @@ the repository; what was decided is written down here.
   decode says so: *Windows can't play this video yet*, what it is and which of Microsoft's extensions plays it, with
   *Get them in the Microsoft Store* (*Open Settings* for a Windows N's Media Feature Pack) and *Open in the default
   app*.
-- **Full screen** is the window's, and the same everywhere: F11 or the viewer's button fill the screen with Gallery and
+- **Full screen** is the window's, and the same everywhere: F11 or the viewer's button fill the screen with Shoebox and
   give it its size back, a slideshow plays in it, and Esc leaves it before it closes anything else.
 - **Slideshow**, from the top bar of the timeline or an album (all their items, as sorted and shown), from a selection
   (the items selected) or from the viewer (from the item shown on). It plays full screen on black: each photo for the
@@ -100,13 +100,13 @@ the repository; what was decided is written down here.
   never shown as a broken picture. The screen stays on while it plays; ending it gives the window its size back, and
   the viewer, where it started there, comes back at the item on screen.
 - **Albums**: *All*, *My albums* and *From folders*, newest first, with *New album*. *My albums* are those made in
-  Gallery; *All* shows their first row and *Show all*. *From folders* are found by themselves (`architecture.md`, *Albums*),
+  Shoebox; *All* shows their first row and *Show all*. *From folders* are found by themselves (`architecture.md`, *Albums*),
   grouped under their parent folder (*D:\Photos\2026 · 10 albums*), each cover marked *Folder*. A card has the cover,
   the name, the items and the span. An album only lists items: the files stay where they are, and deleting an album of
   one's own keeps every file. A search that finds nothing says so and offers *Clear the search*. The sort menu offers
   Newest first, Oldest first and Name. Hidden albums from folders come back through *Show 3 hidden albums* at the end
   of *From folders*.
-- **First start**: *Welcome to Gallery*, in Windows' language, with *English | Deutsch | Italiano* to switch; the
+- **First start**: *Welcome to Shoebox*, in Windows' language, with *English | Deutsch | Italiano* to switch; the
   folders to show (Pictures, Videos, OneDrive's Pictures and any other, known folders by Windows' names for them), each
   with its files and folders counted through all its subfolders; *Make an album of each folder* and *Watch these
   folders*, both on; *Start*. Browsing starts at once while indexing runs. Beside them, a mosaic of horizons drawn in
@@ -132,7 +132,7 @@ the repository; what was decided is written down here.
   of the tree or the grid, they scroll; Esc cancels. A library folder is not dragged. Files and folders dragged from
   Explorer onto a folder are copied in (*Copy to Screenshots*, then *Copied what you dropped to …*), moved in (*Moved
   what you dropped to …*), or a menu asks, as *Dropped from Explorer* says.
-- **Gallery's menu**, at the pointer: a right-click on a tile (unless set to select), the menu key or Shift+F10, a press
+- **Shoebox's menu**, at the pointer: a right-click on a tile (unless set to select), the menu key or Shift+F10, a press
   held or a finger held where set so. It is for the tile, which it selects alone first unless it is selected, or for all
   that is selected with it, as in Explorer. For a photo or a video: *Open* (in bold, with *Enter*), *Slideshow from
   here*, *Open in the default app*, *Add to album ›* (the picker beside it), *Show in Folders* (on the page Folders
@@ -147,7 +147,7 @@ the repository; what was decided is written down here.
   · 1.3 GB of 6.9 GB · less than a minute left*, and for a folder going to another drive *Another drive: all of it is
   copied first, and only then does Camera Roll leave its place.* The folder on its way fades in the tree and on its tile
   (*On its way · 20%*). *Stop* stops it between files: what is done stays, a folder half copied goes again, so that
-  *Stopped: the folder is where it was, whole* (or *Stopped: copied 2 of 5 to …*). Gallery goes on meanwhile; a toast
+  *Stopped: the folder is where it was, whole* (or *Stopped: copied 2 of 5 to …*). Shoebox goes on meanwhile; a toast
   shows above the card.
 - **From phone**: the title with the state (*Receiving*, *Off*, *Could not start*, the first in green) and, at the
   right, *Receive* and its switch; one column. Off, a card says what it does: *Send from your phone to this PC*, photos,
@@ -164,30 +164,30 @@ the repository; what was decided is written down here.
   for each delivery, the files a phone chose at once (*iPhone · today, 16:42 · 12 photos, 2 videos and 3 files*, *Show
   in the timeline*, *Show in Folders*), its thumbnails (*+6*), its files, a program among them as any other (a click
   opens one; Windows asks before a program runs, as for a download). A file deleted or moved away on the PC, in Explorer
-  as in Gallery, leaves the list, and a delivery with nothing left goes. A start that failed says why at the top (the
+  as in Shoebox, leaves the list, and a delivery with nothing left goes. A start that failed says why at the top (the
   port taken, a folder not writable).
 - **The phone's page**, which the QR code opens in the phone's browser, in the phone's language and its light or dark,
-  with the blue accent: Gallery and the PC's name at the top; *Send to ANNA-PC*, *Any file on this phone, as it is and
-  in full size*, where things go (*Photos and videos: Pictures › From phone, in Gallery's timeline*, *Everything else:
-  Downloads › From phone*), the password when Gallery asks for one (*Asked once: this phone keeps it until Gallery's
+  with the blue accent: Shoebox and the PC's name at the top; *Send to ANNA-PC*, *Any file on this phone, as it is and
+  in full size*, where things go (*Photos and videos: Pictures › From phone, in Shoebox's timeline*, *Everything else:
+  Downloads › From phone*), the password when Shoebox asks for one (*Asked once: this phone keeps it until Shoebox's
   password changes*), *Choose files* and *Photos, videos, documents: anything*; at the bottom *Keep this page open while
   sending*. Sending, *5 of 8 sent*, the bytes and the time left, a bar, each file with its preview or its kind and its
   state (*Waiting*, its share, *Sent*, or why not: *The PC's drive is full*), and *Choose more*; when the PC stops
   answering, *Waiting for ANNA-PC: is Receive still on there, and this phone on the same network?* At the end *8 files
   sent*, where they are, and *Send more*. After the page closed, the files to choose again (*Choose them again*, *Leave
-  them out*); when Gallery does not answer at all, *Gallery is not answering* and *Try again*.
+  them out*); when Shoebox does not answer at all, *Shoebox is not answering* and *Try again*.
 - **Settings**: tabs across the top, under the title: *General*, *Library*, *Clicks and selection*, *From phone*,
   *Appearance* and *Storage*, each with its icon, the one shown marked in the accent; ← → go to the tab before and
   after, Home and End to the first and the last, and in a narrow window the tabs take a second row, all of them in
-  sight. Settings shows the tab it was left on, while Gallery runs; at first *General*. A tab's cards stand in two
+  sight. Settings shows the tab it was left on, while Shoebox runs; at first *General*. A tab's cards stand in two
   columns where the window is wide enough, one below the other where it is not. *General*: *Language* (*Same as
-  Windows*, English, Deutsch, Italiano); *Window* (*Start with Windows*, off, where Gallery can: not portable, not a
+  Windows*, English, Deutsch, Italiano); *Window* (*Start with Windows*, off, where Shoebox can: not portable, not a
   development build; *Stay in the notification area*, on); *About* (the version and the platform, *Open source
   licenses*). *Library*: *Folders* (each library folder with its name, its path, what it holds and its state, and ⋯ with
   *Open in Folders*, *Read it again* and *Remove*; *Add a folder*; that what a phone sends shows too, its folders under
   From phone); *Reading the folders* (*Albums from folders*, *Watch the folders*, *Pause on battery*). *Clicks and
   selection*, one card as wide as both columns: *How a click, a press and a drag work on photos, files and folders,
-  everywhere in Gallery.* Three presets as cards, *As in Explorer* (the default), *As on a phone* and *My own*; beside
+  everywhere in Shoebox.* Three presets as cards, *As in Explorer* (the default), *As on a phone* and *My own*; beside
   them every choice behind them, each a segmented control: under *Clicking a tile* one click on a photo or a video, on
   another file and on a folder (*Selects it* or *Opens it*), one click while something is selected (*Selects only it*,
   *Adds or takes away*, *Still opens*), *Press and hold* (*Selects it*, *Opens the menu*, *Nothing*) and, unless
@@ -203,13 +203,13 @@ the repository; what was decided is written down here.
   Lake.jpg*). *From phone*: *Where it arrives* (the two folders, *Photos and videos* and *Everything else*, each with
   *Open the folder* and *Change…*); *Receiving* (*Receive from the phone at start*, off; *Ask for a password*, off,
   which on shows a field with *Show* and *Save*; *Open the page From phone*). *Appearance*: *Theme* (*Same as Windows*
-  and the five themes, each a small picture of Gallery in it) and *Accent* (the six colours). *Storage*: *Thumbnails*
+  and the five themes, each a small picture of Shoebox in it) and *Accent* (the six colours). *Storage*: *Thumbnails*
   (their size and place, *Open the folder*, *Make them again*) and *Converted videos* (their space, how many, *Delete
   them*; up to 10 GB, the ones played longest ago making way).
-- **The notification area**: Gallery's icon, which a click opens, with *Open Gallery*, *Receive from phone* (ticked
-  while receiving) and *Quit Gallery*, in the UI's language. Closing the window the first time while Gallery stays there
-  asks nothing but says so: *Gallery stays in the notification area*, with *OK* and *Quit Gallery*, and, where Gallery
-  can start with Windows and does not yet, *Also start Gallery with Windows*, unticked.
+- **The notification area**: Shoebox's icon, which a click opens, with *Open Shoebox*, *Receive from phone* (ticked
+  while receiving) and *Quit Shoebox*, in the UI's language. Closing the window the first time while Shoebox stays there
+  asks nothing but says so: *Shoebox stays in the notification area*, with *OK* and *Quit Shoebox*, and, where Shoebox
+  can start with Windows and does not yet, *Also start Shoebox with Windows*, unticked.
 
 ## Selecting and keys
 
@@ -221,8 +221,8 @@ the repository; what was decided is written down here.
 | Shift-click | selects every item between the last one clicked and this one |
 | Double-click, or Enter | opens it: an item in the viewer, a file in its own program, a subfolder on the page Folders |
 | Space | selects the tile that has the focus; with Ctrl one more or one less, with Shift a range |
-| Right-click, the menu key, Shift+F10 | Gallery's menu for the tile, or for all that is selected with it; a right-click selects instead where set so |
-| Press and hold, touch and hold | as set: selects the tile, or opens Gallery's menu; the mouse's does nothing by default |
+| Right-click, the menu key, Shift+F10 | Shoebox's menu for the tile, or for all that is selected with it; a right-click selects instead where set so |
+| Press and hold, touch and hold | as set: selects the tile, or opens Shoebox's menu; the mouse's does nothing by default |
 | Click where there is nothing | clears the selection, unless set otherwise |
 | Drag onto a folder (Folders) | moves what is selected, or the tile dragged, into it, copies it, or asks, as set; Ctrl copies and Shift moves; Esc cancels |
 | F2 | renames the one item, file or folder selected |
@@ -281,6 +281,19 @@ Charcoal's mid grey is the neutral ground photo editors use to judge colour.
   circle is filled the same way.
 - Inter is the type, bundled; figures are tabular. Icons are Lucide's, 2 px strokes.
 
+## The name and the icon
+
+Shoebox, the family's box where photos, letters and papers end up, which says what the app has become: not only photos
+and videos, but every file, by day or by month. It was called Gallery in its first version, a name that said photos
+and left out the rest. The options and the icons drawn for them are on the Design canvas's page *Icon*.
+
+The icon is that box in kraft cardboard with its lid leaning back, a photo and a calendar page standing in it, the day
+marked in amber, and three tiles on its label, as the timeline lays out a day. It is one drawing for 48 px and up
+(`app/icons/icon.svg`) and a plainer one for 16, 24 and 32 px, with bolder shapes and no tiles on the label
+(`app/icons/icon-small.svg`); the files of `app/icons/` are made from them by `ui/scripts/icons.mjs`. The brand mark in
+the sidebar, on the first start and on the phone's page is the same drawing (`Logo`), without a tile of the accent: its
+colours are its own and do not follow the theme or the accent.
+
 ## Languages
 
 English, German and Italian (`architecture.md`, *Languages*). *Language* in Settings lists *Same as Windows* with the
@@ -296,12 +309,12 @@ in every language, though Italian writes its weekdays and months small inside a 
 | --- | --- | --- | --- |
 | item, *9 items*, *9 selected* | Element, *9 Elemente*, *9 ausgewählt* | elemento, *9 elementi*, *9 selezionati* | a photo or a video |
 | date taken, *Taken* | Aufnahmedatum, *Aufnahme* | data acquisizione, *Acquisizione* | the date from the item's own data (`docs/architecture.md`), with where it came from |
-| date modified, date added | Änderungsdatum, hinzugefügt am | ultima modifica, data di aggiunta | the file's last change; when Gallery first found it |
+| date modified, date added | Änderungsdatum, hinzugefügt am | ultima modifica, data di aggiunta | the file's last change; when Shoebox first found it |
 | *Timeline* | *Zeitachse* | *Cronologia* | the home page |
 | *Group by*, *Day*, *Month* | *Gruppieren nach*, *Tag*, *Monat* | *Raggruppa per*, *Giorno*, *Mese* | how the timeline groups its dates, in the sort menu |
-| library, library folder, *Add a folder* | Bibliothek, Ordner, *Ordner hinzufügen* | raccolta, cartella, *Aggiungi una cartella* | the folders Gallery shows, with their subfolders |
+| library, library folder, *Add a folder* | Bibliothek, Ordner, *Ordner hinzufügen* | raccolta, cartella, *Aggiungi una cartella* | the folders Shoebox shows, with their subfolders |
 | album, *New album*, *Add to album* | Album, *Neues Album*, *Zum Album hinzufügen* | album, *Nuovo album*, *Aggiungi all’album* | a list of items; the files stay where they are |
-| *My albums* | *Meine Alben* | *I miei album* | the albums made in Gallery |
+| *My albums* | *Meine Alben* | *I miei album* | the albums made in Shoebox |
 | *From folders*, *Folder* | *Aus Ordnern*, *Ordner* | *Dalle cartelle*, *Cartella* | the albums found by themselves: each a folder with photos or videos, named after it |
 | *Search*, *Show all results* | *Suchen*, *Alle Ergebnisse zeigen* | *Cerca*, *Mostra tutti i risultati* | the search window (Ctrl K) and its page of results |
 | *Filters* | *Filter* | *Filtri* | what the words could mean beyond a name: a day, a month, a year, a camera, an extension |
@@ -327,14 +340,14 @@ in every language, though Italian writes its weekdays and months small inside a 
 | *From phone*, *Receive* | *Vom Handy*, *Empfangen* | *Dal telefono*, *Ricevi* | receiving any file a phone sends; the page and its switch |
 | upload folder | Ordner für Empfangenes | cartella dei file ricevuti | where photos and videos arrive, a library folder of its own (`From phone`, `Vom Handy`, `Dal telefono` in Pictures) |
 | hotspot, Wi-Fi | Hotspot, WLAN | hotspot, Wi-Fi | the networks phone and PC share |
-| notification area | Infobereich | area di notifica | where Gallery's icon stays while its window is closed, as Windows calls it |
-| *Start with Windows* | *Mit Windows starten* | *Avvia con Windows* | Gallery starts at sign-in, in the notification area, without its window |
+| notification area | Infobereich | area di notifica | where Shoebox's icon stays while its window is closed, as Windows calls it |
+| *Start with Windows* | *Mit Windows starten* | *Avvia con Windows* | Shoebox starts at sign-in, in the notification area, without its window |
 | *Settings > Apps > Startup* | *Einstellungen > Apps > Autostart* | *Impostazioni > App > Avvio* | Windows' page that lists the startup apps and switches them, with its names |
 | *Speed*, *Normal*, *Repeat* | *Geschwindigkeit*, *Normal*, *Wiederholen* | *Velocità*, *Normale*, *Ripeti* | the video player's |
 | *Save this frame as a photo* | *Dieses Bild als Foto speichern* | *Salva questo fotogramma come foto* | a new photo beside the video, never over a file |
 | *Keyboard shortcuts* | *Tastenkombinationen* | *Tasti di scelta rapida* | the keys a video answers |
 | *Preparing for playback…* | *Wird zum Abspielen vorbereitet …* | *Preparazione per la riproduzione…* | converting a video once with Windows' codecs |
-| *Converted videos* | *Umgewandelte Videos* | *Video convertiti* | the copies Gallery keeps of them, in its data folder |
+| *Converted videos* | *Umgewandelte Videos* | *Video convertiti* | the copies Shoebox keeps of them, in its data folder |
 | *HEVC Video Extensions*, *Microsoft Store* | *HEVC-Videoerweiterungen*, *Microsoft Store* | *Estensioni video HEVC*, *Microsoft Store* | what Windows lacks for HEVC, by the Store's names (*AV1-Videoerweiterung*, *VP9-Videoerweiterungen*, *MPEG-2-Videoerweiterung*; *Estensione video AV1*, …) |
 | *Media Feature Pack*, *Optional features* | *Media Feature Pack*, *Optionale Features* | *Media Feature Pack*, *Funzionalità facoltative* | what a Windows N lacks for every video, where Windows' Settings add it |
 

@@ -78,7 +78,7 @@ impl Preparations {
         *current = Some(job);
         drop(current);
         std::thread::Builder::new()
-            .name("gallery-video".into())
+            .name("shoebox-video".into())
             .spawn(move || {
                 let mut told = 0;
                 let result = convert(&source, &partial, &cancel, &mut |fraction| {

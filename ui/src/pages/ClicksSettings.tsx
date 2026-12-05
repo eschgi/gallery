@@ -1,6 +1,6 @@
 // Settings › Clicks and selection: a preset (As in Explorer, As on a phone, or one's own), every choice behind it, and
 // Try it, four tiles that do what is set. They go through the same events and the same decision as every tile of
-// Gallery (`tileEvents` in `timeline/Cells.tsx`, `clicks/clicks.ts`), so what they do is what the timeline does.
+// Shoebox (`tileEvents` in `timeline/Cells.tsx`, `clicks/clicks.ts`), so what they do is what the timeline does.
 
 import { Check, Folder } from "lucide-react";
 import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";

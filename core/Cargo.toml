@@ -1,6 +1,6 @@
 [package]
-name = "gallery-core"
-description = "Gallery's library without a UI: library folders, scanning and watching, metadata and the date taken, the database, thumbnails."
+name = "shoebox-core"
+description = "Shoebox's library without a UI: library folders, scanning and watching, metadata and the date taken, the database, thumbnails."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

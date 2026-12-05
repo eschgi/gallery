@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Gallery is a simple viewer for the photos and videos in its user's own folders, for Windows first and macOS and Linux
+Shoebox is a simple viewer for the photos and videos in its user's own folders, for Windows first and macOS and Linux
 later, in English, German and Italian: a timeline grouped by day where one click selects a whole day, albums, and a
 viewer with each item's details, every folder of the library with all its files on the page *Folders*, a search over
 albums, items and files; and any file a phone on the same network sends, from its browser: photos and videos into the
@@ -16,7 +16,7 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
 - An **item** is a photo or a video (`Item`, `ItemKind::Photo`, `ItemKind::Video`): never *asset*, *media* or *picture*
   for both, in code or on the screen.
 - The **date taken** (`taken_*`) comes from the item's own metadata by the rules in `docs/architecture.md`; the **date
-  modified** is the file's, the **date added** when Gallery first found it.
+  modified** is the file's, the **date added** when Shoebox first found it.
 - A **day** is the calendar day of the wall clock where the item was taken (`taken_day`), not the viewer's zone.
 - A **file** is any file (`FileKind`); one that is no photo or video is indexed in the table `file` and shows in the
   timeline under *Show* by its kind and on the page *Folders*; operations name it by its id. The **files folder**
@@ -28,11 +28,12 @@ without the system's thumbnails of HEIC, RAW and videos, and unpackaged.
 
 ## Repository layout
 - `Cargo.toml`: the workspace of `core/` and `app/`.
-- `core/`: `gallery-core`, the library without a UI: library folders, scanning and watching, metadata and the date
+- `core/`: `shoebox-core`, the library without a UI: library folders, scanning and watching, metadata and the date
   taken, the database, thumbnails, and receiving from a phone (`src/receive/`: tus, its guard, finishing). It builds
   and tests without a WebView.
 - `app/`: the Tauri app: its window, the commands and events the UI uses, the protocols that serve thumbnails and files,
-  its icon in the notification area.
+  its icon in the notification area. `app/icons/` holds the icon's two drawings (`icon.svg`, and `icon-small.svg` for 16
+  to 32 px) and the files `ui/scripts/icons.mjs` makes of them.
 - `ui/`: the React UI (Vite, TypeScript): timeline, viewer, albums, Folders, From phone, settings; and the phone's page
   (`ui/phone`, `ui/src/phone`), a build of its own that the app serves to the phone.
 - `packaging/`: `install.ps1`, `uninstall.ps1` and `package.ps1`, which puts the release ZIP together.
@@ -87,14 +88,15 @@ npm test; npm run lint; npm run typecheck; npm run build   # in ui/
 npm run dev:mock                               # in ui/: the UI in a browser on the mock backend, port 27320
 npm run dev:phone                              # in ui/: the phone's page, port 27322, sending to a dev build (27331)
 node scripts/screenshots.mjs <folder>          # in ui/: the key screens in three languages, on the mock
+node scripts/icons.mjs                         # in ui/: the app's icon files in app/icons, from icon.svg and icon-small.svg
 npx tauri dev                                  # in app/: the app on its UI's dev server
-./packaging/package.ps1                        # on Windows: Gallery.exe built and zipped (docs/installation.md)
+./packaging/package.ps1                        # on Windows: Shoebox.exe built and zipped (docs/installation.md)
 ```
 
 CI (`.github/workflows/build.yml`) runs all of it for every pull request: the checks on Ubuntu, and on Windows the ZIP,
 installed, started and uninstalled. In a cloud session the session-start hook (`.claude/hooks/session-start.sh`)
 installs Tauri's Linux libraries, so the app crate compiles there too; under Xvfb the app itself runs, with
-`GALLERY_DATA_DIR` naming a data folder of its own.
+`SHOEBOX_DATA_DIR` naming a data folder of its own.
 
 ## Where things are written down
 - What a change built, and why, goes into the code, the area's doc in `docs/` and the pull request. This file and

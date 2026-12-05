@@ -1,5 +1,5 @@
 //! Where the window may go: its own pages alone. A link to a location's page on OpenStreetMap (*Open in a map* in the
-//! viewer's details) opens in the system's browser instead, the one site Gallery sends the user to, and only when asked
+//! viewer's details) opens in the system's browser instead, the one site Shoebox sends the user to, and only when asked
 //! (`docs/architecture.md`, *Privacy*); every other navigation and every new window is refused.
 
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};

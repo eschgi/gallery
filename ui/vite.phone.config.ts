@@ -2,9 +2,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type ProxyOptions } from "vite";
 import { bundledPackages } from "./vite.packages.ts";
 
-// The phone's page (src/phone), a page of its own: Gallery's receiving server hands it to the phone's browser from
+// The phone's page (src/phone), a page of its own: Shoebox's receiving server hands it to the phone's browser from
 // dist/phone, which the app has built in. Its development server (27322, docs/architecture.md, Ports) passes /api and
-// /tus on to a development build of Gallery receiving on 27331, as if the page came from there.
+// /tus on to a development build of Shoebox receiving on 27331, as if the page came from there.
 const RECEIVING = "http://127.0.0.1:27331";
 const passOn: ProxyOptions = { target: RECEIVING, changeOrigin: true, headers: { origin: RECEIVING } };
 

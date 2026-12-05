@@ -65,7 +65,7 @@ export interface MockOptions {
   settings?: SettingsPatch;
   /** Receiving from a phone: on from the start, over the phone's hotspot rather than Wi-Fi, with a password. */
   receive?: { on?: boolean; network?: "wifi" | "hotspot"; password?: boolean };
-  /** Whether Gallery can start with Windows (an installed one can), and whether it does. */
+  /** Whether Shoebox can start with Windows (an installed one can), and whether it does. */
   startup?: Partial<StartupState>;
   /** How long each tenth of converting a video takes. */
   videoStepMs?: number;
@@ -78,9 +78,9 @@ export interface MockBackend extends Backend {
   readonly windowTheme: "light" | "dark" | null;
   /** Whether the window was last told to fill the screen. */
   readonly fullscreen: boolean;
-  /** Closes the window as its close button does while Gallery stays in the notification area. */
+  /** Closes the window as its close button does while Shoebox stays in the notification area. */
   requestClose(): void;
-  /** Whether the UI hid the window, and whether it quit Gallery. */
+  /** Whether the UI hid the window, and whether it quit Shoebox. */
   readonly windowHidden: boolean;
   readonly quitCalled: boolean;
   /** The pages opened for what Windows lacks to decode a video. */
@@ -183,7 +183,7 @@ const KNOWN_FOLDER_NAMES: Record<MockLanguage, { pictures: string; videos: strin
   it: { pictures: "Immagini", videos: "Video" },
 };
 
-const DATA_DIR = "C:\\Users\\Anna\\AppData\\Local\\Gallery";
+const DATA_DIR = "C:\\Users\\Anna\\AppData\\Local\\Shoebox";
 const ONE_DRIVE_PICTURES = "C:\\Users\\Anna\\OneDrive\\Pictures";
 const TICK_MS = 500;
 const READ_PER_TICK = 6;
@@ -2066,7 +2066,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     setStartWithWindows: (on) =>
       answer(() => {
         if (!startup.available) {
-          fail("other", "this Gallery does not start with Windows");
+          fail("other", "this Shoebox does not start with Windows");
         }
         startup = { ...startup, enabled: on };
         return startup;

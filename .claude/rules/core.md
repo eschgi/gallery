@@ -5,7 +5,7 @@ paths:
 
 # The core
 
-- `core/` is `gallery-core`: all Gallery knows and does, without a UI. `Library` (`src/lib.rs`) is its whole API and
+- `core/` is `shoebox-core`: all Shoebox knows and does, without a UI. `Library` (`src/lib.rs`) is its whole API and
   `src/model.rs` its values, which `ui/src/api/types.ts` mirrors field for field: a change to one is a change to the
   other, and to `app/src/commands.rs` where a command passes it on.
 - The date taken has its rules in `src/taken.rs` alone, stored with their source; every other module reads `taken_*`
@@ -25,7 +25,7 @@ paths:
   folder in part; what is dropped from Explorer is `copy_paths_to` or `move_paths_to`, the latter keeping the rows of
   what the library knew and leaving a library folder where it is. A file's bytes go through
   `platform::copy_file_watched` (`CopyFileExW` on Windows, which brings the Mark of the Web along), never a copy of
-  Gallery's own there. `move_to_recycle_bin` is the `trash` crate, on a thread of its own: it sets COM up
+  Shoebox's own there. `move_to_recycle_bin` is the `trash` crate, on a thread of its own: it sets COM up
   apartment-threaded and panics on a thread that has it multithreaded, as one that asked for the network names has.
   Receiving (`src/receive/finish.rs`) puts what a phone sends as new files renamed without ever replacing one: photos
   and videos into the upload folder, every other file into the files folder, programs, scripts and shortcuts as well;
@@ -37,7 +37,7 @@ paths:
   `platform::convert_video` behind `video::Preparations`, one at a time, which takes the converter as a function so
   that its tests run anywhere. Media Foundation is loaded with `LoadLibraryExW` when first needed, never linked
   (`src/platform/media_foundation.rs`): its functions through `GetProcAddress`, its objects through their COM
-  interfaces, so that Gallery starts on a Windows N without it. Its tests build an MJPEG AVI byte by byte and run on
+  interfaces, so that Shoebox starts on a Windows N without it. Its tests build an MJPEG AVI byte by byte and run on
   Windows (CI).
 - Receiving is `src/receive/`: the tus protocol (`tus.rs`, after tus-rs: the data file's size is the offset, a PATCH
   that fails keeps nothing), the HTTP server and its guard (`server.rs`: private peers, `Host`, `Origin`, sessions, the
@@ -48,7 +48,7 @@ paths:
   opened to write (the data file at its offset).
 - The core speaks no language: a failure is an `Error` with its `ErrorCode`, a state an enum; the UI words them.
 - `Library::set_quiet_indexing` runs the indexer's thread and its workers at the system's background priority
-  (`platform::background_thread`, Windows' background mode): for a Gallery started with Windows, until its window
+  (`platform::background_thread`, Windows' background mode): for a Shoebox started with Windows, until its window
   opens. A thread switches itself only: the indexer's between steps, a worker when a batch starts it.
 - Windows' calls live in `src/platform/windows.rs` (the Shell's thumbnails, the power state, the network addresses and
   names through IP Helper and the Network List Manager, free space, a rename that never replaces) and
@@ -56,7 +56,7 @@ paths:
   and `src/platform/mod.rs` chooses. The Shell is asked for thumbnails only (`SIIGBF_THUMBNAILONLY`): otherwise a file
   it has none of gets its type's icon. The WLAN API is not used: it asks for the location since Windows 11 24H2. Lint
   them for Windows:
-  `cargo clippy -p gallery-core --target x86_64-pc-windows-gnu --all-targets -- -D warnings` (MinGW).
+  `cargo clippy -p shoebox-core --target x86_64-pc-windows-gnu --all-targets -- -D warnings` (MinGW).
 - The tests write their files byte by byte (`tests/common/`), with no binary fixtures; `tests/performance.rs` holds a
   library of 100,000 items to its time limits, in a debug build too.
 - Decoding runs under `catch_unwind`, so that a decoder that panics fails one file and not the app: the release
@@ -67,7 +67,7 @@ paths:
   and `desktop.ini` are left out. The files folder is a library folder of its own, added once at start and when
   receiving starts; `received.json` keeps a week of what arrived for the protocol's answers, and the status leaves out
   what is no longer there (`ReceivedList::gone`, looked at again every few seconds, and at once, with the page told,
-  through `Inner::received_may_be_gone`: after Gallery's own operations, and after a scan that found files gone, as a
+  through `Inner::received_may_be_gone`: after Shoebox's own operations, and after a scan that found files gone, as a
   deletion in Explorer makes one).
 - The search (`src/search.rs`) folds words as names sort (`names::fold`) and runs its items' part in the timeline's own
   query (`TimelineQuery::search`): filters in SQL, words in Rust. It reads no language; the UI turns words into filters.

@@ -1,4 +1,4 @@
-// The backend in Gallery's window: the app's commands over Tauri's IPC.
+// The backend in Shoebox's window: the app's commands over Tauri's IPC.
 
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";

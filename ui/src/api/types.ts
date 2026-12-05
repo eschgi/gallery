@@ -209,9 +209,9 @@ export interface Settings {
   /** The folder every other file from a phone goes into (`Downloads\From phone`); empty until receiving first starts. */
   receiveFilesFolder: string;
   receiveAtStart: boolean;
-  /** Closing the window leaves Gallery in the notification area, receiving and watching. */
+  /** Closing the window leaves Shoebox in the notification area, receiving and watching. */
   stayInTray: boolean;
-  /** The window, closed the first time, said that Gallery stays in the notification area. */
+  /** The window, closed the first time, said that Shoebox stays in the notification area. */
   closeHintShown: boolean;
   /** The viewer's volume for videos, 0 to 100. */
   videoVolume: number;
@@ -288,7 +288,7 @@ export interface VideoInfo {
   audioSampleRate: number | null;
   /** The file's type with its codecs, as the WebView is asked whether it plays it (`canPlayType`); null for a container it does not read. */
   mimeType: string | null;
-  /** The system decodes the picture: Gallery can convert the video for the window. */
+  /** The system decodes the picture: Shoebox can convert the video for the window. */
   convertible: boolean;
   /** It decodes the sound too; converted without it, the video plays silent. */
   audioConvertible: boolean;
@@ -431,9 +431,9 @@ export interface SuggestedFolder {
   displayName: string;
 }
 
-/** Whether Gallery starts with Windows (`app/src/autostart.rs`). */
+/** Whether Shoebox starts with Windows (`app/src/autostart.rs`). */
 export interface StartupState {
-  /** Whether this Gallery can: not a portable copy, a development build, or Gallery off Windows. */
+  /** Whether this Shoebox can: not a portable copy, a development build, or Shoebox off Windows. */
   available: boolean;
   /** Whether it does, as Windows' Startup apps has it. */
   enabled: boolean;
@@ -558,7 +558,7 @@ export interface FileEntry {
   /** The folder it is in, and its whole path. */
   folderId: number;
   folder: string;
-  /** When Gallery first found it, RFC 3339 in UTC. */
+  /** When Shoebox first found it, RFC 3339 in UTC. */
   addedAt: string;
   modifiedAt: string;
   /** Changes when the file changes, so that its thumbnail is asked for again. */

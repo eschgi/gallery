@@ -1,5 +1,5 @@
-//! Gallery's app: the window, the commands and events the UI uses, and the protocol that serves thumbnails. The library
-//! itself is gallery-core's; this crate opens it, hands it to the UI and closes it at exit.
+//! Shoebox's app: the window, the commands and events the UI uses, and the protocol that serves thumbnails. The library
+//! itself is shoebox-core's; this crate opens it, hands it to the UI and closes it at exit.
 
 mod autostart;
 mod commands;
@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use gallery_core::{EventSink, Library, LibraryEvent, ReceiveState, ReceiveStatus};
+use shoebox_core::{EventSink, Library, LibraryEvent, ReceiveState, ReceiveStatus};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
@@ -37,16 +37,16 @@ const INDEX_STATUS_EVENT: &str = "index-status";
 const LIBRARY_CHANGED_EVENT: &str = "library-changed";
 const RECEIVE_STATUS_EVENT: &str = "receive-status";
 const VIDEO_PROGRESS_EVENT: &str = "video-progress";
-/// The window was closed the first time while Gallery stays in the notification area: the UI says so, once.
+/// The window was closed the first time while Shoebox stays in the notification area: the UI says so, once.
 const CLOSE_REQUESTED_EVENT: &str = "close-requested";
 
-/// The argument `install.ps1` and `uninstall.ps1` start Gallery with to end the one running: closing its window only
+/// The argument `install.ps1` and `uninstall.ps1` start Shoebox with to end the one running: closing its window only
 /// hides it in the notification area.
 const QUIT_ARGUMENT: &str = "--quit";
 /// How long the window waits for the UI to show it (`showWindow`) before it shows itself, so that a UI that failed to
 /// start still shows something rather than nothing at all.
 const SHOW_WINDOW_FALLBACK: Duration = Duration::from_secs(5);
-/// How long a Gallery started with Windows leaves the PC to the sign-in before it indexes, unless its window opens
+/// How long a Shoebox started with Windows leaves the PC to the sign-in before it indexes, unless its window opens
 /// first.
 const BACKGROUND_INDEXING_DELAY: Duration = Duration::from_secs(90);
 
@@ -56,7 +56,7 @@ static MAKING_WINDOW: AtomicBool = AtomicBool::new(false);
 pub fn run() {
     let context = tauri::generate_context!();
     if asks_to_quit(std::env::args().skip(1)) {
-        quit_running_gallery(context);
+        quit_running_shoebox(context);
         return;
     }
     let background = asks_for_background(std::env::args().skip(1));
@@ -69,13 +69,13 @@ pub fn run() {
     };
 
     let mut builder = tauri::Builder::default();
-    // A development build runs beside an installed Gallery: it keeps data of its own (`data_dir`), and two instances
+    // A development build runs beside an installed Shoebox: it keeps data of its own (`data_dir`), and two instances
     // are allowed.
     if !cfg!(debug_assertions) {
         builder = builder.plugin(tauri_plugin_single_instance::init(
             |app, arguments, _working_directory| {
                 if asks_to_quit(arguments.iter().skip(1).cloned()) {
-                    log::info!("Gallery was asked to quit");
+                    log::info!("Shoebox was asked to quit");
                     app.exit(0);
                 } else if !asks_for_background(arguments.into_iter().skip(1)) {
                     // Started again by the user, it shows itself; started again by Windows, it is running already.
@@ -150,9 +150,9 @@ pub fn run() {
             commands::set_start_with_windows,
         ])
         .setup(move |app| {
-            // Tauri panics on a setup that fails; Gallery says why and ends instead.
+            // Tauri panics on a setup that fails; Shoebox says why and ends instead.
             if let Err(error) = setup(app, setup_data_dir.clone(), background) {
-                log::error!("Gallery could not start: {error}");
+                log::error!("Shoebox could not start: {error}");
                 startup::report_failure(&error.to_string(), Some(&setup_data_dir));
                 std::process::exit(1);
             }
@@ -165,31 +165,31 @@ pub fn run() {
             if let RunEvent::Exit = event
                 && let Some(state) = app.try_state::<AppState>()
             {
-                log::info!("Gallery is closing");
+                log::info!("Shoebox is closing");
                 state.library.stop();
             }
         }),
         Err(error) => {
-            log::error!("Gallery could not start: {error}");
+            log::error!("Shoebox could not start: {error}");
             startup::report_failure(&error.to_string(), Some(&data_dir));
         }
     }
 }
 
-/// Whether Gallery was started to end the one running (`--quit`) rather than to show it.
+/// Whether Shoebox was started to end the one running (`--quit`) rather than to show it.
 fn asks_to_quit(mut arguments: impl Iterator<Item = String>) -> bool {
     arguments.any(|argument| argument == QUIT_ARGUMENT)
 }
 
-/// Whether Windows started Gallery at sign-in (`--background`): in the notification area, without its window.
+/// Whether Windows started Shoebox at sign-in (`--background`): in the notification area, without its window.
 fn asks_for_background(mut arguments: impl Iterator<Item = String>) -> bool {
     arguments.any(|argument| argument == autostart::BACKGROUND_ARGUMENT)
 }
 
-/// `Gallery.exe --quit`: with a Gallery running, the single instance hands it the arguments while `build` sets up the
+/// `Shoebox.exe --quit`: with a Shoebox running, the single instance hands it the arguments while `build` sets up the
 /// plugins, and ends this process there, before it opens a window or the library; with none running, there is nothing
 /// to end. A development build runs no single instance, so it has nobody to ask.
-fn quit_running_gallery(context: tauri::Context<tauri::Wry>) {
+fn quit_running_shoebox(context: tauri::Context<tauri::Wry>) {
     if cfg!(debug_assertions) {
         return;
     }
@@ -197,14 +197,14 @@ fn quit_running_gallery(context: tauri::Context<tauri::Wry>) {
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .build(context)
     {
-        eprintln!("Gallery could not ask the one running to quit: {error}");
+        eprintln!("Shoebox could not ask the one running to quit: {error}");
     }
 }
 
 fn setup(app: &mut tauri::App, data_dir: PathBuf, background: bool) -> Result<(), Box<dyn std::error::Error>> {
     log_panics();
     log::info!(
-        "Gallery {} starting{}, its data in {}",
+        "Shoebox {} starting{}, its data in {}",
         app.package_info().version,
         if background { " in the background" } else { "" },
         data_dir.display()
@@ -236,7 +236,7 @@ fn setup(app: &mut tauri::App, data_dir: PathBuf, background: bool) -> Result<()
     if let Some(tray) = tray::create(app.handle(), &settings.language) {
         app.manage(tray);
     } else if background {
-        log::warn!("started in the background without an icon in the notification area: starting Gallery shows it");
+        log::warn!("started in the background without an icon in the notification area: starting Shoebox shows it");
     }
 
     if background {
@@ -282,7 +282,7 @@ pub(crate) fn set_receiving(app: &AppHandle, library: &Library, on: bool) -> Opt
     }
 }
 
-/// Whether closing the window leaves Gallery running in the notification area. The window hides, and the first time
+/// Whether closing the window leaves Shoebox running in the notification area. The window hides, and the first time
 /// the UI says so instead (`close-requested`) and hides it itself.
 fn keeps_running(app: &AppHandle) -> bool {
     if app.try_state::<tray::Tray>().is_none() {
@@ -308,26 +308,26 @@ fn keeps_running(app: &AppHandle) -> bool {
     true
 }
 
-/// The log: `logs\gallery.log` in the data folder, a few files of a megabyte kept; the console too in a development
+/// The log: `logs\shoebox.log` in the data folder, a few files of a megabyte kept; the console too in a development
 /// build.
 fn logging(data_dir: &Path) -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let mut builder = tauri_plugin_log::Builder::new()
         .clear_targets()
         .target(Target::new(TargetKind::Folder {
             path: data_dir.join("logs"),
-            file_name: Some("gallery".into()),
+            file_name: Some("shoebox".into()),
         }))
         .max_file_size(1_000_000)
         .rotation_strategy(RotationStrategy::KeepSome(3))
         .timezone_strategy(TimezoneStrategy::UseLocal)
         .level(log::LevelFilter::Warn)
-        .level_for("gallery_core", log::LevelFilter::Info)
-        .level_for("gallery_app", log::LevelFilter::Info);
+        .level_for("shoebox_core", log::LevelFilter::Info)
+        .level_for("shoebox_app", log::LevelFilter::Info);
     if cfg!(debug_assertions) {
         builder = builder
             .target(Target::new(TargetKind::Stdout))
-            .level_for("gallery_core", log::LevelFilter::Debug)
-            .level_for("gallery_app", log::LevelFilter::Debug);
+            .level_for("shoebox_core", log::LevelFilter::Debug)
+            .level_for("shoebox_app", log::LevelFilter::Debug);
     }
     builder.build()
 }
@@ -374,8 +374,8 @@ pub(crate) fn allow_originals(app: &AppHandle, folder: &Path) {
     }
 }
 
-/// Brings the window back to the front: for a second start of Gallery, and from the notification area. Started with
-/// Windows, Gallery makes its window the first time it is wanted, and the indexer works at the normal priority from
+/// Brings the window back to the front: for a second start of Shoebox, and from the notification area. Started with
+/// Windows, Shoebox makes its window the first time it is wanted, and the indexer works at the normal priority from
 /// then on, at once if it was still waiting for the sign-in to settle.
 pub(crate) fn show_main_window(app: &AppHandle) {
     if let Some(state) = app.try_state::<AppState>() {
@@ -420,14 +420,14 @@ fn make_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .clone();
     let dev_url = app.config().build.dev_url.clone();
     let window = WebviewWindowBuilder::from_config(app, &window_config)?
-        // The WebView keeps its cache and storage beside the library, so that a portable Gallery writes nothing to the
+        // The WebView keeps its cache and storage beside the library, so that a portable Shoebox writes nothing to the
         // profile and an uninstall that removes the data leaves nothing behind.
         .data_directory(data_dir.join("webview"))
-        // F5, Ctrl+R, Ctrl+P and Ctrl+F are the browser's and do nothing useful in Gallery; a development build keeps
+        // F5, Ctrl+R, Ctrl+P and Ctrl+F are the browser's and do nothing useful in Shoebox; a development build keeps
         // them for reloading.
         .browser_accelerator_keys(cfg!(debug_assertions))
         .general_autofill_enabled(false)
-        // The window shows Gallery's own pages alone; a map link opens in the browser.
+        // The window shows Shoebox's own pages alone; a map link opens in the browser.
         .on_navigation(move |url| navigation::navigation(url, dev_url.as_ref()))
         .on_new_window(navigation::new_window)
         .build()?;

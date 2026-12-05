@@ -225,7 +225,7 @@ export function TimelineView({
   const [viewerIndex, setViewerIndex] = useState(0);
   const [slideshow, setSlideshow] = useState<Playing | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  // Gallery's menu at a point, for the tile it was asked for on, or for all that is selected with it.
+  // Shoebox's menu at a point, for the tile it was asked for on, or for all that is selected with it.
   const [menu, setMenu] = useState<{ at: MenuPoint; pressed: Pressed } | null>(null);
   const modelRef = useRef(model);
   // What is selected, for a drag that starts on a tile (page Folders).

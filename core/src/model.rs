@@ -26,7 +26,7 @@ pub enum FileKind {
     Presentation,
     Audio,
     Archive,
-    /// A program, an installer, a script or a shortcut: what Gallery holds until the user keeps it.
+    /// A program, an installer, a script or a shortcut: what Shoebox holds until the user keeps it.
     Program,
     Other,
 }
@@ -277,7 +277,7 @@ pub struct ItemDetails {
     pub taken_source: TakenSource,
     /// The file's modified time, RFC 3339 in UTC.
     pub modified_at: String,
-    /// When Gallery first found the file, RFC 3339 in UTC.
+    /// When Shoebox first found the file, RFC 3339 in UTC.
     pub added_at: String,
     pub camera: Option<CameraInfo>,
     pub location: Option<Location>,
@@ -354,11 +354,11 @@ pub struct Settings {
     /// The folder every other file from a phone goes into; empty until receiving first starts, which makes the default
     /// one (`Downloads\From phone` in the UI's language). It is no library folder: the page *Files* lists it.
     pub receive_files_folder: String,
-    /// Whether Gallery receives from phones as soon as it starts.
+    /// Whether Shoebox receives from phones as soon as it starts.
     pub receive_at_start: bool,
-    /// Whether closing the window leaves Gallery in the notification area, receiving and watching.
+    /// Whether closing the window leaves Shoebox in the notification area, receiving and watching.
     pub stay_in_tray: bool,
-    /// Whether the window, closed the first time, said that Gallery stays in the notification area.
+    /// Whether the window, closed the first time, said that Shoebox stays in the notification area.
     pub close_hint_shown: bool,
     /// The viewer's volume for videos, 0 to 100.
     pub video_volume: u8,
@@ -481,7 +481,7 @@ pub enum HoldTime {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum RightClick {
-    /// Gallery's own menu.
+    /// Shoebox's own menu.
     #[default]
     Menu,
     /// Adds the tile, or takes it away.
@@ -772,7 +772,7 @@ pub struct VideoInfo {
     /// The file's type with its codecs (RFC 6381), as the WebView is asked whether it plays the file as it is
     /// (`canPlayType`): `video/mp4; codecs="avc1.640028, mp4a.40.2"`. `None` for a container the WebView does not read.
     pub mime_type: Option<String>,
-    /// Whether the system decodes the picture, so that Gallery can convert the video for the WebView.
+    /// Whether the system decodes the picture, so that Shoebox can convert the video for the WebView.
     pub convertible: bool,
     /// Whether it decodes the sound too: converted without it, a video plays silent.
     pub audio_convertible: bool,
@@ -900,7 +900,7 @@ pub enum DeviceKind {
     Other,
 }
 
-/// Whether Gallery receives from phones.
+/// Whether Shoebox receives from phones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReceiveState {
@@ -914,7 +914,7 @@ pub enum ReceiveState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReceiveFailure {
-    /// Another program, or another Gallery, listens on the port.
+    /// Another program, or another Shoebox, listens on the port.
     PortInUse,
     /// The upload folder cannot be made or written to.
     Folder,
@@ -1046,7 +1046,7 @@ pub struct FileEntry {
     /// The folder it is in, and its whole path.
     pub folder_id: i64,
     pub folder: String,
-    /// When Gallery first found it, RFC 3339 in UTC.
+    /// When Shoebox first found it, RFC 3339 in UTC.
     pub added_at: String,
     /// RFC 3339 in UTC.
     pub modified_at: String,

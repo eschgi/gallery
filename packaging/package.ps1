@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Builds Gallery and puts its release ZIP together: out\Gallery-<version>-windows-x64.zip.
+    Builds Shoebox and puts its release ZIP together: out\Shoebox-<version>-windows-x64.zip.
 
 .DESCRIPTION
     Builds the UI and the program (tauri build --no-bundle, which runs the UI's npm run build first), lists the
     open-source components the program ships and their licenses in LICENSES.txt (packaging\licenses\licenses.mjs), and
-    zips Gallery.exe with install.ps1, uninstall.ps1, their words, README.txt and LICENSES.txt (docs/installation.md),
+    zips Shoebox.exe with install.ps1, uninstall.ps1, their words, README.txt and LICENSES.txt (docs/installation.md),
     with a SHA-256 checksum beside the ZIP.
 
     Needs Rust, Node 22 with npm ci run at the repository's root, and cargo-about (cargo install cargo-about --locked).
@@ -57,23 +57,23 @@ function Assert-Crlf([string] $Path) {
 
 $config = Get-Content -LiteralPath (Join-Path $Root 'app\tauri.conf.json') -Raw | ConvertFrom-Json
 $version = $config.version
-$name = "Gallery-$version-windows-x64"
+$name = "Shoebox-$version-windows-x64"
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $Root 'out' }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 
 if (-not $SkipBuild) {
-    Write-Host "Building Gallery $version"
+    Write-Host "Building Shoebox $version"
     Invoke-Program 'npx' @('tauri', 'build', '--no-bundle') (Join-Path $Root 'app')
 }
-$program = @('Gallery.exe', 'gallery.exe') | ForEach-Object { Join-Path $Root "target\release\$_" } |
+$program = @('Shoebox.exe', 'shoebox.exe') | ForEach-Object { Join-Path $Root "target\release\$_" } |
     Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-if (-not $program) { throw 'target\release holds no Gallery.exe: build it first, or leave out -SkipBuild.' }
+if (-not $program) { throw 'target\release holds no Shoebox.exe: build it first, or leave out -SkipBuild.' }
 
 Write-Host "Putting $name together"
 $staging = Join-Path $OutputDirectory $name
 if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
-Copy-Item -LiteralPath $program -Destination (Join-Path $staging 'Gallery.exe')
+Copy-Item -LiteralPath $program -Destination (Join-Path $staging 'Shoebox.exe')
 foreach ($script in $Scripts) {
     $path = Join-Path $PSScriptRoot $script
     Assert-Bom $path

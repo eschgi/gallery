@@ -125,7 +125,7 @@ describe("the video player", () => {
     expect(screen.getByText(/^0:12 · [\d,]+ × [\d,]+ · 25 frames a second$/)).toBeInTheDocument();
     expect(screen.getByText(/^H\.264 · [\d.]+ Mbit\/s$/)).toBeInTheDocument();
     expect(screen.getByText("Sound: AAC · stereo · 48 kHz")).toBeInTheDocument();
-    expect(screen.getByText("Plays in Gallery as it is")).toBeInTheDocument();
+    expect(screen.getByText("Plays in Shoebox as it is")).toBeInTheDocument();
   });
 
   it("saves the frame on the screen as a photo beside the video", async () => {
@@ -143,7 +143,7 @@ describe("the video player", () => {
     await moveOnUntil(user, () => screen.queryByText("Preparing for playback…"));
     expect(screen.getByRole("dialog", { name: /^Recording / })).toBeInTheDocument();
     expect(
-      screen.getByText(/^Motion JPEG in MP4: Gallery converts it once with Windows’ own codecs/),
+      screen.getByText(/^Motion JPEG in MP4: Shoebox converts it once with Windows’ own codecs/),
     ).toBeInTheDocument();
     // Once ready, the copy plays with the controls.
     expect(await screen.findByRole("slider", { name: "Position" })).toBeInTheDocument();
